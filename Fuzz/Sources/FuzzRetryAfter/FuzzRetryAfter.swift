@@ -6,14 +6,16 @@
 // instant, or such a date with one byte inserted, replaced or removed.
 //
 // For any value, whatever it is: a value that is digits alone (around spaces and tabs) parses as
-// the standard library's UInt64 reads it, and throws when that is nil; a value with nothing but
+// the standard library's UInt64 reads it capped at 2^31 (RFC 9111 §1.2.2), or as 2^31 when that is
+// nil; a value with nothing but
 // spaces and tabs throws; a parsed date is a whole second in the years 0000 through 9999; and
 // serializing a parsed value then parsing that gives the same value back, its date as a 29-byte
 // IMF-fixdate. For a built date, it parses exactly when a naive reference says it is valid (the
 // month and day exist, the time is in range or 23:59:60, the weekday is the date's, and the year,
 // RFC 850's chosen by walking back from 50 years after receipt, is 0000 through 9999), and then
-// to the instant the reference counts day by day from 0000-01-01. delay(after:) never traps and
-// is never negative. Nothing may trap.
+// to the instant the reference counts day by day from 0000-01-01. delay(after:) never traps, is
+// never negative and never longer than 2^31 seconds, from the receipt date or any other. Nothing
+// may trap.
 
 import Foundation
 import FuzzSupport
@@ -69,7 +71,7 @@ enum FuzzRetryAfter {
             check(actual == nil, "\(fieldValue.debugDescription) is only whitespace but parsed as \(String(describing: actual))")
         }
         if !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ ("0" ... "9").contains($0) }) {
-            let expected = UInt64(trimmed).map(RetryAfter.delaySeconds)
+            let expected = RetryAfter.delaySeconds(min(UInt64(trimmed) ?? .max, 2_147_483_648))
             check(actual == expected, "\(fieldValue.debugDescription) parsed as \(String(describing: actual)), expected \(String(describing: expected))")
         }
         guard let actual else { return nil }
@@ -82,7 +84,11 @@ enum FuzzRetryAfter {
         }
         let reparsed = try? RetryAfter(actual.fieldValue, context: receivedAt)
         check(reparsed == actual, "\(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
-        check(actual.delay(after: receivedAt) >= .zero, "\(actual) gave a negative delay")
+        for start in [receivedAt, Date(timeIntervalSince1970: TimeInterval(earliest)), .distantPast] {
+            let delay = actual.delay(after: start)
+            check(delay >= .zero, "\(actual) gave a negative delay after \(start)")
+            check(delay <= .seconds(2_147_483_648), "\(actual) gave \(delay) after \(start), past 2^31 seconds")
+        }
         return actual
     }
 

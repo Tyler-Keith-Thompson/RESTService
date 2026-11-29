@@ -17,8 +17,8 @@ struct RetryAfterTests {
         #expect(actual == expected)
     }
 
-    @Test("Delay-seconds spans 0 through UInt64.max, leading zeros allowed", arguments: [
-        ("0", UInt64(0)), ("1", 1), ("000120", 120), ("18446744073709551615", .max), ("0018446744073709551615", .max),
+    @Test("Delay-seconds spans 0 through 2^31, leading zeros allowed", arguments: [
+        ("0", UInt64(0)), ("1", 1), ("000120", 120), ("2147483647", 2_147_483_647), ("2147483648", 2_147_483_648), ("002147483648", 2_147_483_648),
     ])
     func delaySecondsBoundaries(fieldValue: String, seconds: UInt64) throws {
         let expected = RetryAfter.delaySeconds(seconds)
@@ -29,8 +29,20 @@ struct RetryAfterTests {
         #expect(actual == expected)
     }
 
-    @Test("Delay-seconds past UInt64.max throws MalformedRetryAfter", arguments: ["18446744073709551616", "18446744073709551620", "99999999999999999999", "184467440737095516150"])
-    func delaySecondsOverflow(fieldValue: String) {
+    @Test("Delay-seconds past 2^31 reads as 2^31, as RFC 9111 §1.2.2 reads delta-seconds too large to represent", arguments: [
+        "2147483649", "21474836480", "18446744073709551615", "18446744073709551616", "99999999999999999999", "184467440737095516150",
+    ])
+    func delaySecondsOverflow(fieldValue: String) throws {
+        let expected = RetryAfter.delaySeconds(2_147_483_648)
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
+
+        #expect(actual == expected)
+    }
+
+    @Test("Digits past 2^31 followed by a non-digit throw MalformedRetryAfter", arguments: ["2147483649x", "18446744073709551616x", "99999999999999999999.5"])
+    func delaySecondsOverflowThenMalformed(fieldValue: String) {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
         #expect(throws: MalformedRetryAfter()) { try RetryAfter(fieldValue, context: receivedAt) }
@@ -255,7 +267,7 @@ struct RetryAfterTests {
 
     // MARK: Delay
 
-    @Test("Delay-seconds is that many seconds after any date", arguments: [UInt64(0), 120, .max])
+    @Test("Delay-seconds is that many seconds after any date", arguments: [UInt64(0), 120, 2_147_483_648])
     func delayOfDelaySeconds(seconds: UInt64) {
         let expected = Duration.seconds(seconds)
         let sut = RetryAfter.delaySeconds(seconds)
@@ -273,7 +285,11 @@ struct RetryAfterTests {
         (1_445_412_480, 1_445_412_481, .zero),
         (1_445_412_480, 1_795_910_400, .zero),
         (1_445_412_480, .nan, .zero),
-        (1_445_412_480, -.infinity, .seconds(1_000_000_000_000_000_000)),
+        (1_445_412_480, -.infinity, .seconds(2_147_483_648)),
+        (253_402_300_799, 0, .seconds(2_147_483_648)),
+        (2_147_483_648, 0, .seconds(2_147_483_648)),
+        (2_147_483_648.5, 0, .seconds(2_147_483_648)),
+        (2_147_483_647.5, 0, .milliseconds(2_147_483_647_500)),
     ])
     func delayOfHTTPDate(retrySecondsSince1970: TimeInterval, dateSecondsSince1970: TimeInterval, expected: Duration) {
         let sut = RetryAfter.httpDate(Date(timeIntervalSince1970: retrySecondsSince1970))
@@ -282,6 +298,37 @@ struct RetryAfterTests {
         let actual = sut.delay(after: date)
 
         #expect(actual == expected)
+    }
+
+    @Test("Delay-seconds past 2^31 waits 2^31 seconds", arguments: [UInt64(2_147_483_649), .max])
+    func delayOfDelaySecondsPastBound(seconds: UInt64) {
+        let expected = Duration.seconds(2_147_483_648)
+        let sut = RetryAfter.delaySeconds(seconds)
+        let date = Date(timeIntervalSince1970: 1_795_910_400)
+
+        let actual = sut.delay(after: date)
+
+        #expect(actual == expected)
+    }
+
+    // ContinuousClock.sleep(for:) traps on a Duration whose seconds don't fit an Int64, as
+    // `.seconds(UInt64.max)` did; sleeping one here would wait for years, so the test checks the
+    // Duration a clock's deadline is built from instead.
+    @Test("The longest wait any Retry-After gives fits a ContinuousClock's deadline in nanoseconds", arguments: [
+        "99999999999999999999", "18446744073709551615", "Fri, 31 Dec 9999 23:59:59 GMT",
+    ])
+    func longestDelayFitsContinuousClock(fieldValue: String) throws {
+        let expectedBound = Duration.seconds(2_147_483_648)
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let sut = try RetryAfter(fieldValue, context: receivedAt)
+
+        let actual = sut.delay(after: receivedAt)
+
+        #expect(actual <= expectedBound)
+        let deadline = ContinuousClock.now.advanced(by: actual)
+        let untilDeadline = ContinuousClock.now.duration(to: deadline)
+        let nanoseconds = untilDeadline.components.seconds.multipliedReportingOverflow(by: 1_000_000_000)
+        #expect(!nanoseconds.overflow)
     }
 
     @Test("A response's Retry-After field parses through HTTPField.Name.retryAfter")

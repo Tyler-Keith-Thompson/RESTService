@@ -30,10 +30,10 @@ struct RESTServiceRequestModifierTests {
             let firstValue: String = "first"
             let secondValue: String = "second"
             let expectedValues: [String?] = [firstValue, secondValue]
-            let expected = Response(body: Data("posts".utf8), httpResponse: HTTPResponse(status: .ok))
+            let expected: RESTService.Output = (data: Data("posts".utf8), response: HTTPResponse(status: .ok))
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.badServerResponse)),
-                NetworkStub(url, respond: StubbedResponse(body: expected.body))
+                NetworkStub(url, respond: StubbedResponse(body: expected.data))
             )
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
@@ -41,8 +41,12 @@ struct RESTServiceRequestModifierTests {
             let headerValue = HeaderValue(firstValue)
 
             let actual = try await sut
-                .get(url) { $0.addingValue(await headerValue.value, forHTTPHeaderField: headerField) }
-                .tryCatch { error -> AnyAsynchronousUnitOfWork<Response> in
+                .get(url) {
+                    var request = $0
+                    request.headerFields[headerField] = await headerValue.value
+                    return request
+                }
+                .tryCatch { error -> AnyAsynchronousUnitOfWork<RESTService.Output> in
                     await headerValue.update(secondValue)
                     throw error
                 }
@@ -54,8 +58,8 @@ struct RESTServiceRequestModifierTests {
         }
     }
 
-    @Test("Chained modifiers' header fields and body all reach the server")
-    func chainedModifiersReachServer() async throws {
+    @Test("The modifier's header fields and the call's body reach the server")
+    func modifierFieldsAndBodyReachServer() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedAccept: String = "application/json"
@@ -67,52 +71,16 @@ struct RESTServiceRequestModifierTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            _ = try await sut.post(url, body: nil) {
-                $0.addingValue(expectedAccept, forHTTPHeaderField: .accept)
-                    .addingValue(expectedAuthorization, forHTTPHeaderField: .authorization)
-                    .addingData(body)
+            _ = try await sut.post(url, body: body) {
+                var request = $0
+                request.headerFields[.accept] = expectedAccept
+                request.headerFields[.authorization] = expectedAuthorization
+                return request
             }.execute()
 
             let actual = try #require(session.receivedRequests.first)
             #expect(actual.headerFields[.accept] == expectedAccept)
             #expect(actual.headerFields[.authorization] == expectedAuthorization)
-            #expect(session.receivedBodies == expectedBodies)
-        }
-    }
-
-    @Test("The modifier receives the body passed in, and the body it returns is the one sent")
-    func modifierSeesAndReplacesBody() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
-            let body = Data("Ada".utf8)
-            let expectedBodies: [Data] = [Data("Ada Lovelace".utf8)]
-            let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse()))
-            let configuration = RESTServiceConfiguration(session: session)
-            Container.RESTService.useProduction()
-            let sut = Container.RESTService(configuration)
-
-            _ = try await sut.put(url, body: body) { $0.addingData(($0.body ?? Data()) + Data(" Lovelace".utf8)) }.execute()
-
-            #expect(session.receivedBodies == expectedBodies)
-        }
-    }
-
-    @Test("A modifier that removes the body sends none")
-    func modifierRemovesBody() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
-            let expectedBodies: [Data] = [Data()]
-            let session = URLSession.stubbed(NetworkStub(url, method: .patch, respond: StubbedResponse()))
-            let configuration = RESTServiceConfiguration(session: session)
-            Container.RESTService.useProduction()
-            let sut = Container.RESTService(configuration)
-
-            _ = try await sut.patch(url, body: Data("body".utf8)) { request in
-                var request = request
-                request.body = nil
-                return request
-            }.execute()
-
             #expect(session.receivedBodies == expectedBodies)
         }
     }
@@ -129,9 +97,11 @@ struct RESTServiceRequestModifierTests {
             let sut = Container.RESTService(configuration)
 
             func postWithFailingModifier() async throws {
-                _ = try await sut.post(url, body: nil) { request -> Request in
-                    _ = request.addingValue("Bearer token", forHTTPHeaderField: .authorization)
-                    throw ModifierFailure()
+                _ = try await sut.post(url, body: nil) { request -> HTTPRequest in
+                    var request = request
+                    request.headerFields[.authorization] = "Bearer token"
+                    guard request.headerFields[.authorization] == nil else { throw ModifierFailure() }
+                    return request
                 }.execute()
             }
 

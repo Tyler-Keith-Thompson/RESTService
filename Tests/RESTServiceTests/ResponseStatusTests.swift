@@ -9,10 +9,10 @@ import RESTService
 import RESTServiceTestSupport
 import Testing
 
-@Suite("Response: status", .timeLimit(.minutes(1)))
+@Suite("HTTPResponse: status", .timeLimit(.minutes(1)))
 struct ResponseStatusTests {
     @Test("A response's status is the one the server sent", arguments: [
-        HTTPResponse.Status.ok, .noContent, .notFound, .tooManyRequests, .serviceUnavailable,
+        HTTPResponse.Status.ok, .noContent, .multipleChoices, .notModified,
     ])
     func statusFromServer(expected: HTTPResponse.Status) async throws {
         try await withTestContainer {
@@ -22,7 +22,7 @@ struct ResponseStatusTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute().status
+            let actual = try await sut.get(url).execute().response.status
 
             #expect(actual == expected)
         }
@@ -36,7 +36,7 @@ struct ResponseStatusTests {
         (500, .serverError), (503, .serverError), (599, .serverError),
     ])
     func kindAtBoundaries(code: Int, expected: HTTPResponse.Status.Kind) {
-        let sut = Response(body: Data(), httpResponse: HTTPResponse(status: HTTPResponse.Status(code: code)))
+        let sut = HTTPResponse(status: HTTPResponse.Status(code: code))
 
         let actual = sut.status.kind
 
@@ -46,7 +46,7 @@ struct ResponseStatusTests {
     @Test("A code outside 100 through 599 is an invalid status", arguments: [0, 99, 600, 999])
     func invalidKind(code: Int) {
         let expected = HTTPResponse.Status.Kind.invalid
-        let sut = Response(body: Data(), httpResponse: HTTPResponse(status: HTTPResponse.Status(code: code)))
+        let sut = HTTPResponse(status: HTTPResponse.Status(code: code))
 
         let actual = sut.status.kind
 
@@ -73,13 +73,13 @@ struct ResponseStatusTests {
         #expect(!actual)
     }
 
-    @Test("A response is rate limited at 429, and at 503 only with a Retry-After field", arguments: [
+    @Test("A response is rate limited at 429 alone, with or without a Retry-After field", arguments: [
         (428, false, false), (428, true, false), (429, false, true), (429, true, true), (430, true, false),
-        (502, true, false), (503, false, false), (503, true, true), (504, true, false), (200, true, false),
+        (502, true, false), (503, false, false), (503, true, false), (504, true, false), (200, true, false),
     ])
     func rateLimitedCases(code: Int, hasRetryAfter: Bool, expected: Bool) {
         let headerFields: HTTPFields = hasRetryAfter ? [.retryAfter: "30"] : [:]
-        let sut = Response(body: Data(), httpResponse: HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: headerFields))
+        let sut = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: headerFields)
 
         let actual = sut.isRateLimited
 

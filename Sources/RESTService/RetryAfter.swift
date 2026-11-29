@@ -4,7 +4,7 @@ import HTTPTypes
 /// The value of a `Retry-After` header field (RFC 9110 §10.2.3): how long a client ought to wait
 /// before its next request, as a number of seconds or as a date.
 ///
-/// Read it from a response with ``Response/retryAfter(receivedAt:)``, parse a field value of your
+/// Read it from a response with ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``, parse a field value of your
 /// own with ``init(_:context:)``, and turn either into a wait with ``delay(after:)``:
 ///
 /// ```swift
@@ -42,11 +42,16 @@ extension RetryAfter {
     ///   the date no more than 50 years after `context`, comparing the month, day and time of
     ///   day too. Received in 2026, `75` is 2075 and `77` is 1977.
     ///
+    /// Delay-seconds greater than 2147483648 (2^31) reads as 2147483648, about 68 years, as
+    /// RFC 9111 §1.2.2 has a recipient read a delta-seconds too large to represent, so a long
+    /// wait never parses as malformed, and every wait fits the clocks a client sleeps on.
+    ///
     /// - Parameters:
     ///   - fieldValue: The field's value.
     ///   - context: When the response arrived. Only an RFC 850 date reads it, for its century.
-    /// - Throws: ``MalformedRetryAfter`` when `fieldValue` is neither form, when its delay-seconds
-    ///   exceeds `UInt64.max`, or when its date falls outside the years 0000 through 9999.
+    ///
+    /// - Throws: ``MalformedRetryAfter`` when `fieldValue` is neither form, or when its date falls
+    ///   outside the years 0000 through 9999.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
     public init(_ fieldValue: String, context: Date) throws(MalformedRetryAfter) {
         let bytes = Array(fieldValue.utf8).trimmingOptionalWhitespace
@@ -80,21 +85,22 @@ extension RetryAfter {
     /// How long to wait, counted from `date`.
     ///
     /// Delay-seconds is that many seconds whatever `date` is. An HTTP-date is the time from `date`
-    /// to it, or zero when it is not after `date`.
+    /// to it, or zero when it is not after `date`. Either is at most 2^31 seconds, about 68
+    /// years, the bound RFC 9111 §1.2.2 sets on delta-seconds, so a `ContinuousClock` or
+    /// `SuspendingClock` can sleep for it.
     ///
     /// - Parameter date: When the wait starts, usually when the response was received.
-    /// - Returns: The wait, never negative.
+    /// - Returns: The wait, from zero through 2^31 seconds.
     /// - Complexity: O(1).
     public func delay(after date: Date) -> Duration {
         switch self {
         case .delaySeconds(let seconds):
-            return .seconds(seconds)
+            return .seconds(min(seconds, Self.maximumDelaySeconds))
         case .httpDate(let retryDate):
             let interval = retryDate.timeIntervalSince(date)
-            // NaN fails the comparison too. The upper bound, past any date an HTTP-date names,
-            // keeps the conversion to Int64 from trapping on an absurd Date.
+            // NaN fails the comparison too.
             guard interval > 0 else { return .zero }
-            let bounded = min(interval, 1e18)
+            let bounded = min(interval, TimeInterval(Self.maximumDelaySeconds))
             let whole = bounded.rounded(.down)
             return .seconds(Int64(whole)) + .seconds(bounded - whole)
         }
@@ -107,16 +113,21 @@ extension RetryAfter {
 }
 
 extension RetryAfter {
-    /// Reads ASCII digits as a number, or throws when one is not a digit or the number exceeds
-    /// `UInt64.max`.
+    // RFC 9111 §1.2.2's 2^31 rather than `UInt64.max`: `ContinuousClock.sleep(for:)` traps ("Not
+    // enough bits to represent the passed value") on a Duration whose seconds don't fit an
+    // `Int64`, and deadline arithmetic near that bound has limits of its own, so a server's huge
+    // value would crash the sleep. 2^31 seconds is far inside both.
+    /// The longest wait a value gives, 2^31 seconds.
+    fileprivate static let maximumDelaySeconds: UInt64 = 1 << 31
+
+    /// Reads ASCII digits as a number, clamped to 2^31, or throws when one is not a digit.
     fileprivate static func delaySeconds(_ bytes: ArraySlice<UInt8>) throws(MalformedRetryAfter) -> UInt64 {
         var value: UInt64 = 0
         for byte in bytes {
             guard byte.isASCIIDigit else { throw MalformedRetryAfter() }
-            let (shifted, shiftOverflow) = value.multipliedReportingOverflow(by: 10)
-            let (sum, sumOverflow) = shifted.addingReportingOverflow(UInt64(byte - 0x30))
-            guard !shiftOverflow, !sumOverflow else { throw MalformedRetryAfter() }
-            value = sum
+            // Clamped after each digit, so the value stays far below where multiplying overflows.
+            // Every digit is still checked after it saturates, so `99…9x` stays malformed.
+            value = min(value * 10 + UInt64(byte - 0x30), maximumDelaySeconds)
         }
         return value
     }

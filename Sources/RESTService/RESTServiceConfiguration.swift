@@ -43,7 +43,7 @@ public struct RESTServiceConfiguration: Sendable, Hashable {
     /// none, so a default `Authorization` never reaches another server. With no base URL, every
     /// request starts with them.
     ///
-    /// The request modifier receives them in the ``Request``, so a field it sets with the same
+    /// The request modifier receives them in the `HTTPRequest`, so a field it sets with the same
     /// name replaces the default, and one it removes isn't sent.
     public var headerFields: HTTPFields
     /// The session requests are sent over.

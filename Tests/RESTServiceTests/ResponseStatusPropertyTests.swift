@@ -9,7 +9,7 @@ import RESTService
 import RESTServiceTestSupport
 import Testing
 
-@Suite("Response: status properties")
+@Suite("HTTPResponse: status properties")
 struct ResponseStatusPropertyTests {
     @Test("A status's kind, cacheability and rate limiting match the references", .tags(.randomized))
     func statusMatchesReference() async {
@@ -20,9 +20,9 @@ struct ResponseStatusPropertyTests {
             let hasRetryAfter = retryAfterLines == 1
             let expectedKind = kinds[code / 100 - 1]
             let expectedCacheable = heuristicallyCacheable.contains(code)
-            let expectedRateLimited = code == 429 || (code == 503 && hasRetryAfter)
+            let expectedRateLimited = code == 429
             let headerFields: HTTPFields = hasRetryAfter ? [.retryAfter: "30"] : [:]
-            let sut = Response(body: Data(), httpResponse: HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: headerFields))
+            let sut = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: headerFields)
 
             let actualKind = sut.status.kind
             let actualCacheable = sut.status.isHeuristicallyCacheable

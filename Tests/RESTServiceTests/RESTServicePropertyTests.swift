@@ -18,7 +18,7 @@ import Testing
 
 @Suite("RESTService: properties", .timeLimit(.minutes(1)))
 struct RESTServicePropertyTests {
-    @Test("A request sends its method and body, and its response is the stub's status, header fields and body, whatever they are", .tags(.randomized))
+    @Test("A request sends its method and body, and its response (returned, or carried by an error status) is the stub's status, header fields and body, whatever they are", .tags(.randomized))
     func requestRoundTrip() async throws {
         // Distinct names, so the session never merges two fields into one; values a header field
         // holds unchanged (no surrounding whitespace).
@@ -45,10 +45,8 @@ struct RESTServicePropertyTests {
                 for index in names.indices where present[index] {
                     fields[names[index]] = values[index]
                 }
-                let expected = Response(
-                    body: method == .head ? Data() : body,
-                    httpResponse: HTTPResponse(status: .init(code: status), headerFields: fields)
-                )
+                let expectedData = method == .head ? Data() : body
+                let expectedResponse = HTTPResponse(status: .init(code: status), headerFields: fields)
                 let expectedMethods: [HTTPRequest.Method] = [method]
                 let expectedBodies: [Data] = [requestBody ?? Data()]
                 let session = URLSession.stubbed(
@@ -57,9 +55,17 @@ struct RESTServicePropertyTests {
                 let configuration = RESTServiceConfiguration(session: session)
                 let sut = Container.RESTService(configuration)
 
-                let actual = try await sut.request(url, method: method, body: requestBody).execute()
+                // A 4xx or 5xx arrives in its class's error, carrying the response and its body.
+                let actualData: Data?
+                let actualResponse: HTTPResponse?
+                do {
+                    (actualData, actualResponse) = try await sut.request(url, method: method, body: requestBody).execute()
+                } catch let error as any HTTPError {
+                    (actualData, actualResponse) = (error.data, error.response)
+                }
 
-                #expect(actual == expected)
+                #expect(actualData == expectedData)
+                #expect(actualResponse == expectedResponse)
                 #expect(session.receivedRequests.map(\.method) == expectedMethods)
                 #expect(session.receivedBodies == expectedBodies)
             }
@@ -113,7 +119,7 @@ struct RESTServicePropertyTests {
                 _ = try await sut.get(requested) { request in
                     var request = request
                     for change in changes {
-                        request.httpRequest.headerFields[change.name] = change.value
+                        request.headerFields[change.name] = change.value
                     }
                     return request
                 }.execute()

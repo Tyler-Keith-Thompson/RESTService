@@ -208,7 +208,11 @@ struct RESTServiceConfigurationTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            _ = try await sut.get(url) { $0.addingValue("text/plain", forHTTPHeaderField: .accept) }.execute()
+            _ = try await sut.get(url) {
+                var request = $0
+                request.headerFields[.accept] = "text/plain"
+                return request
+            }.execute()
 
             let actual = try #require(session.receivedRequests.first)
             #expect(actual.headerFields[values: .accept] == expectedAccept)
@@ -231,7 +235,7 @@ struct RESTServiceConfigurationTests {
 
             _ = try await sut.get(url) { request in
                 var request = request
-                request.httpRequest.headerFields[clientName] = nil
+                request.headerFields[clientName] = nil
                 return request
             }.execute()
 
@@ -290,7 +294,11 @@ struct RESTServiceConfigurationTests {
             let sut = Container.RESTService(configuration)
 
             _ = try await sut
-                .get(url) { $0.addingValue(($0.httpRequest.headerFields[traceName] ?? "") + ".child", forHTTPHeaderField: traceName) }
+                .get(url) {
+                    var request = $0
+                    request.headerFields[traceName] = ($0.headerFields[traceName] ?? "") + ".child"
+                    return request
+                }
                 .retry(1)
                 .execute()
 
@@ -567,7 +575,7 @@ struct RESTServiceConfigurationTests {
         }
     }
 
-    @Test("A configured field with several values is replaced whole by the modifier's addingValue for its name")
+    @Test("A configured field with several values is replaced whole when the modifier sets its name")
     func severalDefaultValuesOverridden() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://api.example.com/users"))
@@ -580,7 +588,11 @@ struct RESTServiceConfigurationTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            _ = try await sut.get(url) { $0.addingValue("text/plain", forHTTPHeaderField: .accept) }.execute()
+            _ = try await sut.get(url) {
+                var request = $0
+                request.headerFields[.accept] = "text/plain"
+                return request
+            }.execute()
 
             let actual = try #require(session.receivedRequests.first)
             #expect(actual.headerFields[values: .accept] == expectedAccept)

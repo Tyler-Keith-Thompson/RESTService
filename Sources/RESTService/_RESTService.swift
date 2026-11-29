@@ -21,7 +21,7 @@ struct _RESTService: RESTService {
         method: HTTPRequest.Method,
         body: Data?,
         requestModifier: @escaping RequestModifier
-    ) -> any AsynchronousUnitOfWork<Response> {
+    ) -> any AsynchronousUnitOfWork<Output> {
         let urlSession = configuration.session
         // Resolved once, here, rather than in the work: it depends on the URL and the
         // configuration alone, so every execution gets the same target, and the log names the
@@ -39,18 +39,28 @@ struct _RESTService: RESTService {
         // The default header fields seed the request the modifier receives, inside the work so
         // every retry starts from them again, and so the modifier can replace or remove one.
         // Merging them in after the modifier was rejected: no modifier could then remove one.
+        //
+        // Sent through Afluent's `deferredDataTask` rather than HTTPTypesFoundation's
+        // `URLSession.data(for:)` and `upload(for:from:)`, which return the same pair: theirs
+        // throw a private conversion error, where callers need `invalidRequest` and
+        // `notHTTPResponse`, they can't send a CONNECT, and a body would go as an upload task.
         return DeferredTask {
-            try await requestModifier(Request(body: body, httpRequest: try HTTPRequest(method: method, checking: target, headerFields: headerFields)))
+            try await requestModifier(try HTTPRequest(method: method, checking: target, headerFields: headerFields))
         }
-            .tryMap { try URLRequest(sending: $0) }
-            .flatMap { request in
-                urlSession.deferredDataTask(for: request)
-                    .handleEvents(receiveOperation: { Self.logger.debug("Sending request", metadata: request.logMetadata) })
+            .tryMap { Sending(request: $0, urlRequest: try URLRequest(sending: $0, body: body)) }
+            .flatMap { sending in
+                urlSession.deferredDataTask(for: sending.urlRequest)
+                    .handleEvents(receiveOperation: { Self.logger.debug("Sending request", metadata: sending.urlRequest.logMetadata) })
                     .mapError { ($0 as? URLError)?.failure ?? $0 }
-                    .tryMap { try Response(answering: request, body: $0.data, urlResponse: $0.response) }
+                    .tryMap { try sending.request.answer(data: $0.data, urlResponse: $0.response) }
             }
             .handleEvents(
                 receiveError: { error in
+                    // An error status is the server's answer, which callers often expect (a 404
+                    // for a lookup) or wait out (a 429), so it is a degraded result, not a failure.
+                    if let answered = error as? any HTTPError {
+                        Self.logger.notice("Request answered with an error status", metadata: requested.merging(["status": "\(answered.status.code)"]) { $1 })
+                    }
                     // An error the request modifier throws is the caller's own, so the caller
                     // decides whether it is worth logging.
                     guard let failure = error as? RESTServiceError else { return }
@@ -138,18 +148,18 @@ extension URLRequest {
     // A request modifier may remove the scheme, authority or path, which leaves no URL to send to,
     // or supply the authority a URL like `https:///users` lacked. HTTPTypes gives an OPTIONS
     // request for `*` no URL either, and URLSession has no way to send one.
-    fileprivate init(sending request: Request) throws(RESTServiceError) {
+    fileprivate init(sending request: HTTPRequest, body: Data?) throws(RESTServiceError) {
         // HTTPTypesFoundation turns an extended CONNECT for "websocket" into a GET to a ws: or
         // wss: URL, which would send a method other than the one asked for, and a data task can't
         // carry any extended CONNECT's stream; so every one throws rather than being rewritten.
-        guard request.httpRequest.extendedConnectProtocol == nil else { throw .invalidRequest }
+        guard request.extendedConnectProtocol == nil else { throw .invalidRequest }
         // An empty authority (`https:///users`) names no host. Apple's URLRequest bridge refuses
         // it, but on Linux it builds a URL that a session would try to send.
-        guard request.httpRequest.authority?.isEmpty != true else { throw .invalidRequest }
-        guard var urlRequest = URLRequest(httpRequest: request.httpRequest) ?? URLRequest(connecting: request.httpRequest) else {
+        guard request.authority?.isEmpty != true else { throw .invalidRequest }
+        guard var urlRequest = URLRequest(httpRequest: request) ?? URLRequest(connecting: request) else {
             throw .invalidRequest
         }
-        urlRequest.httpBody = request.body
+        urlRequest.httpBody = body
         self = urlRequest
     }
 
@@ -173,15 +183,37 @@ extension URLRequest {
     }
 }
 
-extension Response {
+/// A request on its way out: the one the modifier returned, which an error status carries, and
+/// the URLRequest the session sends for it.
+private struct Sending: Sendable {
+    let request: HTTPRequest
+    let urlRequest: URLRequest
+}
+
+extension HTTPRequest {
     // Only an HTTP response has a status; any other URLResponse (a file: URL's, say) is no answer
     // to an HTTP request. A HEAD response has no content (RFC 9110 §9.3.2), so bytes a transport
     // delivers for one aren't its body.
-    fileprivate init(answering request: URLRequest, body: Data, urlResponse: URLResponse) throws(RESTServiceError) {
-        guard let httpResponse = (urlResponse as? HTTPURLResponse)?.httpResponse else {
-            throw .notHTTPResponse
+    //
+    // A 4xx or 5xx says the request failed (RFC 9110 §15.5, §15.6), so it is thrown, carrying
+    // this request and the response; 1xx, 2xx and 3xx are answers. Classified by the code's first
+    // digit, so a code HTTPTypes doesn't name throws its class's error, as RFC 9110 §15 has a
+    // client treat an unrecognized code as the class's x00. A code outside 100 through 599 has no
+    // class, and stays an answer.
+    //
+    // The URL a redirect ended at (`urlResponse.url`) isn't carried yet; resolving a relative
+    // `Location` or `Link` against it (REST-15) will need it.
+    fileprivate func answer(data: Data, urlResponse: URLResponse) throws -> RESTService.Output {
+        guard let response = (urlResponse as? HTTPURLResponse)?.httpResponse else {
+            throw RESTServiceError.notHTTPResponse
         }
-        self.init(body: request.httpMethod == HTTPRequest.Method.head.rawValue ? Data() : body, httpResponse: httpResponse)
+        let body = method == .head ? Data() : data
+        switch response.status.kind {
+        // The initializers throw only for a status outside their class, which this switch rules out.
+        case .clientError: throw try HTTPClientError(request: self, response: response, data: body)
+        case .serverError: throw try HTTPServerError(request: self, response: response, data: body)
+        case .informational, .successful, .redirection, .invalid: return (data: body, response: response)
+        }
     }
 }
 

@@ -18,20 +18,21 @@ let products: [Product] = [
 let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/x-sheep/swift-property-based", from: "2.0.1"),
     .package(url: "https://github.com/Kolos65/Mockable", .upToNextMinor(from: "0.6.5")),
-    .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
+    .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.53"),
     .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.23"),
     .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
     .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
+    .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
 ]
 
 let targets: [Target] = [
     // Client
-    .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "Logging", package: "swift-log")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
+    .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "Logging", package: "swift-log")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
 
     // Shared fixtures (data only) for every test target.
     .target(name: "RESTServiceTestSupport", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "Logging", package: "swift-log")], path: "Tests/RESTServiceTestSupport", exclude: bazelFiles),
 
-    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based")], exclude: bazelFiles),
+    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based")], exclude: bazelFiles),
 ]
 
 let package = Package(

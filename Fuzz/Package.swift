@@ -22,9 +22,10 @@ let package = Package(
     // Package.swift decides their versions.
     dependencies: [
         .package(path: ".."),
-        .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.53"),
         .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.23"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
+        .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
         // Not API vocabulary: the fuzzer silences the client's logs.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
     ],
@@ -35,6 +36,7 @@ let package = Package(
         // One target per fuzzed module: target("Fuzz<Module>", ["<Module>"]).
         target("FuzzRESTService", ["RESTService"], [
             .product(name: "Afluent", package: "afluent"),
+            .product(name: "Clocks", package: "swift-clocks"),
             .product(name: "DependencyInjection", package: "dependencyinjection"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
             .product(name: "Logging", package: "swift-log"),

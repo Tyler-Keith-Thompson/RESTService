@@ -4,13 +4,13 @@ import FoundationNetworking
 #endif
 import Synchronization
 
-/// Answers every request of the fuzzer's one session with the response the current input chose,
-/// and records the requests it receives.
+/// Answers the requests of the fuzzer's one session with the responses the current input chose,
+/// in order, repeating the last, and records the requests it receives.
 ///
 /// The library's test support isn't a product, so the fuzzer carries this minimal stub. Inputs run
-/// one at a time, so one shared answer at a time is enough.
+/// one at a time, so one shared set of answers at a time is enough.
 final class StubProtocol: URLProtocol {
-    /// What every request is answered with: an HTTP response's status, header fields and body,
+    /// What a request is answered with: an HTTP response's status, header fields and body,
     /// or, by `form`, the body alone in a plain URLResponse, or a transport failure.
     struct Answer: Sendable {
         var status: Int
@@ -34,11 +34,14 @@ final class StubProtocol: URLProtocol {
 
     // Behind a Mutex: URLProtocol's methods are synchronous, and URLSession calls them on its own
     // threads while the fuzzer's thread waits for the result.
-    private static let state = Mutex<(answer: Answer, received: [Received])>((Answer(status: 200, headerFields: [:], body: Data()), []))
+    private static let state = Mutex<(answers: [Answer], received: [Received])>(([Answer(status: 200, headerFields: [:], body: Data())], []))
 
-    /// Answers requests from now on with `answer`, forgetting the requests received so far.
-    static func reset(answering answer: Answer) {
-        state.withLock { $0 = (answer, []) }
+    /// Answers requests from now on with `answers` in order, the last answering every request
+    /// after it, forgetting the requests received so far.
+    ///
+    /// - Precondition: `answers` is not empty.
+    static func reset(answering answers: [Answer]) {
+        state.withLock { $0 = (answers, []) }
     }
 
     /// The requests received since the last ``reset(answering:)``, oldest first.
@@ -59,7 +62,7 @@ final class StubProtocol: URLProtocol {
         let received = Received(request: request, body: request.sentBody)
         let answer = Self.state.withLock { state in
             state.received.append(received)
-            return state.answer
+            return state.answers[min(state.received.count, state.answers.count) - 1]
         }
         let response: URLResponse
         switch answer.form {

@@ -9,9 +9,9 @@ import RESTService
 import RESTServiceTestSupport
 import Testing
 
-@Suite("Response: rate limits", .timeLimit(.minutes(1)))
+@Suite("HTTPResponse: rate limits", .timeLimit(.minutes(1)))
 struct ResponseRateLimitTests {
-    @Test("A 429 with Retry-After: 30 is rate limited, with a retryAfter of 30 seconds")
+    @Test("A 429 with Retry-After: 30 throws HTTPClientError whose response is rate limited, with a retryAfter of 30 seconds")
     func tooManyRequestsWithRetryAfter() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
@@ -23,8 +23,12 @@ struct ResponseRateLimitTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute()
+            func execute() async throws {
+                _ = try await sut.get(url).execute()
+            }
+            let error = await #expect(throws: HTTPClientError.self) { try await execute() }
 
+            let actual = try #require(error?.response)
             let actualRetryAfter = try actual.retryAfter(receivedAt: receivedAt)
             #expect(actual.isRateLimited)
             #expect(actualRetryAfter == expectedRetryAfter)
@@ -32,7 +36,7 @@ struct ResponseRateLimitTests {
         }
     }
 
-    @Test("A 429 without Retry-After is rate limited, with a nil retryAfter")
+    @Test("A 429 without Retry-After throws HTTPClientError whose response is rate limited, with a nil retryAfter")
     func tooManyRequestsWithoutRetryAfter() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
@@ -42,8 +46,12 @@ struct ResponseRateLimitTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute()
+            func execute() async throws {
+                _ = try await sut.get(url).execute()
+            }
+            let error = await #expect(throws: HTTPClientError.self) { try await execute() }
 
+            let actual = try #require(error?.response)
             #expect(actual.isRateLimited)
             #expect(try actual.retryAfter(receivedAt: receivedAt) == nil)
         }
@@ -58,7 +66,7 @@ struct ResponseRateLimitTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute()
+            let actual = try await sut.get(url).execute().response
 
             #expect(!actual.isRateLimited)
         }
@@ -75,14 +83,14 @@ struct ResponseRateLimitTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute()
+            let actual = try await sut.get(url).execute().response
 
             #expect(!actual.isRateLimited)
             #expect(try actual.retryAfter(receivedAt: receivedAt) == expectedRetryAfter)
         }
     }
 
-    @Test("A 503 with a Retry-After date is rate limited, waiting until that date")
+    @Test("A 503 with a Retry-After date throws HTTPServerError, not rate limited, whose response waits until that date")
     func serviceUnavailableWithRetryAfter() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
@@ -95,46 +103,16 @@ struct ResponseRateLimitTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute()
+            func execute() async throws {
+                _ = try await sut.get(url).execute()
+            }
+            let error = await #expect(throws: HTTPServerError.self) { try await execute() }
 
+            let actual = try #require(error?.response)
             let actualRetryAfter = try actual.retryAfter(receivedAt: receivedAt)
-            #expect(actual.isRateLimited)
+            #expect(!actual.isRateLimited)
             #expect(actualRetryAfter == expectedRetryAfter)
             #expect(actualRetryAfter?.delay(after: receivedAt) == expectedDelay)
-        }
-    }
-
-    @Test("A 503 without Retry-After is not rate limited")
-    func serviceUnavailableWithoutRetryAfter() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
-            let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
-            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable)))
-            let configuration = RESTServiceConfiguration(session: session)
-            Container.RESTService.useProduction()
-            let sut = Container.RESTService(configuration)
-
-            let actual = try await sut.get(url).execute()
-
-            #expect(!actual.isRateLimited)
-            #expect(try actual.retryAfter(receivedAt: receivedAt) == nil)
-        }
-    }
-
-    @Test("A 503 with a malformed Retry-After is rate limited, and its retryAfter throws MalformedRetryAfter")
-    func serviceUnavailableWithMalformedRetryAfter() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
-            let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
-            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable, headerFields: [.retryAfter: "soon"])))
-            let configuration = RESTServiceConfiguration(session: session)
-            Container.RESTService.useProduction()
-            let sut = Container.RESTService(configuration)
-
-            let actual = try await sut.get(url).execute()
-
-            #expect(actual.isRateLimited)
-            #expect(throws: MalformedRetryAfter()) { try actual.retryAfter(receivedAt: receivedAt) }
         }
     }
 
@@ -148,8 +126,12 @@ struct ResponseRateLimitTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService(configuration)
 
-            let actual = try await sut.get(url).execute()
+            func execute() async throws {
+                _ = try await sut.get(url).execute()
+            }
+            let error = await #expect(throws: HTTPClientError.self) { try await execute() }
 
+            let actual = try #require(error?.response)
             #expect(throws: MalformedRetryAfter()) { try actual.retryAfter(receivedAt: receivedAt) }
         }
     }

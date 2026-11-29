@@ -22,6 +22,15 @@ extension URLSession {
         URLSession(configuration: .stubbed(stubs))
     }
 
+    /// A session that answers every request from `stubs`, an array built at run time, as the
+    /// variadic `stubbed(_:)` does.
+    ///
+    /// - Parameter stubs: The stubs that answer the session's requests, in order.
+    /// - Returns: An ephemeral session whose requests go to `stubs`.
+    public static func stubbed(_ stubs: [NetworkStub]) -> URLSession {
+        URLSession(configuration: .stubbed(stubs))
+    }
+
     /// The requests a session from ``stubbed(_:)`` has received, oldest first, whether a stub
     /// matched them or not; none for any other session.
     ///

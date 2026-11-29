@@ -34,15 +34,22 @@ request if you need to, and execute the work:
 import Foundation
 import RESTService
 
-func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Response {
-    try await Container.RESTService(configuration)
-        .get(url) { $0.addingValue("Bearer \(token)", forHTTPHeaderField: .authorization) }
+func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Data {
+    let (data, _) = try await Container.RESTService(configuration)
+        .get(url) {
+            var request = $0
+            request.headerFields[.authorization] = "Bearer \(token)"
+            return request
+        }
         .execute()
+    return data
 }
 ```
 
-Nothing is sent until `execute()`, and every status, 404 and 500 included, comes back as a
-`Response`. The work throws only when no response arrives: a `RESTServiceError` when the
+Nothing is sent until `execute()`. A 1xx, 2xx or 3xx status comes back as the body and its
+`HTTPResponse`; a 4xx throws `HTTPClientError` and a 5xx `HTTPServerError`, each carrying the
+request, the response and its body, so
+`catch HTTPClientError.notFound` handles a 404. The work also throws a `RESTServiceError` when the
 request failed, the answer wasn't HTTP or the URL was unusable, `CancellationError` when it was
 cancelled, or whatever your modifier threw. A `RESTServiceConfiguration` holds a base URL for
 relative URLs, default header fields and the `URLSession` to send over; `RESTServiceConfiguration()`

@@ -15,36 +15,70 @@ Resolve a client from ``DependencyInjection/Container/RESTService``, passing its
 ``RESTServiceConfiguration``, and call the method you need: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and
 the rest of the methods RFC 9110 names. For any other method, extension methods included, call
 ``RESTService/request(_:method:body:requestModifier:)``. The work a method returns sends nothing
-until it is executed, and every status comes back as a ``Response``. It throws only when no
-response arrives: a ``RESTServiceError`` says why, and cancelled work throws `CancellationError`.
+until it is executed. A 1xx, 2xx or 3xx status comes back as the pair
+``RESTService/Output``, the body and its `HTTPResponse`, and a 4xx or 5xx throws
+``HTTPClientError`` or ``HTTPServerError`` carrying the request sent, the response and its body.
+When no response arrives,
+a ``RESTServiceError`` says why, and cancelled work throws `CancellationError`.
 The configuration holds a base URL that relative URLs resolve against, header fields requests
 start with, and the session requests go over. Each client keeps the configuration it was built
 with, so clients with different configurations work side by side.
 
 ```swift
 let client = Container.RESTService(RESTServiceConfiguration(session: session))
+let (data, response) = try await client.get(url).execute()
 ```
 
 ### Changing a request
 
 Each method has a form that takes a ``RESTService/RequestModifier``: a closure that gets the
-``Request`` about to be sent and returns the one to send.
-``Request/addingValue(_:forHTTPHeaderField:)`` sets a header field and ``Request/addingData(_:)``
-sets the body. Each returns a changed copy, so they chain:
+`HTTPRequest` about to be sent and returns the one to send, with its method, target or header
+fields changed. The body is the one passed to the method.
 
 ```swift
-let work = client.post(url, body: nil) {
-    $0.addingValue("application/json", forHTTPHeaderField: .contentType)
-        .addingValue("Bearer \(await tokens.current)", forHTTPHeaderField: .authorization)
-        .addingData(payload)
+let work = client.post(url, body: payload) {
+    var request = $0
+    request.headerFields[.contentType] = "application/json"
+    request.headerFields[.authorization] = "Bearer \(await tokens.current)"
+    return request
 }
 ```
 
 The modifier runs again on every execution and every retry attempt, so a retry sends a request
-built afresh. An expired token comes back as a 401 ``Response`` rather than an error, so to
-refresh it and try again, throw an error of your own from a `tryMap` when the status is
-`.unauthorized`, refresh the token in a `tryCatch`, and `retry` on that error alone. The retry
-carries the new token.
+built afresh. An expired token throws ``HTTPClientError/unauthorized``, so to refresh it and try
+again, `retry` on that error with a side effect that refreshes the token. The retry carries the
+new token.
+
+```swift
+let work = client.get(url) {
+    var request = $0
+    request.headerFields[.authorization] = "Bearer \(await tokens.current)"
+    return request
+}
+    .retry(1, on: HTTPClientError.unauthorized) { _ in DeferredTask { try await tokens.refresh() } }
+```
+
+### Handling error statuses
+
+A 4xx status throws ``HTTPClientError`` and a 5xx ``HTTPServerError``: the client error and
+server error classes of RFC 9110 §15.5 and §15.6. Each carries the `HTTPRequest` sent, the
+`HTTPResponse` and its body, so the caller still has the header fields and any problem
+description. A code HTTPTypes doesn't name, such as 499 or 590, throws
+its class's error, as RFC 9110 §15 has a client treat an unrecognized code as its class's x00.
+Equality compares the status alone, so a constant such as ``HTTPClientError/notFound`` names a
+status to catch, and `any` ``HTTPError`` catches both classes.
+
+```swift
+do {
+    return try await client.get(url).execute()
+} catch HTTPClientError.notFound {
+    return nil
+} catch let error as any HTTPError {
+    throw ServiceFailure(status: error.status, body: error.data)
+}
+```
+
+A 304 Not Modified is a response, not an error, and so is every other 1xx, 2xx and 3xx status.
 
 ### When no response arrives
 
@@ -66,7 +100,7 @@ do {
 
 ### Reading a response's status
 
-``Response/status`` is the status the server sent, and its `kind` is the status class RFC 9110
+An `HTTPResponse`'s `status` is the status the server sent, and its `kind` is the status class RFC 9110
 §15 names after the code's first digit: `informational`, `successful`, `redirection`,
 `clientError` and `serverError`, or `invalid` for a code outside 100 through 599.
 ``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable`` says whether RFC 9110 §15.1 lets a cache reuse a response with that
@@ -78,19 +112,66 @@ guard response.status.kind == .successful else { throw UnexpectedStatus(response
 
 ### Waiting before a retry
 
-``Response/isRateLimited`` is true for a 429 Too Many Requests and for a 503 Service Unavailable
-that carries a `Retry-After` field. ``Response/retryAfter(receivedAt:)`` parses that field into a
-``RetryAfter``, whether it is a number of seconds or a date in any form RFC 9110 has a recipient
-accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration` counted from when the response
-arrived. It gives `nil` when the response has no such field, and a value that is neither form throws
-``MalformedRetryAfter``.
+``HTTPTypes/HTTPResponse/isRateLimited`` is true for a 429 Too Many Requests, which throws
+``HTTPClientError/tooManyRequests``. ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)`` parses the response's
+`Retry-After` field into a ``RetryAfter``, whether it is a number of seconds or a date in any form
+RFC 9110 has a recipient accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration`
+counted from when the response arrived. It gives `nil` when the response has no such field, and a
+value that is neither form throws ``MalformedRetryAfter``. A number of seconds past 2^31
+(about 68 years) reads as 2^31, as RFC 9111 §1.2.2 has a recipient read one too large, and no
+wait `delay(after:)` gives is longer, so any of them can be slept on a `ContinuousClock`.
 
 ```swift
-let response = try await client.get(url).execute()
-let receivedAt = Date()
-if response.isRateLimited, let retryAfter = try response.retryAfter(receivedAt: receivedAt) {
-    try await clock.sleep(for: retryAfter.delay(after: receivedAt))
+do {
+    return try await client.get(url).execute()
+} catch let error as HTTPClientError where error == .tooManyRequests {
+    let receivedAt = Date()
+    if let retryAfter = try error.response?.retryAfter(receivedAt: receivedAt) {
+        try await clock.sleep(for: retryAfter.delay(after: receivedAt))
+    }
+    throw error
 }
+```
+
+### Responding to rate limiting
+
+A request is never retried and never waits on its own; retrying is an operator you add to the
+work. Add
+``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``,
+and a 429 Too Many Requests or a 503 Service Unavailable is sent again, three times by default,
+each time after the wait its `Retry-After` asks for. A response with no `Retry-After`, or one that
+doesn't parse, waits the next backoff of the strategy `fallback` builds instead, such as Afluent's
+`ExponentialBackoffStrategy` with jitter. `fallback` builds a fresh strategy for each
+execution, so every request gets the whole backoff. A `Retry-After` that asks for no wait retries
+at once the first time, and waits the fallback after that. Once the retries are spent, the
+fallback declines, or a `Retry-After` is longer than `maximumWait`, the last error is thrown with
+its request, response and body. Other errors pass through unchanged.
+
+```swift
+let (data, response) = try await client.get(url)
+    .respondToRateLimiting(
+        fallback: { ExponentialBackoffStrategy(initialDelay: .milliseconds(800), maxDelay: .seconds(60), jitter: .full()) },
+        maximumWait: .seconds(120)
+    )
+    .execute()
+```
+
+Only requests with an idempotent method (GET, HEAD, OPTIONS, TRACE, PUT and DELETE) are sent
+again, as RFC 9110 §9.2.2 asks of a client that retries on its own; the method is read from the
+error's request. Pass
+`retryingNonIdempotentMethods: true` for a POST or PATCH that is safe to repeat, such as one
+carrying an idempotency key.
+
+Each retry runs the work again, so the request modifier builds a fresh request. The waits run on
+``DependencyInjection/Container/RESTServiceClock``. A `Retry-After` date is measured from the
+response's `Date` field, the server's own clock, or from
+``DependencyInjection/Container/RESTServiceNow`` when the response has none that parses. A test
+registers a `TestClock` and a fixed date, then advances the clock past the wait:
+
+```swift
+let clock = TestClock()
+Container.RESTServiceClock.register { AnyClock(clock) }
+Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
 ```
 
 ### Typed header fields
@@ -104,7 +185,7 @@ once, its lines joined with a comma and a space as RFC 9110 §5.3 combines a lis
 takes a single value throws when it is repeated.
 
 ```swift
-let retryAfter = try response.httpResponse.headerFields.value(RetryAfter.self, context: receivedAt)
+let retryAfter = try response.headerFields.value(RetryAfter.self, context: receivedAt)
 ```
 
 ### A service with its own configuration
@@ -150,27 +231,35 @@ The default header fields go only to the base URL's origin: its scheme, host and
 missing port read as the scheme's default. A request to any other server, through an absolute URL
 or a `//host` reference, starts without them, so a default `Authorization` stays with the service
 it belongs to. Without a base URL, every request gets them. A request modifier receives the
-default header fields in the ``Request``, so it can replace one by setting a field with the same
+default header fields in the `HTTPRequest`, so it can replace one by setting a field with the same
 name, or remove one.
 
 The service's tests either register a mock client for every configuration,
 `Container.RESTService.register { _ in mock }`, or call `Container.RESTService.useProduction()`
-and register a stubbed session on `Container.weatherSession`.
+and register a stubbed session on `Container.weatherSession`. A mock answers with an error status
+by throwing one made with ``HTTPClientError/init(request:response:data:)`` or
+``HTTPServerError/init(request:response:data:)``, which carries its request, response and body as
+a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 
 ## Topics
 
 ### The client
 
 - ``RESTService/RESTService``
-- ``Response``
+- ``RESTService/Output``
 - ``RESTServiceError``
+
+### Error statuses
+
+- ``HTTPError``
+- ``HTTPClientError``
+- ``HTTPServerError``
+- ``NotClientErrorStatus``
+- ``NotServerErrorStatus``
 
 ### Changing a request
 
 - ``RESTService/RequestModifier``
-- ``Request``
-- ``Request/addingValue(_:forHTTPHeaderField:)``
-- ``Request/addingData(_:)``
 
 ### Any method
 
@@ -203,16 +292,19 @@ and register a stubbed session on `Container.weatherSession`.
 
 ### Status
 
-- ``Response/status``
-- ``Response/isRateLimited``
+- ``HTTPTypes/HTTPResponse/isRateLimited``
 - ``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable``
+
+### Operators
+
+- ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
 
 ### Header values
 
 - ``HTTPFieldValue``
 - ``HTTPTypes/HTTPFields/value(_:context:)``
 - ``HTTPTypes/HTTPFields/value(_:)``
-- ``Response/retryAfter(receivedAt:)``
+- ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``
 - ``RetryAfter``
 - ``MalformedRetryAfter``
 
@@ -220,3 +312,5 @@ and register a stubbed session on `Container.weatherSession`.
 
 - ``DependencyInjection/Container/RESTService``
 - ``RESTServiceConfiguration``
+- ``DependencyInjection/Container/RESTServiceClock``
+- ``DependencyInjection/Container/RESTServiceNow``

@@ -9,22 +9,27 @@ import RESTServiceTestSupport
 import Testing
 
 // README, Usage: from here to the end of `profile(at:token:configuration:)`.
-func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Response {
-    try await Container.RESTService(configuration)
-        .get(url) { $0.addingValue("Bearer \(token)", forHTTPHeaderField: .authorization) }
+func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Data {
+    let (data, _) = try await Container.RESTService(configuration)
+        .get(url) {
+            var request = $0
+            request.headerFields[.authorization] = "Bearer \(token)"
+            return request
+        }
         .execute()
+    return data
 }
 
 @Suite("README examples", .timeLimit(.minutes(1)))
 struct READMEExamplesTests {
-    @Test("Usage: a GET with a header field gives the server's response")
+    @Test("Usage: a GET with a header field gives the server's body")
     func usage() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://api.example.com/me"))
-            let expected = Response(body: Data(#"{"name":"Ada"}"#.utf8), httpResponse: HTTPResponse(status: .ok))
+            let expected = Data(#"{"name":"Ada"}"#.utf8)
             let token: String = "secret"
             let expectedAuthorization: String = "Bearer secret"
-            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected.body)))
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
 

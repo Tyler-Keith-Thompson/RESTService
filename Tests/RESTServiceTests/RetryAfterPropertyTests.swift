@@ -11,11 +11,11 @@ import Testing
 
 @Suite("RetryAfter: properties")
 struct RetryAfterPropertyTests {
-    @Test("Any delay-seconds serializes and parses back to itself", .tags(.randomized))
+    @Test("Any delay-seconds through 2^31 serializes and parses back to itself", .tags(.randomized))
     func delaySecondsRoundTrip() async {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        await propertyCheck(count: 500, input: Gen.uint64()) { seconds in
+        await propertyCheck(count: 500, input: Gen.uint64(in: 0 ... 2_147_483_648)) { seconds in
             let expected = RetryAfter.delaySeconds(seconds)
 
             let actual = try? RetryAfter(expected.fieldValue, context: receivedAt)
@@ -24,14 +24,14 @@ struct RetryAfterPropertyTests {
         }
     }
 
-    @Test("Delay-seconds parses as the reference reads its digits, and throws past UInt64.max", .tags(.randomized))
+    @Test("Delay-seconds parses as the reference reads its digits, and reads as 2^31 past it", .tags(.randomized))
     func delaySecondsMatchesReference() async {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
         let digits = Gen.int(in: 0 ... 9).array(of: 1 ... 24)
 
         await propertyCheck(count: 500, input: digits) { digits in
             let fieldValue = digits.map(String.init).joined()
-            let expected = UInt64(fieldValue).map(RetryAfter.delaySeconds)
+            let expected = RetryAfter.delaySeconds(min(UInt64(fieldValue) ?? .max, 2_147_483_648))
 
             let actual = try? RetryAfter(fieldValue, context: receivedAt)
 
@@ -91,12 +91,12 @@ struct RetryAfterPropertyTests {
         }
     }
 
-    @Test("An HTTP-date's delay is its whole seconds after the date, or zero", .tags(.randomized))
+    @Test("An HTTP-date's delay is its whole seconds after the date, or zero, and at most 2^31 seconds", .tags(.randomized))
     func httpDateDelay() async {
         let seconds = Gen.int64(in: -62_167_219_200 ... 253_402_300_799)
 
         await propertyCheck(count: 500, input: seconds, seconds) { retrySeconds, dateSeconds in
-            let expected = Duration.seconds(max(0, retrySeconds - dateSeconds))
+            let expected = Duration.seconds(min(max(0, retrySeconds - dateSeconds), 2_147_483_648))
             let sut = RetryAfter.httpDate(Date(timeIntervalSince1970: TimeInterval(retrySeconds)))
 
             let actual = sut.delay(after: Date(timeIntervalSince1970: TimeInterval(dateSeconds)))

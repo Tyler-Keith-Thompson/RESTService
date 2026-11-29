@@ -1,9 +1,10 @@
 import Foundation
 
-/// Why a ``RESTService/RESTService`` request gave no ``Response``.
+/// Why a ``RESTService/RESTService`` request gave no response.
 ///
-/// A status is never an error: every status, 2xx or not, arrives as a ``Response``. Cancellation
-/// is not one of these cases either; work cancelled while it runs throws `CancellationError`.
+/// A response with an error status is not one of these: a 4xx throws ``HTTPClientError`` and a
+/// 5xx ``HTTPServerError``, each carrying the request, the response and its body. Cancellation is not one of these cases
+/// either; work cancelled while it runs throws `CancellationError`.
 public enum RESTServiceError: Error, Hashable, Sendable {
     // The URLError payload departs from the payload-free rule on purpose: a transport failure's
     // code (timed out, offline, connection lost) is the information callers act on, to retry,

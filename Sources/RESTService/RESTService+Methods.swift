@@ -14,7 +14,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func request(_ url: URL, method: HTTPRequest.Method, body: Data? = nil) -> any AsynchronousUnitOfWork<Response> {
+    public func request(_ url: URL, method: HTTPRequest.Method, body: Data? = nil) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: method, body: body, requestModifier: { $0 })
     }
 
@@ -26,7 +26,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func get(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func get(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .get, body: nil, requestModifier: requestModifier)
     }
 
@@ -36,7 +36,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func get(_ url: URL) -> any AsynchronousUnitOfWork<Response> {
+    public func get(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         get(url, requestModifier: { $0 })
     }
 
@@ -51,7 +51,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func head(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func head(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .head, body: nil, requestModifier: requestModifier)
     }
 
@@ -64,7 +64,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func head(_ url: URL) -> any AsynchronousUnitOfWork<Response> {
+    public func head(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         head(url, requestModifier: { $0 })
     }
 
@@ -72,13 +72,12 @@ extension RESTService {
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
-    ///   - body: The request's body, which `requestModifier` receives and may replace; `nil` for
-    ///     none.
+    ///   - body: The request's body; `nil` sends none.
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func post(_ url: URL, body: Data?, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func post(_ url: URL, body: Data?, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .post, body: body, requestModifier: requestModifier)
     }
 
@@ -90,7 +89,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func post(_ url: URL, body: Data?) -> any AsynchronousUnitOfWork<Response> {
+    public func post(_ url: URL, body: Data?) -> any AsynchronousUnitOfWork<Output> {
         post(url, body: body, requestModifier: { $0 })
     }
 
@@ -98,13 +97,12 @@ extension RESTService {
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
-    ///   - body: The request's body, which `requestModifier` receives and may replace; `nil` for
-    ///     none.
+    ///   - body: The request's body; `nil` sends none.
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func put(_ url: URL, body: Data?, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func put(_ url: URL, body: Data?, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .put, body: body, requestModifier: requestModifier)
     }
 
@@ -116,7 +114,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func put(_ url: URL, body: Data?) -> any AsynchronousUnitOfWork<Response> {
+    public func put(_ url: URL, body: Data?) -> any AsynchronousUnitOfWork<Output> {
         put(url, body: body, requestModifier: { $0 })
     }
 
@@ -124,13 +122,12 @@ extension RESTService {
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
-    ///   - body: The request's body, which `requestModifier` receives and may replace; `nil` for
-    ///     none.
+    ///   - body: The request's body; `nil` sends none.
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func patch(_ url: URL, body: Data?, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func patch(_ url: URL, body: Data?, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .patch, body: body, requestModifier: requestModifier)
     }
 
@@ -142,7 +139,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func patch(_ url: URL, body: Data?) -> any AsynchronousUnitOfWork<Response> {
+    public func patch(_ url: URL, body: Data?) -> any AsynchronousUnitOfWork<Output> {
         patch(url, body: body, requestModifier: { $0 })
     }
 
@@ -154,7 +151,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func delete(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func delete(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .delete, body: nil, requestModifier: requestModifier)
     }
 
@@ -164,7 +161,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func delete(_ url: URL) -> any AsynchronousUnitOfWork<Response> {
+    public func delete(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         delete(url, requestModifier: { $0 })
     }
 
@@ -177,7 +174,7 @@ extension RESTService {
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does, including
     ///   ``RESTServiceError/invalidRequest`` when the modifier sets the path to `*`.
-    public func options(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func options(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .options, body: nil, requestModifier: requestModifier)
     }
 
@@ -187,7 +184,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func options(_ url: URL) -> any AsynchronousUnitOfWork<Response> {
+    public func options(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         options(url, requestModifier: { $0 })
     }
 
@@ -199,7 +196,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func trace(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func trace(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .trace, body: nil, requestModifier: requestModifier)
     }
 
@@ -209,7 +206,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func trace(_ url: URL) -> any AsynchronousUnitOfWork<Response> {
+    public func trace(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         trace(url, requestModifier: { $0 })
     }
 
@@ -225,7 +222,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func connect(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
+    public func connect(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .connect, body: nil, requestModifier: requestModifier)
     }
 
@@ -239,7 +236,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
-    public func connect(_ url: URL) -> any AsynchronousUnitOfWork<Response> {
+    public func connect(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         connect(url, requestModifier: { $0 })
     }
 }

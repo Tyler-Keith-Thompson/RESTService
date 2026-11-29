@@ -7,7 +7,7 @@ import HTTPTypes
 /// among a message's fields and parses it:
 ///
 /// ```swift
-/// let retryAfter = try response.httpResponse.headerFields.value(RetryAfter.self, context: receivedAt)
+/// let retryAfter = try response.headerFields.value(RetryAfter.self, context: receivedAt)
 /// ```
 ///
 /// A field on more than one line reaches ``init(_:context:)`` as one value, its lines joined with

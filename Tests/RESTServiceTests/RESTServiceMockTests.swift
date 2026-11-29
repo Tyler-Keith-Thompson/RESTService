@@ -1,4 +1,5 @@
 import Afluent
+import Clocks
 import DependencyInjection
 import Foundation
 import HTTPTypes
@@ -19,11 +20,11 @@ private struct GreetingClient {
 
     func greeting(at url: URL) async throws -> String {
         let response = try await restService.get(url).execute()
-        return String(decoding: response.body, as: UTF8.self)
+        return String(decoding: response.data, as: UTF8.self)
     }
 
     func send(_ greeting: String, to url: URL) async throws -> HTTPResponse.Status {
-        try await restService.post(url, body: Data(greeting.utf8)).execute().httpResponse.status
+        try await restService.post(url, body: Data(greeting.utf8)).execute().response.status
     }
 }
 
@@ -34,7 +35,7 @@ struct RESTServiceMockTests {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/greeting"))
             let expected: String = "Hello"
-            let response = Response(body: Data(expected.utf8), httpResponse: HTTPResponse(status: .ok))
+            let response: RESTService.Output = (data: Data(expected.utf8), response: HTTPResponse(status: .ok))
             let mock = MockRESTService()
             given(mock)
                 .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
@@ -57,7 +58,7 @@ struct RESTServiceMockTests {
             let greeting: String = "Hello"
             let expectedBody = Data(greeting.utf8)
             let expected = HTTPResponse.Status.created
-            let response = Response(body: Data(), httpResponse: HTTPResponse(status: expected))
+            let response: RESTService.Output = (data: Data(), response: HTTPResponse(status: expected))
             let mock = MockRESTService()
             given(mock)
                 .request(.value(url), method: .value(.post), body: .value(expectedBody), requestModifier: .any)
@@ -87,6 +88,52 @@ struct RESTServiceMockTests {
 
             let actual = received.withLock { $0 }
             #expect(actual == expectedReceived)
+        }
+    }
+
+    @Test("A mock throwing a 429 made with its request, response and Retry-After is retried by respondToRateLimiting, as a real one is")
+    func mockThrowsRetriableRateLimit() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/greeting"))
+            let expected: String = "Hello"
+            let expectedRuns: Int = 2
+            let rateLimited = try HTTPClientError(
+                request: HTTPRequest(method: .get, url: url),
+                response: HTTPResponse(status: .tooManyRequests, headerFields: [.retryAfter: "1"]),
+                data: Data("slow down".utf8)
+            )
+            let response: RESTService.Output = (data: Data(expected.utf8), response: HTTPResponse(status: .ok))
+            let runs = Mutex(0)
+            let mock = MockRESTService()
+            // The operator retries by running the same work again, so the work answers 429 on its
+            // first run and the greeting after.
+            given(mock)
+                .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
+                .willProduce { _, _, _, _ in
+                    DeferredTask {
+                        let run = runs.withLock { runs in
+                            runs += 1
+                            return runs
+                        }
+                        guard run > 1 else { throw rateLimited }
+                        return response
+                    }
+                    .eraseToAnyUnitOfWork()
+                }
+            Container.RESTService.register { _ in mock }
+            Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
+            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
+            let sut = Container.RESTService(RESTServiceConfiguration())
+
+            let actual = try await sut.get(url)
+                .respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) })
+                .execute()
+
+            let actualGreeting = String(decoding: actual.data, as: UTF8.self)
+            let actualRuns = runs.withLock { $0 }
+            #expect(actualGreeting == expected)
+            #expect(actualRuns == expectedRuns)
+            verify(mock).request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any).called(.once)
         }
     }
 }

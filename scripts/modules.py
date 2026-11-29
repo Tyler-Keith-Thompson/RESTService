@@ -45,13 +45,15 @@ PACKAGES = [
     # releases only.
     ("mockable", "https://github.com/Kolos65/Mockable", "minor:0.6.5"),
     # Lazy units of work (`DeferredTask`) that requests are built from.
-    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.50"),
+    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.53"),
     # Factories on `Container` that the default client is registered with.
     ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.23"),
     # Apple's HTTP vocabulary (HTTPRequest, HTTPResponse, HTTPField) and its Foundation bridge.
     ("swift-http-types", "https://github.com/apple/swift-http-types", "1.8.0"),
     # The client's logger (`Logger(label:)`), which the application's LoggingSystem directs.
     ("swift-log", "https://github.com/apple/swift-log", "1.17.2"),
+    # The clock rate-limit retries wait on (`AnyClock`), and the `TestClock` tests advance.
+    ("swift-clocks", "https://github.com/pointfreeco/swift-clocks", "1.1.0"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -130,7 +132,7 @@ MOCKING = "mockable/Mockable"
 MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.",
-     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging"]),
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging"]),
 ]
 
 # Modules only iOS builds: SwiftUI views and what they draw with. Bazel builds them for the
@@ -233,7 +235,7 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased"]),
+    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased"]),
 ]
 
 # The modules the test-support target depends on (fixtures are usually written against the

@@ -1,0 +1,178 @@
+import Afluent
+import Clocks
+import Foundation
+import HTTPTypes
+
+extension AsynchronousUnitOfWork where Success == RESTService.Output {
+    // Built from Afluent's `retry(_:on:_:)`, whose count is the retry budget and whose side effect
+    // before each retry is the wait, so the last error is rethrown without waiting for a retry
+    // that won't come. A hand-written loop was rejected: it would repeat what `retry` does with
+    // cancellation and its budget. A `RetryStrategy` of its own was rejected too: `retry(_:on:_:)`
+    // already counts the retries and passes only this error to the wait.
+    /// Responds to rate limiting by sending the request again, up to `retries` times, each time
+    /// after waiting as long as the server asks.
+    ///
+    /// It retries ``HTTPClientError/tooManyRequests`` (RFC 6585 §4) and
+    /// ``HTTPServerError/serviceUnavailable``, which RFC 9110 §15.6.4 makes a temporary overload.
+    /// Before each retry it waits on ``DependencyInjection/Container/RESTServiceClock``:
+    ///
+    /// - the response's `Retry-After` (RFC 9110 §10.2.3), waited exactly, as jitter could retry
+    ///   sooner than the server asked. Delay-seconds counts from when the response arrived,
+    ///   read from ``DependencyInjection/Container/RESTServiceNow``. An HTTP-date counts from the
+    ///   response's `Date` field when it has one that parses, so the server's clock measures its
+    ///   own date (as RFC 9111 §4.2.1 measures `Expires`), and from that current date otherwise.
+    /// - the next backoff of the strategy `fallback` builds, when the field is absent or
+    ///   malformed, because a server that asks the client to slow down still asked, even if it
+    ///   didn't say how long. When the strategy declines (its attempts are spent), the retries end.
+    /// - nothing, the first time a `Retry-After` asks for no wait (`0`, or a date already past).
+    ///   Later ones wait the strategy's backoff instead, as an immediate retry more than once only
+    ///   adds load the server just refused.
+    ///
+    /// Only requests whose method RFC 9110 §9.2.2 calls idempotent are retried: GET, HEAD,
+    /// OPTIONS, TRACE, PUT and DELETE. RFC 9110 says a client "SHOULD NOT automatically retry a
+    /// request with a non-idempotent method", and neither status says the request wasn't applied.
+    /// A POST or PATCH, or an extension method, throws its error unretried unless
+    /// `retryingNonIdempotentMethods` is `true`, for a request the caller knows is safe to repeat
+    /// (one carrying an idempotency key, say). The method is read from the error's request, the
+    /// one sent. A constant such as `HTTPClientError.tooManyRequests` carries no request, so only
+    /// that opt-in retries it; a mock throws one made with
+    /// ``HTTPClientError/init(request:response:data:)`` to be retried as a real answer is.
+    ///
+    /// Each retry runs this work again, so the request modifier builds a fresh request. Every
+    /// other error, other error statuses included, passes through unchanged and isn't retried.
+    ///
+    /// ```swift
+    /// let (data, response) = try await client.get(url)
+    ///     .respondToRateLimiting(fallback: {
+    ///         ExponentialBackoffStrategy(initialDelay: .milliseconds(800), maxDelay: .seconds(60), jitter: .full())
+    ///     })
+    ///     .execute()
+    /// ```
+    ///
+    /// Each execution starts afresh: `retries` retries, a strategy `fallback` builds for it, and
+    /// the one immediate retry. So one `fallback` closure can be stored and handed to every
+    /// request without one request spending another's backoff. `maximumWait` gives up on a long
+    /// `Retry-After` and keeps the error; a `timeout` outside bounds the whole call, and throws
+    /// `TimeoutError` instead.
+    ///
+    /// - Parameters:
+    ///   - retries: How many times to send the request again; `0` never does. Defaults to `3`.
+    ///   - fallback: Builds, once per execution, the strategy that says how long to wait when the
+    ///     response has no `Retry-After` the work can read, or after the one immediate retry, such
+    ///     as an `ExponentialBackoffStrategy` with jitter. It waits on
+    ///     ``DependencyInjection/Container/RESTServiceClock``.
+    ///   - maximumWait: The longest `Retry-After` to wait out; a longer one ends the retries at
+    ///     once, without waiting. `nil`, the default, waits as long as the server asks, up to
+    ///     2^31 seconds (about 68 years), the bound ``RetryAfter/delay(after:)`` puts on any wait.
+    ///     RFC 9110 sets no bound, and the RateLimit fields draft (§9.5.1) has clients set their
+    ///     own.
+    ///   - retryingNonIdempotentMethods: Whether to retry a request whose method isn't idempotent.
+    ///     Defaults to `false`.
+    /// - Returns: Work that gives the first answer with no error status. It throws the last
+    ///   ``HTTPClientError/tooManyRequests`` or ``HTTPServerError/serviceUnavailable``, with its
+    ///   request, response and body, once `retries` are spent, the fallback strategy declines or
+    ///   a `Retry-After` exceeds `maximumWait`; any other error this work throws, unchanged; and
+    ///   `CancellationError` when it is cancelled during a wait or before an immediate retry,
+    ///   sending no further request.
+    public func respondToRateLimiting<Fallback: BackoffStrategy<AnyClock<Duration>>>(
+        retries: UInt = 3,
+        fallback: @escaping @Sendable () -> Fallback,
+        maximumWait: Duration? = nil,
+        retryingNonIdempotentMethods: Bool = false
+    ) -> some AsynchronousUnitOfWork<RESTService.Output> {
+        let dependencies = OperatorDependencies()
+        // The waits, and the retry that spends them, are built inside the work, so every execution
+        // gets its own: an `ExponentialBackoffStrategy` is an actor whose count is never reset, and
+        // `retry`'s budget lives in its instance. Taking a strategy value was rejected for that
+        // reason: one held in a property would be spent across every request.
+        return DeferredTask {
+            Waits(clock: dependencies.clock, fallback: fallback(), maximumWait: maximumWait, immediateRetry: ImmediateRetry())
+        }
+        .flatMap { waits in
+            self.mapError { error in
+                // The date is read as the response arrives, rather than when the wait starts, and
+                // only for a status that is waited out.
+                guard let throttled = Throttled(error, receivedAt: dependencies.now),
+                      retryingNonIdempotentMethods || throttled.isIdempotent else { return error }
+                return throttled
+            }
+            .retry(retries, on: Throttled.self) { throttled in
+                DeferredTask { try await waits.wait(for: throttled) }
+            }
+        }
+        .mapError { ($0 as? Throttled)?.error ?? $0 }
+    }
+}
+
+/// An error status to wait out before a retry, with the wait its `Retry-After` asks for, if it
+/// has one that reads.
+private struct Throttled: Error {
+    /// The 429 or 503 that was thrown, which the caller gets back once the retries end.
+    let error: any HTTPError
+    /// The method of the request it answers, as sent; `nil` for an error carrying no request.
+    let requestMethod: HTTPRequest.Method?
+    /// The wait the `Retry-After` asks for, or `nil` when the field is absent or malformed.
+    let retryAfter: Duration?
+
+    /// The error to wait out for `error`, or `nil` when it isn't a 429 or 503.
+    ///
+    /// - Parameter receivedAt: The current date, called only for a 429 or 503 carrying a response.
+    init?(_ error: any Error, receivedAt: () -> Date) {
+        guard let answered = error as? any HTTPError,
+              HTTPClientError.tooManyRequests ~= answered || HTTPServerError.serviceUnavailable ~= answered else { return nil }
+        self.error = answered
+        requestMethod = answered.request?.method
+        retryAfter = answered.response.flatMap { $0.retryAfterDelay(receivedAt: receivedAt()) }
+    }
+
+    /// Whether RFC 9110 §9.2.2 calls the request's method idempotent: PUT, DELETE, and the safe
+    /// methods GET, HEAD, OPTIONS and TRACE (§9.2.1).
+    var isIdempotent: Bool {
+        guard let requestMethod else { return false }
+        return [.get, .head, .options, .trace, .put, .delete].contains(requestMethod)
+    }
+}
+
+/// How the work waits before each retry.
+private struct Waits<Fallback: BackoffStrategy<AnyClock<Duration>>>: Sendable {
+    let clock: AnyClock<Duration>
+    let fallback: Fallback
+    let maximumWait: Duration?
+    let immediateRetry: ImmediateRetry
+
+    /// Waits out the `Retry-After`, or the fallback's next backoff without one or after the
+    /// immediate retry is spent.
+    ///
+    /// - Throws: `throttled` when the `Retry-After` exceeds the maximum wait or the fallback
+    ///   declines, which ends the retries with its error, and `CancellationError` when cancelled
+    ///   during the wait, or before the immediate retry.
+    func wait(for throttled: Throttled) async throws {
+        if let retryAfter = throttled.retryAfter {
+            if let maximumWait, retryAfter > maximumWait { throw throttled }
+            // A test clock suspends even a zero sleep until it is advanced, so none is started.
+            guard retryAfter <= .zero else { return try await clock.sleep(for: retryAfter) }
+            if await immediateRetry.claim() {
+                // Nothing here suspends on a clock, so this is where a cancelled task stops before
+                // the request is sent again.
+                try Task.checkCancellation()
+                return
+            }
+        }
+        // The unit turns a backoff's count into a duration; one made with durations ignores it.
+        let seconds: ClockDurationUnit<AnyClock<Duration>, Int> = { .seconds($0) }
+        guard try await fallback.backoff(clock: clock, durationUnit: seconds) else { throw throttled }
+    }
+}
+
+// An actor rather than a Mutex: it's claimed only before a retry, next to a sleep, so the hop
+// costs nothing that matters; a Mutex would pay off only if it were claimed in a hot path.
+/// Whether the one retry with no wait has been made.
+private actor ImmediateRetry {
+    private var isSpent = false
+
+    /// Claims the immediate retry: `true` the first time, `false` after.
+    func claim() -> Bool {
+        defer { isSpent = true }
+        return !isSpent
+    }
+}

@@ -293,6 +293,6 @@ library with none of that can skip this section.
 
 ### Shapes
 
-- Results are dedicated types, not tuples.
+- Results may be tuples when they pair values the caller destructures, as `(data, response)` does; a result with behavior gets a type.
 - Lazy views end in `View`; the materialized form drops the suffix.
 - Materializing operations are static factories on a target the caller picks.
