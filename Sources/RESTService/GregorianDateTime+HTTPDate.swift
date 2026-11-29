@@ -17,10 +17,10 @@ extension GregorianDateTime {
     ///   - bytes: The date, with no surrounding whitespace.
     ///   - receivedAt: When the date was received, for an RFC 850 date's century.
     /// - Returns: The instant, in seconds since 1970-01-01 00:00:00 UTC.
-    /// - Throws: ``MalformedRetryAfter`` when `bytes` is no HTTP-date, or names an instant
+    /// - Throws: ``MalformedHTTPDate`` when `bytes` is no HTTP-date, or names an instant
     ///   outside the years 0000 through 9999.
     /// - Complexity: O(*n*), where *n* is the number of bytes.
-    static func secondsSince1970(httpDate bytes: ArraySlice<UInt8>, receivedAt: GregorianDateTime) throws(MalformedRetryAfter) -> Int64 {
+    static func secondsSince1970(httpDate bytes: ArraySlice<UInt8>, receivedAt: GregorianDateTime) throws(MalformedHTTPDate) -> Int64 {
         var parser = HTTPDateParser(bytes: bytes)
         let dayName = parser.letters()
         let weekday: Int
@@ -62,14 +62,14 @@ extension GregorianDateTime {
             try parser.expect(" GMT")
             date.year = date.latestYear(endingIn: lastTwoDigits, notMoreThan50YearsAfter: receivedAt)
         } else {
-            throw MalformedRetryAfter()
+            throw MalformedHTTPDate()
         }
-        guard parser.isAtEnd, date.isValid, date.weekday == weekday else { throw MalformedRetryAfter() }
+        guard parser.isAtEnd, date.isValid, date.weekday == weekday else { throw MalformedHTTPDate() }
         // A leap second has no instant of its own; like POSIX time, it is the next second.
         let isLeapSecond = date.second == 60
         date.second = min(date.second, 59)
         let seconds = date.secondsSince1970 + (isLeapSecond ? 1 : 0)
-        guard (Self.earliestSecondsSince1970 ... Self.latestSecondsSince1970).contains(seconds) else { throw MalformedRetryAfter() }
+        guard (Self.earliestSecondsSince1970 ... Self.latestSecondsSince1970).contains(seconds) else { throw MalformedHTTPDate() }
         return seconds
     }
 
@@ -146,15 +146,15 @@ private struct HTTPDateParser {
     }
 
     /// Reads `literal`, or throws.
-    mutating func expect(_ literal: String) throws(MalformedRetryAfter) {
-        guard skip(literal) else { throw MalformedRetryAfter() }
+    mutating func expect(_ literal: String) throws(MalformedHTTPDate) {
+        guard skip(literal) else { throw MalformedHTTPDate() }
     }
 
     /// Reads exactly `digits` ASCII digits as a number, or throws.
-    mutating func number(digits: Int) throws(MalformedRetryAfter) -> Int64 {
+    mutating func number(digits: Int) throws(MalformedHTTPDate) -> Int64 {
         var value: Int64 = 0
         for _ in 0 ..< digits {
-            guard index < bytes.endIndex, let digit = bytes[index].asciiDigitValue else { throw MalformedRetryAfter() }
+            guard index < bytes.endIndex, let digit = bytes[index].asciiDigitValue else { throw MalformedHTTPDate() }
             value = value * 10 + digit
             index += 1
         }
@@ -162,15 +162,15 @@ private struct HTTPDateParser {
     }
 
     /// Reads a three-letter month name, case-sensitive, as 1 through 12, or throws.
-    mutating func month() throws(MalformedRetryAfter) -> Int64 {
+    mutating func month() throws(MalformedHTTPDate) -> Int64 {
         let name = letters()
-        guard let month = GregorianDateTime.monthNames.firstIndex(where: { $0.utf8.elementsEqual(name) }) else { throw MalformedRetryAfter() }
+        guard let month = GregorianDateTime.monthNames.firstIndex(where: { $0.utf8.elementsEqual(name) }) else { throw MalformedHTTPDate() }
         return Int64(month) + 1
     }
 
     /// Reads `hour ":" minute ":" second`, two digits each, unchecked, into a date with these
     /// year, month and day.
-    mutating func timeOfDay(year: Int64, month: Int64, day: Int64) throws(MalformedRetryAfter) -> GregorianDateTime {
+    mutating func timeOfDay(year: Int64, month: Int64, day: Int64) throws(MalformedHTTPDate) -> GregorianDateTime {
         let hour = try number(digits: 2)
         try expect(":")
         let minute = try number(digits: 2)

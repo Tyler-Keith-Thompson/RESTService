@@ -1,0 +1,65 @@
+import HTTPTypes
+
+/// The value of an `If-None-Match` request header field (RFC 9110 §13.1.2): a request that applies
+/// only if the resource has no current representation, or none whose entity tag is in a list.
+///
+/// A GET with the entity tags of the copies a client has stored lets the server answer 304 Not
+/// Modified when one of them is still current, which a ``RESTService/RESTService`` request returns
+/// as its response rather than throwing. RFC 9110 §13.1.2 has a client revalidating stored
+/// responses send their tags this way:
+///
+/// ```swift
+/// let (data, response) = try await client.get(url) {
+///     var request = $0
+///     request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
+///     return request
+/// }.execute()
+/// let isStoredCopyCurrent = response.status == .notModified
+/// ```
+///
+/// ``any`` on a PUT creates a resource only if it doesn't exist yet. When the condition fails on a
+/// method other than GET or HEAD, the server answers 412 Precondition Failed, which throws
+/// ``HTTPClientError/preconditionFailed``. The server compares the tags with the weak comparison
+/// (``EntityTag/weakly(matches:)``), and ignores ``IfModifiedSince`` in a request that has this
+/// field (RFC 9110 §13.2.2).
+public enum IfNoneMatch: HTTPFieldValue {
+    /// `*`: the resource has no current representation.
+    case any
+    /// The selected representation's entity tag weakly matches none of these. An empty list is a
+    /// condition every representation meets.
+    case entityTags([EntityTag])
+}
+
+extension IfNoneMatch {
+    /// Parses an `If-None-Match` field value: `*`, or a list of entity tags (RFC 9110 §13.1.2).
+    ///
+    /// The list is read as RFC 9110 §5.6.1.2 has a recipient read one: tags separated by commas,
+    /// with optional spaces and tabs around each, and empty elements such as `"a", ,"b",` skipped.
+    /// Each tag follows ``EntityTag/init(_:context:)``'s grammar, and a comma inside a tag's quotes
+    /// belongs to the tag. A field on more than one line, joined with a comma, reads as one list.
+    /// A value with no tags at all, such as an empty one, is the list grammar's empty list.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedEntityTag`` when an element is not an entity tag, two tags have no
+    ///   comma between them, or `*` comes with anything but whitespace, which RFC 9110 §13.1.2
+    ///   calls syntactically invalid.
+    /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
+    public init(_ fieldValue: String, context: Void = ()) throws(MalformedEntityTag) {
+        self = try [EntityTag].entityTagsOrAny(fieldValue).map(Self.entityTags) ?? .any
+    }
+
+    /// The value as it is sent: `*`, or the tags separated by a comma and a space.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of the result.
+    public var fieldValue: String {
+        switch self {
+        case .any: "*"
+        case .entityTags(let entityTags): entityTags.listFieldValue
+        }
+    }
+
+    /// `If-None-Match`.
+    public static var fieldName: HTTPField.Name { .ifNoneMatch }
+}

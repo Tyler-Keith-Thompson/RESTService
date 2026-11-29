@@ -208,6 +208,42 @@ let work = client.post(url, body: payload) {
 let isJSON = try response.headerFields.value(MediaType.self)?.isJSON ?? false
 ```
 
+#### Conditional requests
+
+A response's validators identify the representation it carries. A conditional request sends them
+back, so the server applies it only if the current representation is, or isn't, that one
+(RFC 9110 §8.8 and §13).
+``EntityTag`` is the `ETag` field: an opaque tag, strong or marked weak with `W/`. Its
+``EntityTag/strongly(matches:)`` and ``EntityTag/weakly(matches:)`` are the two comparisons of
+RFC 9110 §8.8.3.2, so `W/"a"` and `"a"` match under the weak one and not the strong one.
+``LastModified`` is the `Last-Modified` field, an HTTP-date read in any of its three forms.
+
+``IfNoneMatch`` revalidates stored copies: a GET with their tags is answered 304 Not Modified when
+one is still current, and a 304 comes back as the response, not an error. ``IfMatch`` guards a
+change against a lost update: a PUT with the tag the representation was read with fails when
+someone else changed it, and the server's 412 Precondition Failed throws
+``HTTPClientError/preconditionFailed`` carrying the response and its current `ETag`. Each holds
+either ``IfMatch/any``, the `*` that stands for any current representation, or a list of tags.
+``IfModifiedSince`` and ``IfUnmodifiedSince`` do the same with a date, for a resource that sends
+no entity tags. A tag that breaks the grammar, or a `*` mixed into a list, throws
+``MalformedEntityTag``, and a date that isn't one throws ``MalformedHTTPDate``.
+
+```swift
+let (data, response) = try await client.get(url) {
+    var request = $0
+    request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
+    return request
+}.execute()
+if response.status == .notModified {
+    // The stored copy is still current.
+}
+```
+
+A server checks the tags of `If-Match` with the strong comparison and those of `If-None-Match`
+with the weak one (RFC 9110 §13.1.1 and §13.1.2), and lets an entity tag field win over the date
+field beside it (§13.2.2). Evaluating the conditions is the server's job, so the client only
+builds and reads them.
+
 ### A service with its own configuration
 
 A service built on the client holds one, built in its initializer from the configuration its
@@ -337,6 +373,17 @@ a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 - ``MediaType``
 - ``MediaType/Parameter``
 - ``MalformedMediaType``
+
+### Conditional requests
+
+- ``EntityTag``
+- ``IfMatch``
+- ``IfNoneMatch``
+- ``MalformedEntityTag``
+- ``LastModified``
+- ``IfModifiedSince``
+- ``IfUnmodifiedSince``
+- ``MalformedHTTPDate``
 
 ### Registrations
 

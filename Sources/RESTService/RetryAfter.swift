@@ -59,8 +59,11 @@ extension RetryAfter {
         if first.isASCIIDigit {
             self = try .delaySeconds(Self.delaySeconds(bytes))
         } else {
-            let seconds = try GregorianDateTime.secondsSince1970(httpDate: bytes, receivedAt: GregorianDateTime(secondsSince1970: context.wholeSecondsSince1970))
-            self = .httpDate(Date(timeIntervalSince1970: TimeInterval(seconds)))
+            do {
+                self = try .httpDate(Date(httpDate: bytes, receivedAt: context))
+            } catch {
+                throw MalformedRetryAfter()
+            }
         }
     }
 
@@ -76,9 +79,7 @@ extension RetryAfter {
         case .delaySeconds(let seconds):
             String(seconds)
         case .httpDate(let date):
-            GregorianDateTime(secondsSince1970: date.secondsSince1970Within(
-                GregorianDateTime.earliestSecondsSince1970 ... GregorianDateTime.latestSecondsSince1970
-            )).imfFixdate
+            date.imfFixdate
         }
     }
 
@@ -133,32 +134,6 @@ extension RetryAfter {
     }
 }
 
-extension [UInt8] {
-    /// The bytes without the spaces and horizontal tabs (RFC 9110's OWS) around them.
-    fileprivate var trimmingOptionalWhitespace: ArraySlice<UInt8> {
-        let isWhitespace = { (byte: UInt8) in byte == 0x20 || byte == 0x09 }
-        guard let first = firstIndex(where: { !isWhitespace($0) }), let last = lastIndex(where: { !isWhitespace($0) }) else { return [] }
-        return self[first ... last]
-    }
-}
-
 extension UInt8 {
     fileprivate var isASCIIDigit: Bool { (0x30 ... 0x39).contains(self) }
-}
-
-extension Date {
-    /// Whole seconds since 1970, rounded down, within 10^15 of the epoch either way (about 30
-    /// million years), so calendar arithmetic on them cannot overflow; NaN reads as the lower bound.
-    fileprivate var wholeSecondsSince1970: Int64 {
-        secondsSince1970Within(-1_000_000_000_000_000 ... 1_000_000_000_000_000)
-    }
-
-    /// Whole seconds since 1970, rounded down and clamped to `range`; NaN reads as the range's
-    /// lower bound.
-    fileprivate func secondsSince1970Within(_ range: ClosedRange<Int64>) -> Int64 {
-        let seconds = timeIntervalSince1970.rounded(.down)
-        guard seconds > Double(range.lowerBound) else { return range.lowerBound }
-        guard seconds < Double(range.upperBound) else { return range.upperBound }
-        return Int64(seconds)
-    }
 }
