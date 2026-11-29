@@ -1,18 +1,18 @@
 import Foundation
+import HTTPTypes
 
 /// The value of a `Retry-After` header field (RFC 9110 §10.2.3): how long a client ought to wait
 /// before its next request, as a number of seconds or as a date.
 ///
-/// Read it from a response with ``init(_:receivedAt:)``, and turn it into a wait with
-/// ``delay(after:)``:
+/// Read it from a response with ``Response/retryAfter(receivedAt:)``, parse a field value of your
+/// own with ``init(_:context:)``, and turn either into a wait with ``delay(after:)``:
 ///
 /// ```swift
-/// if let value = response.httpResponse.headerFields[.retryAfter] {
-///     let retryAfter = try RetryAfter(value, receivedAt: receivedAt)
+/// if let retryAfter = try response.retryAfter(receivedAt: receivedAt) {
 ///     try await clock.sleep(for: retryAfter.delay(after: receivedAt))
 /// }
 /// ```
-public enum RetryAfter: Hashable, Sendable {
+public enum RetryAfter: HTTPFieldValue {
     /// Wait this many seconds after the response was received.
     case delaySeconds(UInt64)
     /// Wait until this date.
@@ -39,22 +39,22 @@ extension RetryAfter {
     /// - Hours run 00 through 23, minutes and seconds 00 through 59. A leap second, 23:59:60, is
     ///   accepted and read as the next day's 00:00:00.
     /// - An RFC 850 date's two-digit year is the latest year with those last two digits that puts
-    ///   the date no more than 50 years after `receivedAt`, comparing the month, day and time of
+    ///   the date no more than 50 years after `context`, comparing the month, day and time of
     ///   day too. Received in 2026, `75` is 2075 and `77` is 1977.
     ///
     /// - Parameters:
     ///   - fieldValue: The field's value.
-    ///   - receivedAt: When the response arrived. Only an RFC 850 date reads it, for its century.
+    ///   - context: When the response arrived. Only an RFC 850 date reads it, for its century.
     /// - Throws: ``MalformedRetryAfter`` when `fieldValue` is neither form, when its delay-seconds
     ///   exceeds `UInt64.max`, or when its date falls outside the years 0000 through 9999.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
-    public init(_ fieldValue: String, receivedAt: Date) throws(MalformedRetryAfter) {
+    public init(_ fieldValue: String, context: Date) throws(MalformedRetryAfter) {
         let bytes = Array(fieldValue.utf8).trimmingOptionalWhitespace
         guard let first = bytes.first else { throw MalformedRetryAfter() }
         if first.isASCIIDigit {
             self = try .delaySeconds(Self.delaySeconds(bytes))
         } else {
-            let seconds = try GregorianDateTime.secondsSince1970(httpDate: bytes, receivedAt: GregorianDateTime(secondsSince1970: receivedAt.wholeSecondsSince1970))
+            let seconds = try GregorianDateTime.secondsSince1970(httpDate: bytes, receivedAt: GregorianDateTime(secondsSince1970: context.wholeSecondsSince1970))
             self = .httpDate(Date(timeIntervalSince1970: TimeInterval(seconds)))
         }
     }
@@ -99,6 +99,11 @@ extension RetryAfter {
             return .seconds(Int64(whole)) + .seconds(bounded - whole)
         }
     }
+}
+
+extension RetryAfter {
+    /// `Retry-After`.
+    public static var fieldName: HTTPField.Name { .retryAfter }
 }
 
 extension RetryAfter {

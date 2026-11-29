@@ -64,19 +64,47 @@ do {
 }
 ```
 
+### Reading a response's status
+
+``Response/status`` is the status the server sent, and its `kind` is the status class RFC 9110
+§15 names after the code's first digit: `informational`, `successful`, `redirection`,
+`clientError` and `serverError`, or `invalid` for a code outside 100 through 599.
+``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable`` says whether RFC 9110 §15.1 lets a cache reuse a response with that
+status when its header fields say nothing about freshness.
+
+```swift
+guard response.status.kind == .successful else { throw UnexpectedStatus(response.status) }
+```
+
 ### Waiting before a retry
 
-A 429 or 503 response often says how long to wait in its `Retry-After` field. ``RetryAfter``
-parses the field's value, whether it is a number of seconds or a date in any form RFC 9110 has a
-recipient accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration` counted from when the
-response arrived. A value that is neither throws ``MalformedRetryAfter``.
+``Response/isRateLimited`` is true for a 429 Too Many Requests and for a 503 Service Unavailable
+that carries a `Retry-After` field. ``Response/retryAfter(receivedAt:)`` parses that field into a
+``RetryAfter``, whether it is a number of seconds or a date in any form RFC 9110 has a recipient
+accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration` counted from when the response
+arrived. It gives `nil` when the response has no such field, and a value that is neither form throws
+``MalformedRetryAfter``.
 
 ```swift
 let response = try await client.get(url).execute()
 let receivedAt = Date()
-if response.httpResponse.status == .tooManyRequests, let value = response.httpResponse.headerFields[.retryAfter] {
-    try await clock.sleep(for: RetryAfter(value, receivedAt: receivedAt).delay(after: receivedAt))
+if response.isRateLimited, let retryAfter = try response.retryAfter(receivedAt: receivedAt) {
+    try await clock.sleep(for: retryAfter.delay(after: receivedAt))
 }
+```
+
+### Typed header fields
+
+A type that conforms to ``HTTPFieldValue`` names a header field, parses its value and serializes
+it back. ``HTTPTypes/HTTPFields/value(_:context:)`` finds the field and parses it, giving `nil`
+when the field is absent and throwing the type's error when it is malformed. The context is what
+parsing needs besides the text: ``RetryAfter`` takes the date the response arrived, and a type
+that needs only the text is read with ``HTTPTypes/HTTPFields/value(_:)``. A field on more than one line is parsed
+once, its lines joined with a comma and a space as RFC 9110 §5.3 combines a list, so a field that
+takes a single value throws when it is repeated.
+
+```swift
+let retryAfter = try response.httpResponse.headerFields.value(RetryAfter.self, context: receivedAt)
 ```
 
 ### A service with its own configuration
@@ -173,8 +201,18 @@ and register a stubbed session on `Container.weatherSession`.
 - ``RESTService/patch(_:body:requestModifier:)``
 - ``RESTService/patch(_:body:)``
 
+### Status
+
+- ``Response/status``
+- ``Response/isRateLimited``
+- ``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable``
+
 ### Header values
 
+- ``HTTPFieldValue``
+- ``HTTPTypes/HTTPFields/value(_:context:)``
+- ``HTTPTypes/HTTPFields/value(_:)``
+- ``Response/retryAfter(receivedAt:)``
 - ``RetryAfter``
 - ``MalformedRetryAfter``
 

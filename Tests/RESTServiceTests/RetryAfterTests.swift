@@ -12,7 +12,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.delaySeconds(120)
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter("120", receivedAt: receivedAt)
+        let actual = try RetryAfter("120", context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -24,7 +24,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.delaySeconds(seconds)
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -33,7 +33,7 @@ struct RetryAfterTests {
     func delaySecondsOverflow(fieldValue: String) {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        #expect(throws: MalformedRetryAfter()) { try RetryAfter(fieldValue, receivedAt: receivedAt) }
+        #expect(throws: MalformedRetryAfter()) { try RetryAfter(fieldValue, context: receivedAt) }
     }
 
     @Test("Spaces and tabs around the value are ignored", arguments: [" 120", "120 ", "\t120\t", " \t 120 \t "])
@@ -41,7 +41,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.delaySeconds(120)
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -64,7 +64,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: 1_445_412_480))
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -76,7 +76,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: 784_111_777))
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -87,7 +87,7 @@ struct RetryAfterTests {
     func httpDateFieldValue(fieldValue: String) throws {
         let expected = "Sun, 06 Nov 1994 08:49:37 GMT"
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
-        let sut = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let sut = try RetryAfter(fieldValue, context: receivedAt)
 
         let actual = sut.fieldValue
 
@@ -102,7 +102,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: secondsSince1970))
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -116,7 +116,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: secondsSince1970))
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -126,7 +126,7 @@ struct RetryAfterTests {
         let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: 1_483_228_800))
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter("Sat, 31 Dec 2016 23:59:60 GMT", receivedAt: receivedAt)
+        let actual = try RetryAfter("Sat, 31 Dec 2016 23:59:60 GMT", context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -135,7 +135,7 @@ struct RetryAfterTests {
     func leapSecondPastLastYear() {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        #expect(throws: MalformedRetryAfter()) { try RetryAfter("Fri, 31 Dec 9999 23:59:60 GMT", receivedAt: receivedAt) }
+        #expect(throws: MalformedRetryAfter()) { try RetryAfter("Fri, 31 Dec 9999 23:59:60 GMT", context: receivedAt) }
     }
 
     // MARK: RFC 850's two-digit year
@@ -152,26 +152,26 @@ struct RetryAfterTests {
         // 2026-11-29 00:00:00 UTC.
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }
 
-    @Test("An RFC 850 date whose year falls outside 0000 through 9999 throws MalformedRetryAfter, however far receivedAt is", arguments: [
+    @Test("An RFC 850 date whose year falls outside 0000 through 9999 throws MalformedRetryAfter, however far the receipt date is", arguments: [
         TimeInterval(-62_200_000_000), 1e300, -1e300, .infinity, -.infinity, .nan,
     ])
     func twoDigitYearOutOfRange(receivedAtSecondsSince1970: TimeInterval) {
         let receivedAt = Date(timeIntervalSince1970: receivedAtSecondsSince1970)
 
-        #expect(throws: MalformedRetryAfter()) { try RetryAfter("Sunday, 06-Nov-94 08:49:37 GMT", receivedAt: receivedAt) }
+        #expect(throws: MalformedRetryAfter()) { try RetryAfter("Sunday, 06-Nov-94 08:49:37 GMT", context: receivedAt) }
     }
 
-    @Test("Only an RFC 850 date reads receivedAt", arguments: [TimeInterval(0), 1e300, -1e300, .nan])
+    @Test("Only an RFC 850 date reads the receipt date", arguments: [TimeInterval(0), 1e300, -1e300, .nan])
     func receivedAtIgnored(receivedAtSecondsSince1970: TimeInterval) throws {
         let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: 784_111_777))
         let receivedAt = Date(timeIntervalSince1970: receivedAtSecondsSince1970)
 
-        let actual = try RetryAfter("Sun, 06 Nov 1994 08:49:37 GMT", receivedAt: receivedAt)
+        let actual = try RetryAfter("Sun, 06 Nov 1994 08:49:37 GMT", context: receivedAt)
 
         #expect(actual == expected)
     }
@@ -222,7 +222,7 @@ struct RetryAfterTests {
     func malformed(fieldValue: String) {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
-        #expect(throws: MalformedRetryAfter()) { try RetryAfter(fieldValue, receivedAt: receivedAt) }
+        #expect(throws: MalformedRetryAfter()) { try RetryAfter(fieldValue, context: receivedAt) }
     }
 
     // MARK: Serialization bounds
@@ -291,7 +291,7 @@ struct RetryAfterTests {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
         let fieldValue = try #require(fields[.retryAfter])
 
-        let actual = try RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
 
         #expect(actual == expected)
     }

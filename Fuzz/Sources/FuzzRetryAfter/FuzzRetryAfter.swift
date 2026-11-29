@@ -63,7 +63,7 @@ enum FuzzRetryAfter {
     /// Checks the properties every value has, and returns what it parsed as.
     @discardableResult
     static func checkAnyValue(_ fieldValue: String, receivedAt: Date) -> RetryAfter? {
-        let actual = try? RetryAfter(fieldValue, receivedAt: receivedAt)
+        let actual = try? RetryAfter(fieldValue, context: receivedAt)
         let trimmed = String(fieldValue.drop { $0 == " " || $0 == "\t" }.reversed().drop { $0 == " " || $0 == "\t" }.reversed())
         if trimmed.isEmpty {
             check(actual == nil, "\(fieldValue.debugDescription) is only whitespace but parsed as \(String(describing: actual))")
@@ -80,7 +80,7 @@ enum FuzzRetryAfter {
         } else {
             check(!trimmed.isEmpty && trimmed.unicodeScalars.allSatisfy { ("0" ... "9").contains($0) }, "\(fieldValue.debugDescription) parsed as \(actual) but isn't digits")
         }
-        let reparsed = try? RetryAfter(actual.fieldValue, receivedAt: receivedAt)
+        let reparsed = try? RetryAfter(actual.fieldValue, context: receivedAt)
         check(reparsed == actual, "\(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
         check(actual.delay(after: receivedAt) >= .zero, "\(actual) gave a negative delay")
         return actual

@@ -18,7 +18,7 @@ struct RetryAfterPropertyTests {
         await propertyCheck(count: 500, input: Gen.uint64()) { seconds in
             let expected = RetryAfter.delaySeconds(seconds)
 
-            let actual = try? RetryAfter(expected.fieldValue, receivedAt: receivedAt)
+            let actual = try? RetryAfter(expected.fieldValue, context: receivedAt)
 
             #expect(actual == expected)
         }
@@ -33,7 +33,7 @@ struct RetryAfterPropertyTests {
             let fieldValue = digits.map(String.init).joined()
             let expected = UInt64(fieldValue).map(RetryAfter.delaySeconds)
 
-            let actual = try? RetryAfter(fieldValue, receivedAt: receivedAt)
+            let actual = try? RetryAfter(fieldValue, context: receivedAt)
 
             #expect(actual == expected)
         }
@@ -48,7 +48,7 @@ struct RetryAfterPropertyTests {
         await propertyCheck(count: 500, input: seconds) { seconds in
             let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: TimeInterval(seconds)))
 
-            let actual = try? RetryAfter(expected.fieldValue, receivedAt: receivedAt)
+            let actual = try? RetryAfter(expected.fieldValue, context: receivedAt)
 
             #expect(actual == expected)
         }
@@ -82,8 +82,8 @@ struct RetryAfterPropertyTests {
 
             let actualFieldValue = expected.fieldValue
             // Received at the date itself, the two-digit year is the date's own.
-            let actualFromRFC850 = try? RetryAfter(rfc850, receivedAt: date)
-            let actualFromAsctime = try? RetryAfter(asctime, receivedAt: date)
+            let actualFromRFC850 = try? RetryAfter(rfc850, context: date)
+            let actualFromAsctime = try? RetryAfter(asctime, context: date)
 
             #expect(actualFieldValue == expectedFieldValue)
             #expect(actualFromRFC850 == expected)
