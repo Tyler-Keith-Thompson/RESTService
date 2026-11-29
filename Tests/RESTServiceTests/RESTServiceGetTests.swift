@@ -193,11 +193,9 @@ struct RESTServiceGetTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService()
 
-            _ = try await sut.get(url) { request in
-                var request = request
-                request.headerFields[.authorization] = expectedAuthorization
-                request.headerFields[.accept] = expectedAccept
-                return request
+            _ = try await sut.get(url) {
+                $0.addingValue(expectedAuthorization, forHTTPHeaderField: .authorization)
+                    .addingValue(expectedAccept, forHTTPHeaderField: .accept)
             }.execute()
 
             let actual = try #require(session.receivedRequests.first)
@@ -261,7 +259,7 @@ struct RESTServiceGetTests {
 
             let actual = try await sut.get(hostless) { request in
                 var request = request
-                request.authority = "example.com"
+                request.httpRequest.authority = "example.com"
                 return request
             }.execute()
 
@@ -309,7 +307,7 @@ struct RESTServiceGetTests {
             func getWithoutScheme() async throws {
                 _ = try await sut.get(url) { request in
                     var request = request
-                    request.scheme = nil
+                    request.httpRequest.scheme = nil
                     return request
                 }.execute()
             }

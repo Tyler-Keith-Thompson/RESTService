@@ -11,11 +11,7 @@ import Testing
 // README, Usage: from here to the end of `profile(at:token:)`.
 func profile(at url: URL, token: String) async throws -> Response {
     try await Container.RESTService()
-        .get(url) { request in
-            var request = request
-            request.headerFields[.authorization] = "Bearer \(token)"
-            return request
-        }
+        .get(url) { $0.addingValue("Bearer \(token)", forHTTPHeaderField: .authorization) }
         .execute()
 }
 

@@ -9,7 +9,8 @@ extension URLSession {
     ///
     /// Each request takes the first stub that matches it. When more than one stub matches, that
     /// first one is used up, so stubs for the same request answer in order and the last one
-    /// answers every request after it. A request no stub matches fails with a
+    /// answers every request after it. A stub made with `fail:` fails its request with that
+    /// error's code instead of answering. A request no stub matches fails with a
     /// `URLError` of code `resourceUnavailable` whose description names the request.
     /// Each session has its own stubs, so tests with sessions of their own run in parallel.
     ///

@@ -19,6 +19,27 @@ until it is executed, and every status comes back as a ``Response``. It throws o
 response arrives. The client sends its requests over the session
 ``DependencyInjection/Container/urlSession`` resolves to.
 
+### Changing a request
+
+Each method has a form that takes a ``RESTService/RequestModifier``: a closure that gets the
+``Request`` about to be sent and returns the one to send.
+``Request/addingValue(_:forHTTPHeaderField:)`` sets a header field and ``Request/addingData(_:)``
+sets the body. Each returns a changed copy, so they chain:
+
+```swift
+let work = client.post(url, body: nil) {
+    $0.addingValue("application/json", forHTTPHeaderField: .contentType)
+        .addingValue("Bearer \(await tokens.current)", forHTTPHeaderField: .authorization)
+        .addingData(payload)
+}
+```
+
+The modifier runs again on every execution and every retry attempt, so a retry sends a request
+built afresh. An expired token comes back as a 401 ``Response`` rather than an error, so to
+refresh it and try again, throw an error of your own from a `tryMap` when the status is
+`.unauthorized`, refresh the token in a `tryCatch`, and `retry` on that error alone. The retry
+carries the new token.
+
 ### Sessions for one service
 
 A service whose requests need a configuration of their own declares a session factory of its own,
@@ -61,11 +82,17 @@ The service's tests register a stubbed session on `Container.weatherSession`.
 - ``RESTService/RESTService``
 - ``Response``
 
+### Changing a request
+
+- ``RESTService/RequestModifier``
+- ``Request``
+- ``Request/addingValue(_:forHTTPHeaderField:)``
+- ``Request/addingData(_:)``
+
 ### Any method
 
 - ``RESTService/request(_:method:body:requestModifier:)``
 - ``RESTService/request(_:method:body:)``
-- ``RESTService/RequestModifier``
 
 ### Methods without a body
 

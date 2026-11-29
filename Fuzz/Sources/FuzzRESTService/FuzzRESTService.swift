@@ -1,12 +1,16 @@
 // RESTService's requests against a model of what they send and what they give back. Each input
 // picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
 // credentials and characters that need escaping), a method (the nine RFC 9110 names and an
-// extension token), a body or none, a request modifier and the stub's answer. The work must send
+// extension token), a body or none, a request modifier and the stub's answer. A modifier may be a
+// chain of Request's addingValue and addingData, which is first checked step by step against a
+// model (the fields as an array where setting a name overwrites its first field and drops the
+// rest, the body as an optional), leaving each earlier request unchanged. The work must send
 // nothing before it is executed; a URL without a scheme must throw URLError(.badURL) before the
 // modifier runs; a throwing modifier's error must reach the caller; a request left without a
 // scheme or host after the modifier must throw URLError(.badURL); none of those sends anything.
 // Otherwise exactly one request reaches the session with the method asked for (or the modifier's),
-// to the host, carrying the body and the modifier's fields and path, and the response is the
+// to the host, carrying the body and the modifier's fields, path and body (the chain's last data,
+// else the body asked for), and the response is the
 // stub's status, header fields and body, whatever the status, except that a HEAD's body is empty.
 // Nothing may trap, whatever the URL or method.
 
@@ -40,10 +44,18 @@ enum FuzzRESTService {
     // Literal tokens, so they are valid field names and methods; a trap here would fire on the
     // first input.
     static let fuzzField = HTTPField.Name("X-Fuzz")!
+    // Case variants of one name, so a chain replaces across them.
+    static let chainNames: [HTTPField.Name] = [HTTPField.Name("X-Fuzz")!, HTTPField.Name("x-fuzz")!, HTTPField.Name("X-Fuzz-Two")!, .accept]
     static let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, HTTPRequest.Method("PURGE")!]
 
     enum Modifier: CaseIterable {
-        case none, addField, setPath, setAuthority, removeScheme, removeAuthority, makeHead, fail
+        case none, addField, setPath, setAuthority, removeScheme, removeAuthority, makeHead, fail, chain
+    }
+
+    /// One call in a chain of Request's modifiers.
+    enum Step: Sendable {
+        case addingValue(String, HTTPField.Name)
+        case addingData(Data)
     }
 
     struct ModifierFailure: Error {}
@@ -56,6 +68,11 @@ enum FuzzRESTService {
         let method = methods[input.int(below: methods.count)]
         let requestBody = input.int(below: 2) == 1 ? Data((0 ..< input.int(in: 0 ... 16)).map { _ in UInt8(input.byte()) }) : nil
         let modifier = Modifier.allCases[input.int(below: Modifier.allCases.count)]
+        let steps: [Step] = modifier != .chain ? [] : (0 ..< input.int(in: 0 ... 5)).map { _ in
+            input.int(below: 3) == 0
+                ? .addingData(Data((0 ..< input.int(in: 0 ... 8)).map { _ in UInt8(input.byte()) }))
+                : .addingValue(fieldValues[input.int(below: fieldValues.count)], chainNames[input.int(below: chainNames.count)])
+        }
         let status = 100 + (input.byte() << 8 | input.byte()) % 500
         var fields: [String: String] = [:]
         for name in fieldNames where input.int(below: 2) == 1 {
@@ -63,18 +80,20 @@ enum FuzzRESTService {
         }
         let body = Data((0 ..< input.int(in: 0 ... 16)).map { _ in UInt8(input.byte()) })
         StubProtocol.reset(answering: StubProtocol.Answer(status: status, headerFields: fields, body: body))
+        let (expectedFields, expectedRequestBody) = checkChain(steps, body: requestBody)
 
         let work = Container.RESTService().request(url, method: method, body: requestBody) { request in
             var request = request
             switch modifier {
             case .none: break
-            case .addField: request.headerFields[fuzzField] = "1"
-            case .setPath: request.path = "/fuzzed"
-            case .setAuthority: request.authority = "example.org"
-            case .removeScheme: request.scheme = nil
-            case .removeAuthority: request.authority = nil
-            case .makeHead: request.method = .head
+            case .addField: request.httpRequest.headerFields[fuzzField] = "1"
+            case .setPath: request.httpRequest.path = "/fuzzed"
+            case .setAuthority: request.httpRequest.authority = "example.org"
+            case .removeScheme: request.httpRequest.scheme = nil
+            case .removeAuthority: request.httpRequest.authority = nil
+            case .makeHead: request.httpRequest.method = .head
             case .fail: throw ModifierFailure()
+            case .chain: request = steps.reduce(request) { $0.applying($1) }
             }
             return request
         }
@@ -108,10 +127,14 @@ enum FuzzRESTService {
         let request = received[0].request
         let expectedMethod = modifier == .makeHead ? HTTPRequest.Method.head : method
         check(request.httpMethod == expectedMethod.rawValue, "\(url): \(expectedMethod) sent as \(request.httpMethod ?? "no method")")
-        check(received[0].body == requestBody ?? Data(), "\(url): body \(Array(received[0].body)), sent \(requestBody.map(Array.init) ?? [])")
+        check(received[0].body == expectedRequestBody ?? Data(), "\(url): body \(Array(received[0].body)), sent \(expectedRequestBody.map(Array.init) ?? [])")
         check(request.url?.host == expectedHost, "\(url) went to \(request.url?.absoluteString ?? "no URL")")
         if modifier == .addField {
             check(request.value(forHTTPHeaderField: "X-Fuzz") == "1", "\(url): the modifier's field was not sent")
+        }
+        for field in expectedFields {
+            let actual = request.value(forHTTPHeaderField: field.name.rawName)
+            check(actual == field.value, "\(url): \(field.name) sent as \(actual ?? "missing"), chained \(field.value)")
         }
         if modifier == .setPath {
             check(request.url?.path == "/fuzzed", "\(url): the modifier's path became \(request.url?.path ?? "none")")
@@ -127,6 +150,36 @@ enum FuzzRESTService {
         var copy = response
         copy.body.append(0)
         check(response.body == expectedBody, "changing a copy changed the response")
+    }
+
+    /// Applies `steps` to a request carrying `body`, checking each step against the model, and
+    /// returns the fields and body the last request should have.
+    static func checkChain(_ steps: [Step], body: Data?) -> (fields: [HTTPField], body: Data?) {
+        // A literal URL, so the request always builds; a trap here would fire on the first input.
+        var request = Request(body: body, httpRequest: HTTPRequest(method: .post, url: URL(string: "https://example.com/model")!))
+        var expectedFields: [HTTPField] = []
+        var expectedBody = body
+        for step in steps {
+            let before = request
+            let next = request.applying(step)
+            switch step {
+            case .addingValue(let value, let name):
+                if let first = expectedFields.firstIndex(where: { $0.name == name }) {
+                    expectedFields = expectedFields.indices.filter { $0 == first || expectedFields[$0].name != name }.map { expectedFields[$0] }
+                    expectedFields[first] = HTTPField(name: name, value: value)
+                } else {
+                    expectedFields.append(HTTPField(name: name, value: value))
+                }
+            case .addingData(let data):
+                expectedBody = data
+            }
+            check(Array(next.httpRequest.headerFields) == expectedFields, "\(step): fields \(next.httpRequest.headerFields), modelled \(expectedFields)")
+            check(next.body == expectedBody, "\(step): body \(next.body.map(Array.init) ?? []), modelled \(expectedBody.map(Array.init) ?? [])")
+            check(next.httpRequest.method == .post && next.httpRequest.path == "/model", "\(step) changed the method or path")
+            check(request == before, "\(step) changed the request it was called on")
+            request = next
+        }
+        return (expectedFields, expectedBody)
     }
 
     /// Runs `work` to completion from the fuzzer's synchronous callback.
@@ -151,6 +204,15 @@ enum FuzzRESTService {
     /// Where the task running the work leaves its result for the waiting thread.
     final class Outcome: Sendable {
         let result = Mutex<Result<Response, any Error>?>(nil)
+    }
+}
+
+extension Request {
+    fileprivate func applying(_ step: FuzzRESTService.Step) -> Request {
+        switch step {
+        case .addingValue(let value, let name): addingValue(value, forHTTPHeaderField: name)
+        case .addingData(let data): addingData(data)
+        }
     }
 }
 

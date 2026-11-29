@@ -43,11 +43,28 @@ import Mockable
 /// call it, so a consumer's `get` or `post` reaches the stub.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTService: Sendable {
-    // It changes an HTTPRequest rather than a URLRequest so header fields are typed (`HTTPFields`)
-    // like the rest of the API; per-request URLRequest settings (timeouts, cache policy) belong on
-    // the session's configuration instead.
-    /// A closure that changes a request before it is sent, such as one adding header fields.
-    typealias RequestModifier = @Sendable (HTTPRequest) async throws -> HTTPRequest
+    // It changes a Request, an HTTPRequest with its body, rather than a URLRequest so header
+    // fields are typed (`HTTPFields`) like the rest of the API; per-request URLRequest settings
+    // (timeouts, cache policy) belong on the session's configuration instead. The body travels in
+    // the Request so a modifier can set it (`addingData`). Passing the body beside the HTTPRequest
+    // was rejected: no modifier could then change it. A RequestModifier struct composed with a
+    // result builder was rejected too: Request's value-returning modifiers chain in one closure
+    // (`$0.addingValue(…).addingData(…)`), and a builder would add API that chaining doesn't need.
+    /// A closure that changes a request before it is sent, such as one adding header fields or
+    /// a body.
+    ///
+    /// It runs on every execution of the work and every retry attempt, so a retry sends a request
+    /// built afresh: a modifier
+    /// that reads a token each time sends the current one. Chain ``Request``'s modifiers to build
+    /// the request it returns:
+    ///
+    /// ```swift
+    /// client.get(url) {
+    ///     $0.addingValue("application/json", forHTTPHeaderField: .accept)
+    ///         .addingValue("Bearer \(await tokens.current)", forHTTPHeaderField: .authorization)
+    /// }
+    /// ```
+    typealias RequestModifier = @Sendable (Request) async throws -> Request
 
     // The one requirement, so a mock stubs one function and every named method reaches it. A
     // requirement per method, as the concept has, was rejected: a mock would need each one
@@ -70,12 +87,13 @@ public protocol RESTService: Sendable {
     /// - Parameters:
     ///   - url: The URL to send the request to.
     ///   - method: The request's method.
-    ///   - body: The request's body; `nil` sends none. URLSession sends a `nil` body and an empty
-    ///     one alike. Content on a GET or HEAD has no defined meaning (RFC 9110 §9.3.1, §9.3.2),
-    ///     and URLSession refuses a GET with a non-empty body: the work throws
-    ///     `URLError(.dataLengthExceedsMaximum)`.
-    ///   - requestModifier: Runs on every execution, before the request is sent. It may change
-    ///     the method too; the method it returns is the one sent.
+    ///   - body: The request's body, which `requestModifier` receives in the ``Request``; `nil`
+    ///     for none. URLSession sends a `nil` body and an empty one alike. Content on a GET or HEAD
+    ///     has no defined meaning (RFC 9110 §9.3.1, §9.3.2), and URLSession refuses a GET with a
+    ///     non-empty body: the work throws `URLError(.dataLengthExceedsMaximum)`.
+    ///   - requestModifier: Runs on every execution, before the request is sent, given the
+    ///     request built from `url`, `method` and `body`. It may change any of them; the method,
+    ///     target, header fields and body it returns are the ones sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws `URLError(.badURL)` when `url` has no
     ///   scheme, or when the request `requestModifier` returns has no scheme, host or path (so the

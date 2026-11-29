@@ -61,12 +61,19 @@ final class StubURLProtocol<Key>: URLProtocol {
 
 extension StubURLProtocol {
     fileprivate func answer(_ client: any URLProtocolClient, with stub: NetworkStub) {
-        guard let response = stub.httpURLResponse else {
+        let stubbed: StubbedResponse
+        switch stub.result {
+        case .success(let response): stubbed = response
+        case .failure(let error):
+            client.urlProtocol(self, didFailWithError: error)
+            return
+        }
+        guard let response = stub.httpURLResponse(for: stubbed) else {
             client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client.urlProtocol(self, didLoad: stub.response.body)
+        client.urlProtocol(self, didLoad: stubbed.body)
         client.urlProtocolDidFinishLoading(self)
     }
 }
@@ -158,7 +165,7 @@ extension NetworkStub {
         request.httpMethod == method.rawValue && request.url == url
     }
 
-    fileprivate var httpURLResponse: HTTPURLResponse? {
+    fileprivate func httpURLResponse(for response: StubbedResponse) -> HTTPURLResponse? {
         HTTPURLResponse(httpResponse: HTTPResponse(status: response.status, headerFields: response.headerFields), url: url)
     }
 }

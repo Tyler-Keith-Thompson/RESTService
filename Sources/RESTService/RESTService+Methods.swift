@@ -72,7 +72,8 @@ extension RESTService {
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
-    ///   - body: The request's body; `nil` sends none.
+    ///   - body: The request's body, which `requestModifier` receives and may replace; `nil` for
+    ///     none.
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
@@ -97,7 +98,8 @@ extension RESTService {
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
-    ///   - body: The request's body; `nil` sends none.
+    ///   - body: The request's body, which `requestModifier` receives and may replace; `nil` for
+    ///     none.
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
@@ -122,7 +124,8 @@ extension RESTService {
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
-    ///   - body: The request's body; `nil` sends none.
+    ///   - body: The request's body, which `requestModifier` receives and may replace; `nil` for
+    ///     none.
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as

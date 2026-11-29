@@ -82,7 +82,7 @@ struct RESTServiceMethodTests {
 
             let actual = try await sut.get(url) { request in
                 var request = request
-                request.method = .head
+                request.httpRequest.method = .head
                 return request
             }.execute()
 
@@ -232,11 +232,7 @@ struct RESTServiceMethodTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService()
 
-            _ = try await sut.connect(url) { request in
-                var request = request
-                request.headerFields[proxyAuthorization] = expectedProxyAuthorization
-                return request
-            }.execute()
+            _ = try await sut.connect(url) { $0.addingValue(expectedProxyAuthorization, forHTTPHeaderField: proxyAuthorization) }.execute()
 
             #expect(session.receivedRequests.first?.headerFields[proxyAuthorization] == expectedProxyAuthorization)
         }
@@ -291,11 +287,7 @@ struct RESTServiceMethodTests {
             Container.RESTService.useProduction()
             let sut = Container.RESTService()
 
-            _ = try await sut.post(url, body: body) { request in
-                var request = request
-                request.headerFields[.contentType] = expectedContentType
-                return request
-            }.execute()
+            _ = try await sut.post(url, body: body) { $0.addingValue(expectedContentType, forHTTPHeaderField: .contentType) }.execute()
 
             #expect(session.receivedRequests.first?.headerFields[.contentType] == expectedContentType)
             #expect(session.receivedBodies == expectedBodies)
@@ -370,7 +362,7 @@ struct RESTServiceMethodTests {
             func optionsForServer() async throws {
                 _ = try await sut.options(url) { request in
                     var request = request
-                    request.path = "*"
+                    request.httpRequest.path = "*"
                     return request
                 }.execute()
             }
@@ -398,7 +390,7 @@ struct RESTServiceMethodTests {
             func requestWithoutPath() async throws {
                 _ = try await sut.request(url, method: method, body: nil) { request in
                     var request = request
-                    request.path = nil
+                    request.httpRequest.path = nil
                     return request
                 }.execute()
             }
@@ -424,7 +416,7 @@ struct RESTServiceMethodTests {
             func connectWithoutAuthority() async throws {
                 _ = try await sut.connect(url) { request in
                     var request = request
-                    request.authority = nil
+                    request.httpRequest.authority = nil
                     return request
                 }.execute()
             }
@@ -452,7 +444,7 @@ struct RESTServiceMethodTests {
             func requestWithoutAuthority() async throws {
                 _ = try await sut.request(url, method: method, body: nil) { request in
                     var request = request
-                    request.authority = nil
+                    request.httpRequest.authority = nil
                     return request
                 }.execute()
             }
@@ -481,7 +473,7 @@ struct RESTServiceMethodTests {
             func connectExtended() async throws {
                 _ = try await sut.connect(url) { request in
                     var request = request
-                    request.extendedConnectProtocol = extendedConnectProtocol
+                    request.httpRequest.extendedConnectProtocol = extendedConnectProtocol
                     return request
                 }.execute()
             }

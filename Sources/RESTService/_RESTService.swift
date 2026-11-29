@@ -19,8 +19,8 @@ struct _RESTService: RESTService {
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<Response> {
         let urlSession = urlSession
-        return DeferredTask { try await requestModifier(try HTTPRequest(method: method, checking: url)) }
-            .tryMap { try URLRequest(sending: $0, body: body) }
+        return DeferredTask { try await requestModifier(Request(body: body, httpRequest: try HTTPRequest(method: method, checking: url))) }
+            .tryMap { try URLRequest(sending: $0) }
             .flatMap { request in
                 urlSession.deferredDataTask(for: request)
                     .tryMap { try Response(answering: request, body: $0.data, urlResponse: $0.response) }
@@ -51,15 +51,15 @@ extension URLRequest {
     // A request modifier may remove the scheme, authority or path, which leaves no URL to send to,
     // or supply the authority a URL like `https:///users` lacked. HTTPTypes gives an OPTIONS
     // request for `*` no URL either, and URLSession has no way to send one.
-    fileprivate init(sending request: HTTPRequest, body: Data?) throws(URLError) {
+    fileprivate init(sending request: Request) throws(URLError) {
         // HTTPTypesFoundation turns an extended CONNECT for "websocket" into a GET to a ws: or
         // wss: URL, which would send a method other than the one asked for, and a data task can't
         // carry any extended CONNECT's stream; so every one throws rather than being rewritten.
-        guard request.extendedConnectProtocol == nil else { throw URLError(.badURL) }
-        guard var urlRequest = URLRequest(httpRequest: request) ?? URLRequest(connecting: request) else {
+        guard request.httpRequest.extendedConnectProtocol == nil else { throw URLError(.badURL) }
+        guard var urlRequest = URLRequest(httpRequest: request.httpRequest) ?? URLRequest(connecting: request.httpRequest) else {
             throw URLError(.badURL)
         }
-        urlRequest.httpBody = body
+        urlRequest.httpBody = request.body
         self = urlRequest
     }
 

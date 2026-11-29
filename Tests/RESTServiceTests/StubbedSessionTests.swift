@@ -75,6 +75,70 @@ struct StubbedSessionTests {
         #expect(actual == expected)
     }
 
+    @Test("A failing stub fails its request with its URLError's code, and the request is recorded")
+    func failingStub() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedCode = URLError.Code.timedOut
+        let expectedSent: Int = 1
+        let sut = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
+
+        let actual = await #expect(throws: URLError.self) {
+            try await sut.data(from: url)
+        }
+
+        #expect(actual?.code == expectedCode)
+        #expect(sut.receivedRequests.count == expectedSent)
+    }
+
+    @Test("A failing stub matches by method like any other")
+    func failingStubMethodMismatch() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedCode = URLError.Code.resourceUnavailable
+        let sut = URLSession.stubbed(NetworkStub(url, method: .post, fail: URLError(.timedOut)))
+
+        let actual = await #expect(throws: URLError.self) {
+            try await sut.data(from: url)
+        }
+
+        #expect(actual?.code == expectedCode)
+    }
+
+    @Test("A failing stub and a responding one for the same request answer in order")
+    func failingThenRespondingStubs() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedCode = URLError.Code.badServerResponse
+        let expectedStatus: Int = 200
+        let sut = URLSession.stubbed(
+            NetworkStub(url, fail: URLError(.badServerResponse)),
+            NetworkStub(url, respond: StubbedResponse(status: .ok))
+        )
+
+        let actualError = await #expect(throws: URLError.self) {
+            try await sut.data(from: url)
+        }
+        let (_, response) = try await sut.data(from: url)
+
+        #expect(actualError?.code == expectedCode)
+        #expect(try #require(response as? HTTPURLResponse).statusCode == expectedStatus)
+    }
+
+    @Test("A failing stub a gate holds fails only once the gate opens")
+    func gatedFailingStub() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedCode = URLError.Code.networkConnectionLost
+        let gate = ResponseGate()
+        let sut = URLSession.stubbed(NetworkStub(url, fail: URLError(.networkConnectionLost), heldBy: gate))
+        let load = Task { try await sut.data(from: url) }
+        try await gate.requestReceived()
+
+        gate.open()
+
+        let actual = await #expect(throws: URLError.self) {
+            try await load.value
+        }
+        #expect(actual?.code == expectedCode)
+    }
+
     @Test("A request a gate holds is recorded on arrival and answered once the gate opens")
     func gatedRequest() async throws {
         let url = try #require(URL(string: "https://example.com/users"))
