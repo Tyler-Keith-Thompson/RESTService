@@ -24,21 +24,13 @@ struct Repository: Decodable, Equatable, Sendable {
     }
 }
 
-/// One page of a list of repositories, and the URL of the page after it.
-struct RepositoryPage: Equatable, Sendable {
-    let repositories: [Repository]
-    let next: URL?
-}
-
 /// The part of GitHub's REST API the app uses.
 @Mockable
 protocol GitHubService: Sendable {
     /// The repository `name` that `owner` owns.
     func repository(owner: String, name: String) -> any AsynchronousUnitOfWork<Repository>
-    /// The first page of the repositories `owner` owns.
-    func repositories(of owner: String) -> any AsynchronousUnitOfWork<RepositoryPage>
-    /// The page of repositories at `page`, a URL a previous page's `next` gave.
-    func repositories(at page: URL) -> any AsynchronousUnitOfWork<RepositoryPage>
+    /// The repositories `owner` owns, a page at a time.
+    func repositories(of owner: String) -> any AsyncSequence<[Repository], any Error>
 }
 
 // Building a service with its own configuration, Its factories: from here to the end of the
@@ -84,21 +76,14 @@ struct _GitHubService: GitHubService {
             .decode(type: Repository.self, decoder: JSONDecoder())
     }
 
-    func repositories(of owner: String) -> any AsynchronousUnitOfWork<RepositoryPage> {
-        repositories(at: Self.api.appending(path: "users/\(owner)/repos"))
-    }
-
-    func repositories(at page: URL) -> any AsynchronousUnitOfWork<RepositoryPage> {
-        restService.get(page)
-            .respondToRateLimiting(fallback: {
-                ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(60), jitter: .full())
-            })
-            .tryMap { output in
-                RepositoryPage(
-                    repositories: try JSONDecoder().decode([Repository].self, from: output.data),
-                    next: try output.response.headerFields.value(WebLinks.self, context: page)?.url(for: .next)
-                )
-            }
+    func repositories(of owner: String) -> any AsyncSequence<[Repository], any Error> {
+        Pages(startingAt: Self.api.appending(path: "users/\(owner)/repos")) { page in
+            restService.get(page)
+                .respondToRateLimiting(fallback: {
+                    ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(60), jitter: .full())
+                })
+        }
+        .map { try JSONDecoder().decode([Repository].self, from: $0.data) }
     }
 }
 
@@ -109,13 +94,7 @@ struct RepositoryList {
     @Injected(Container.gitHubService) var gitHub: any GitHubService
 
     func repositories(of owner: String) async throws -> [Repository] {
-        var page = try await gitHub.repositories(of: owner).execute()
-        var repositories = page.repositories
-        while let next = page.next {
-            page = try await gitHub.repositories(at: next).execute()
-            repositories += page.repositories
-        }
-        return repositories
+        try await gitHub.repositories(of: owner).reduce([], +)
     }
 }
 

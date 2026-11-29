@@ -232,14 +232,14 @@ func waitsOutRetryAfter() async throws {
         Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
         let expected = [Repository(name: "one", stargazersCount: 1)]
         let sut = Container.gitHubService()
-        let page = Task { try await sut.repositories(of: "rate-limited").execute() }
+        let listing = Task { try await sut.repositories(of: "rate-limited").reduce([], +) }
         // The wait has begun once the clock holds a sleep.
         try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
         await clock.advance(by: .seconds(30))
-        let actual = try await page.value
+        let actual = try await listing.value
 
-        #expect(actual.repositories == expected)
+        #expect(actual == expected)
     }
 }
 ```

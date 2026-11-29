@@ -1,6 +1,7 @@
-// RESTService's requests against a model of what they send and what they give back; a third of
+// RESTService's requests against a model of what they send and what they give back; a quarter of
 // the inputs check respondToRateLimiting instead (FuzzRESTService+RespondToRateLimiting.swift),
-// and a third retryTransportFailures (FuzzRESTService+RetryTransportFailures.swift). Each
+// a quarter retryTransportFailures (FuzzRESTService+RetryTransportFailures.swift), and a quarter
+// Pages over chains of Link fields (FuzzRESTService+Pages.swift). Each
 // input picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
 // credentials and characters that need escaping), a method (the nine RFC 9110 names and an
 // extension token), a body or none, a request modifier, the stub's answer (an HTTP response, a
@@ -54,13 +55,15 @@ enum FuzzRESTService {
         runFuzzer(fuzz)
     }
 
-    /// Runs one input: a third of them a single request, a third a request under
-    /// `respondToRateLimiting`, and a third one under `retryTransportFailures`.
+    /// Runs one input: a quarter of them a single request, a quarter a request under
+    /// `respondToRateLimiting`, a quarter one under `retryTransportFailures`, and a quarter a
+    /// chain of `Pages`.
     static func fuzz(_ input: inout FuzzInput) {
-        switch input.int(below: 3) {
+        switch input.int(below: 4) {
         case 0: fuzzRequest(&input)
         case 1: fuzzRespondingToRateLimiting(&input)
-        default: fuzzRetryingTransportFailures(&input)
+        case 2: fuzzRetryingTransportFailures(&input)
+        default: fuzzPages(&input)
         }
     }
 

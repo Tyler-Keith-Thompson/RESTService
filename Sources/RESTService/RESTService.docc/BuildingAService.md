@@ -13,7 +13,8 @@ pages through an owner's repositories, sending a bearer token when the app has o
 ### The service's API
 
 The service is a protocol whose methods return units of work, as the client's do, so callers
-compose, retry and cancel them. Marked `@Mockable`, it gets a `MockGitHubService` in debug builds
+compose, retry and cancel them. A list that comes a page at a time is an asynchronous sequence of
+pages instead, each read when the caller asks for it. Marked `@Mockable`, it gets a `MockGitHubService` in debug builds
 for its callers' tests.
 
 ```swift
@@ -32,21 +33,13 @@ struct Repository: Decodable, Equatable, Sendable {
     }
 }
 
-/// One page of a list of repositories, and the URL of the page after it.
-struct RepositoryPage: Equatable, Sendable {
-    let repositories: [Repository]
-    let next: URL?
-}
-
 /// The part of GitHub's REST API the app uses.
 @Mockable
 protocol GitHubService: Sendable {
     /// The repository `name` that `owner` owns.
     func repository(owner: String, name: String) -> any AsynchronousUnitOfWork<Repository>
-    /// The first page of the repositories `owner` owns.
-    func repositories(of owner: String) -> any AsynchronousUnitOfWork<RepositoryPage>
-    /// The page of repositories at `page`, a URL a previous page's `next` gave.
-    func repositories(at page: URL) -> any AsynchronousUnitOfWork<RepositoryPage>
+    /// The repositories `owner` owns, a page at a time.
+    func repositories(of owner: String) -> any AsyncSequence<[Repository], any Error>
 }
 ```
 
@@ -86,10 +79,9 @@ itself. The default fields hold an `Accept` field and, once the app has signed i
 ``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``.
 
 Each method describes its result as a chain of operators. A repository maps the output to its
-body and decodes it with Afluent's `decode`. A page of repositories responds to rate limiting
-(see <doc:HandlingRateLimits>), then reads its body and its `Link` field in one `tryMap`:
-``WebLinks/url(for:)`` with ``WebLink/RelationType/next`` gives the next page's URL, resolved
-against the URL the page was read from, or `nil` on the last page.
+body and decodes it with Afluent's `decode`. An owner's repositories are ``Pages`` from the first
+page's URL, each read by a GET that responds to rate limiting (see <doc:HandlingRateLimits>),
+and `map` decodes each page's body. See "Following pages" below for how the next page is found.
 
 ```swift
 struct _GitHubService: GitHubService {
@@ -116,21 +108,14 @@ struct _GitHubService: GitHubService {
             .decode(type: Repository.self, decoder: JSONDecoder())
     }
 
-    func repositories(of owner: String) -> any AsynchronousUnitOfWork<RepositoryPage> {
-        repositories(at: Self.api.appending(path: "users/\(owner)/repos"))
-    }
-
-    func repositories(at page: URL) -> any AsynchronousUnitOfWork<RepositoryPage> {
-        restService.get(page)
-            .respondToRateLimiting(fallback: {
-                ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(60), jitter: .full())
-            })
-            .tryMap { output in
-                RepositoryPage(
-                    repositories: try JSONDecoder().decode([Repository].self, from: output.data),
-                    next: try output.response.headerFields.value(WebLinks.self, context: page)?.url(for: .next)
-                )
-            }
+    func repositories(of owner: String) -> any AsyncSequence<[Repository], any Error> {
+        Pages(startingAt: Self.api.appending(path: "users/\(owner)/repos")) { page in
+            restService.get(page)
+                .respondToRateLimiting(fallback: {
+                    ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(60), jitter: .full())
+                })
+        }
+        .map { try JSONDecoder().decode([Repository].self, from: $0.data) }
     }
 }
 ```
@@ -139,6 +124,25 @@ A body that doesn't decode throws the decoder's `DecodingError`, and a `Link` fi
 the grammar throws ``MalformedWebLink``. A 4xx or 5xx never reaches the decoder: it throws
 ``HTTPClientError`` or ``HTTPServerError`` first, so `catch HTTPClientError.notFound` handles a
 repository that doesn't exist.
+
+### Following pages
+
+``Pages`` reads one page each time its iterator's `next()` is called, so nothing is sent until a
+caller iterates, and a caller that stops after the first page sends one request. A task cancelled
+between pages sends nothing more and throws `CancellationError`. Each page's work comes from the
+closure, so the operators a page needs, such as `respondToRateLimiting` here, apply to every page
+and are the only retries made.
+
+The next page is the target of the page's `Link` field with the relation type ``WebLink/RelationType/next``
+(RFC 8288), as ``WebLinks/url(for:)`` finds it: the first such link without an `anchor`, with
+`next` read in any case, resolved against the URL the page was read from. The sequence ends after
+a page without one. An API that puts the next page's URL in the body instead passes a `next`
+closure that reads it from each page's output.
+
+A page's error ends the sequence, and so does a malformed `Link` field, which throws from the
+call after its page, so that page still arrives. A `next` link back to a page already read throws
+``PageCycle``, as following it would never end. A `next` link to another server gets none of the
+default header fields, as "How the configuration applies" below explains, so the `Authorization` stays with GitHub.
 
 ### Resolving the service
 
@@ -152,13 +156,7 @@ struct RepositoryList {
     @Injected(Container.gitHubService) var gitHub: any GitHubService
 
     func repositories(of owner: String) async throws -> [Repository] {
-        var page = try await gitHub.repositories(of: owner).execute()
-        var repositories = page.repositories
-        while let next = page.next {
-            page = try await gitHub.repositories(at: next).execute()
-            repositories += page.repositories
-        }
-        return repositories
+        try await gitHub.repositories(of: owner).reduce([], +)
     }
 }
 ```

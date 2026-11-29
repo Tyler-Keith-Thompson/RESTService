@@ -198,6 +198,19 @@ let nextPage = try response.headerFields.value(WebLinks.self, context: url)?.url
 let created = try response.headerFields.value(Location.self, context: url)?.url
 ```
 
+``Pages`` follows those `next` links: an asynchronous sequence of a collection's pages that sends
+each page's request only when the page is asked for, with the operators each page's work needs,
+such as `respondToRateLimiting`, applied by the closure that makes it. It ends after the last
+page, and throws ``PageCycle`` when a `next` link leads back to a page already read.
+<doc:BuildingAService> pages through a list with it.
+
+```swift
+let pages = Pages(startingAt: url) { page in client.get(page) }
+for try await (data, response) in pages {
+    // One page at a time.
+}
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -400,6 +413,11 @@ Container.RESTServiceLogger.register {
 
 - ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
 - ``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)``
+
+### Pagination
+
+- ``Pages``
+- ``PageCycle``
 
 ### Header values
 
