@@ -20,6 +20,7 @@ swift_library(
     deps = [
         "//Sources/RESTService",
         "//Tests/RESTServiceTestSupport",
+        "@swiftpkg_swift_http_types//:HTTPTypes",
     ],
 )
 

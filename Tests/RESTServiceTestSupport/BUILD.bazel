@@ -8,5 +8,9 @@ swift_library(
     testonly = True,
     srcs = glob(["**/*.swift"]),
     module_name = "RESTServiceTestSupport",
+    deps = [
+        "@swiftpkg_swift_http_types//:HTTPTypes",
+        "@swiftpkg_swift_http_types//:HTTPTypesFoundation",
+    ],
     visibility = ["//visibility:public"],
 )
