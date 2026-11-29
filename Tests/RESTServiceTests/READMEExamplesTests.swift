@@ -14,7 +14,7 @@ func profile(at url: URL, token: String, configuration: RESTServiceConfiguration
     let (data, _) = try await Container.RESTService(configuration)
         .get(url) {
             var request = $0
-            request.headerFields[.authorization] = "Bearer \(token)"
+            request.headerFields.setValue(Authorization(try .bearer(token)))
             return request
         }
         .execute()

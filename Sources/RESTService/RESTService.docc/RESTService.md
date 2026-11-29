@@ -114,67 +114,10 @@ guard response.status.kind == .successful else { throw UnexpectedStatus(response
 
 ### Waiting before a retry
 
-``HTTPTypes/HTTPResponse/isRateLimited`` is true for a 429 Too Many Requests, which throws
-``HTTPClientError/tooManyRequests``. ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)`` parses the response's
-`Retry-After` field into a ``RetryAfter``, whether it is a number of seconds or a date in any form
-RFC 9110 has a recipient accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration`
-counted from when the response arrived. It gives `nil` when the response has no such field, and a
-value that is neither form throws ``MalformedRetryAfter``. A number of seconds past 2^31
-(about 68 years) reads as 2^31, as RFC 9111 §1.2.2 has a recipient read one too large, and no
-wait `delay(after:)` gives is longer, so any of them can be slept on a `ContinuousClock`.
-
-```swift
-do {
-    return try await client.get(url).execute()
-} catch let error as HTTPClientError where error == .tooManyRequests {
-    let receivedAt = Date()
-    if let retryAfter = try error.response?.retryAfter(receivedAt: receivedAt) {
-        try await clock.sleep(for: retryAfter.delay(after: receivedAt))
-    }
-    throw error
-}
-```
-
-### Responding to rate limiting
-
-A request is never retried and never waits on its own; retrying is an operator you add to the
-work. Add
-``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``,
-and a 429 Too Many Requests or a 503 Service Unavailable is sent again, three times by default,
-each time after the wait its `Retry-After` asks for. A response with no `Retry-After`, or one that
-doesn't parse, waits the next backoff of the strategy `fallback` builds instead, such as Afluent's
-`ExponentialBackoffStrategy` with jitter. `fallback` builds a fresh strategy for each
-execution, so every request gets the whole backoff. A `Retry-After` that asks for no wait retries
-at once the first time, and waits the fallback after that. Once the retries are spent, the
-fallback declines, or a `Retry-After` is longer than `maximumWait`, the last error is thrown with
-its request, response and body. Other errors pass through unchanged.
-
-```swift
-let (data, response) = try await client.get(url)
-    .respondToRateLimiting(
-        fallback: { ExponentialBackoffStrategy(initialDelay: .milliseconds(800), maxDelay: .seconds(60), jitter: .full()) },
-        maximumWait: .seconds(120)
-    )
-    .execute()
-```
-
-Only requests with an idempotent method (GET, HEAD, OPTIONS, TRACE, PUT and DELETE) are sent
-again, as RFC 9110 §9.2.2 asks of a client that retries on its own; the method is read from the
-error's request. Pass
-`retryingNonIdempotentMethods: true` for a POST or PATCH that is safe to repeat, such as one
-carrying an idempotency key.
-
-Each retry runs the work again, so the request modifier builds a fresh request. The waits run on
-``DependencyInjection/Container/RESTServiceClock``. A `Retry-After` date is measured from the
-response's `Date` field, the server's own clock, or from
-``DependencyInjection/Container/RESTServiceNow`` when the response has none that parses. A test
-registers a `TestClock` and a fixed date, then advances the clock past the wait:
-
-```swift
-let clock = TestClock()
-Container.RESTServiceClock.register { AnyClock(clock) }
-Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
-```
+A 429 Too Many Requests or a 503 Service Unavailable may say in its `Retry-After` field how long
+to wait. <doc:HandlingRateLimits> reads that field, waits it out with
+``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
+and tests the waits on a test clock.
 
 ### Typed header fields
 
@@ -327,62 +270,9 @@ do {
 
 ### A service with its own configuration
 
-A service built on the client holds one, built in its initializer from the configuration its
-requests share. The injection macros don't take a factory's parameter, so the initializer calls
-the factory itself.
-
-```swift
-import Foundation
-import HTTPTypes
-import RESTService
-
-extension Container {
-    /// The session the weather service sends its requests over.
-    static let weatherSession = Factory(scope: .cached) {
-        let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 10
-        return URLSession(configuration: configuration)
-    }
-}
-
-struct WeatherService {
-    let restService: any RESTService
-
-    init() {
-        restService = Container.RESTService(RESTServiceConfiguration(
-            baseURL: URL(string: "https://weather.example.com/v2/"),
-            headerFields: [.accept: "application/json"],
-            session: Container.weatherSession()
-        ))
-    }
-}
-```
-
-The service then asks for `URL(string: "forecast")`, which goes to
-`https://weather.example.com/v2/forecast`. A base URL resolves a relative URL as RFC 3986
-describes, so a base that doesn't end in a slash loses its last path segment:
-`https://weather.example.com/v2` with `forecast` gives `https://weather.example.com/forecast`. The
-base's own query is dropped. A URL with a scheme ignores the base.
-
-The default header fields go only to the base URL's origin: its scheme, host and port, with a
-missing port read as the scheme's default. A request to any other server, through an absolute URL
-or a `//host` reference, starts without them, so a default `Authorization` stays with the service
-it belongs to. Without a base URL, every request gets them. A request modifier receives the
-default header fields in the `HTTPRequest`, so it can replace one by setting a field with the same
-name, or remove one.
-
-A TRACE never gets the default header fields, because its response echoes the request back, and
-RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored
-credentials, in one. When a request modifier turns another method into TRACE, the defaults it
-still returns unchanged are removed, and the fields it set itself are sent. A TRACE can't carry a
-body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing.
-
-The service's tests either register a mock client for every configuration,
-`Container.RESTService.register { _ in mock }`, or call `Container.RESTService.useProduction()`
-and register a stubbed session on `Container.weatherSession`. A mock answers with an error status
-by throwing one made with ``HTTPClientError/init(request:response:data:)`` or
-``HTTPServerError/init(request:response:data:)``, which carries its request, response and body as
-a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
+A service built on the client holds one, built from the configuration its requests share, and is
+registered as a factory of its own. <doc:BuildingAService> builds one, and
+<doc:TestingCodeThatUsesTheClient> tests it with a mock client or over a stubbed session.
 
 ### Logging
 
@@ -441,6 +331,12 @@ Container.RESTServiceLogger.register {
 ```
 
 ## Topics
+
+### Essentials
+
+- <doc:BuildingAService>
+- <doc:TestingCodeThatUsesTheClient>
+- <doc:HandlingRateLimits>
 
 ### The client
 

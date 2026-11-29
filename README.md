@@ -4,6 +4,10 @@ RESTService is an HTTP client for Swift that supports every HTTP method and mode
 
 [Documentation](https://tyler-keith-thompson.github.io/RESTService/documentation/)
 
+Guides: [Building a service with its own configuration](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/buildingaservice),
+[Testing code that uses the client](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/testingcodethatusestheclient)
+and [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits).
+
 ## Installation
 
 RESTService requires Swift 6.4 and supports macOS 15, iOS 18, tvOS 18, watchOS 11 and visionOS 2
@@ -38,7 +42,7 @@ func profile(at url: URL, token: String, configuration: RESTServiceConfiguration
     let (data, _) = try await Container.RESTService(configuration)
         .get(url) {
             var request = $0
-            request.headerFields[.authorization] = "Bearer \(token)"
+            request.headerFields.setValue(Authorization(try .bearer(token)))
             return request
         }
         .execute()
