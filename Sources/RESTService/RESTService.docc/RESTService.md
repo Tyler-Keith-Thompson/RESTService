@@ -229,6 +229,29 @@ let work = client.get(url) {
 }
 ```
 
+#### Links to other resources
+
+``Location`` is the `Location` field of RFC 9110 §10.2.2: the resource a 201 created, or the one a
+3xx redirects to. ``WebLinks`` is the `Link` field of RFC 8288 §3: links from the response's
+resource to others, each a ``WebLink`` with a target, its ``WebLink/RelationType``s and its
+target attributes. Both hold URI-references that may be relative, so their context is the URL to
+resolve them against, as RFC 3986 §5.2 does: pass the request's URL. After a redirect the right
+base is the URL the request ended at (RFC 3986 §5.1.3), which the client's output doesn't carry
+yet. ``WebLinks/url(for:)`` finds a target by relation type, compared case-insensitively, and
+skips links whose `anchor` gives them another context. ``WebLink/RelationType/next``,
+``WebLink/RelationType/prev``, ``WebLink/RelationType/first`` and ``WebLink/RelationType/last``
+are the pagination types of IANA's Link Relations registry. A link's ``WebLink/title`` decodes
+`title*` (RFC 8187) and falls back to `title`. A value that breaks the grammar throws
+``MalformedLocation`` or ``MalformedWebLink``, and so does a reference that gives an `http` or
+`https` URL a userinfo, which RFC 9110 §4.2.4 has a recipient treat as an error because it can
+hide the real host.
+
+```swift
+let (data, response) = try await client.get(url).execute()
+let nextPage = try response.headerFields.value(WebLinks.self, context: url)?.url(for: .next)
+let created = try response.headerFields.value(Location.self, context: url)?.url
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -398,6 +421,13 @@ a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 - ``CacheControl/Directive``
 - ``CacheControl/Extension``
 - ``MalformedCacheControl``
+- ``Location``
+- ``MalformedLocation``
+- ``WebLinks``
+- ``WebLink``
+- ``WebLink/RelationType``
+- ``WebLink/TargetAttribute``
+- ``MalformedWebLink``
 
 ### Conditional requests
 

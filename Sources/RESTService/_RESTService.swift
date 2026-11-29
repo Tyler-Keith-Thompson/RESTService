@@ -134,16 +134,6 @@ extension HTTPRequest {
 }
 
 extension URL {
-    // A URL without a scheme is a relative reference, resolved against the base as RFC 3986 §5.2
-    // says, which Foundation's `URL(string:relativeTo:)` implements. One that can't be resolved,
-    // or has no base to resolve against, is returned as it is, and the scheme check above throws.
-    // The whole reference, `absoluteString`, so a URL made `relativeTo:` a relative URL of its
-    // own keeps that part (`b` relative to `a/` resolves as `a/b`).
-    fileprivate func resolved(against base: URL?) -> URL {
-        guard scheme == nil, let base, let resolved = URL(string: absoluteString, relativeTo: base) else { return self }
-        return resolved.absoluteURL
-    }
-
     // RFC 6454 origins: scheme and host compared case-insensitively, and a missing port taken as
     // the scheme's default, so `https://api.example.com:443` is the origin of
     // `https://api.example.com`.
@@ -229,8 +219,10 @@ extension HTTPRequest {
     // client treat an unrecognized code as the class's x00. A code outside 100 through 599 has no
     // class, and stays an answer.
     //
-    // The URL a redirect ended at (`urlResponse.url`) isn't carried yet; resolving a relative
-    // `Location` or `Link` against it (REST-15) will need it.
+    // The URL a redirect ended at (`urlResponse.url`) isn't carried: the output is the body and
+    // the response. `Location` and `Link` take their base URL as their context instead, and say
+    // that after a redirect it ought to be this one (RFC 3986 §5.1.3), which callers can't read
+    // from the output yet.
     fileprivate func answer(data: Data, urlResponse: URLResponse) throws -> RESTService.Output {
         guard let response = (urlResponse as? HTTPURLResponse)?.httpResponse else {
             throw RESTServiceError.notHTTPResponse

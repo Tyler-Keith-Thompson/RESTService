@@ -1,0 +1,240 @@
+import Foundation
+import HTTPTypes
+
+/// The value of a `Link` header field (RFC 8288 §3): typed links from the response's resource to
+/// others, such as the pages of a paginated collection.
+///
+/// The field's references may be relative, so reading it takes the URL to resolve them against,
+/// the request's target URL. ``url(for:)`` finds a target by its relation type:
+///
+/// ```swift
+/// let (data, response) = try await client.get(url).execute()
+/// let links = try response.headerFields.value(WebLinks.self, context: url)
+/// let nextPage = links?.url(for: .next)
+/// ```
+///
+/// After a redirect the base is the URL the redirected request reached, not the one first asked
+/// for (RFC 3986 §5.1.3). URLSession follows redirects itself, and the client's output doesn't
+/// carry that URL yet, so pass the request's URL, which is the right base whenever the response
+/// wasn't redirected.
+///
+/// Equality compares the links in order.
+public struct WebLinks: HTTPFieldValue {
+    /// The link-values, in the order they were written.
+    public let links: [WebLink]
+
+    /// A `Link` value of `links`, sent in order.
+    init(_ links: [WebLink]) {
+        self.links = links
+    }
+
+    /// The target of the first link whose relation types include `relationType` and that has no
+    /// `anchor`, or `nil` when there is none.
+    ///
+    /// ```swift
+    /// let nextPage = links.url(for: .next)
+    /// ```
+    ///
+    /// A link with an `anchor` has another context than the response's resource, and RFC 8288
+    /// §3.2 doesn't let an application use it without that context, so this skips it; find it in
+    /// ``links`` and read its ``WebLink/anchor``.
+    ///
+    /// - Parameter relationType: The relation type, compared case-insensitively.
+    /// - Complexity: O(*n*), where *n* is the number of relation types across the links.
+    public func url(for relationType: WebLink.RelationType) -> URL? {
+        urls(for: relationType).first
+    }
+
+    /// The targets of every link whose relation types include `relationType` and that has no
+    /// `anchor`, in the order they were written.
+    ///
+    /// A link with an `anchor` is skipped, as ``url(for:)`` says.
+    ///
+    /// - Parameter relationType: The relation type, compared case-insensitively.
+    /// - Complexity: O(*n*), where *n* is the number of relation types across the links.
+    public func urls(for relationType: WebLink.RelationType) -> [URL] {
+        links.filter { $0.anchor == nil && $0.relationTypes.contains(relationType) }.map(\.target)
+    }
+}
+
+extension WebLinks {
+    /// Parses a `Link` field value, `#link-value` (RFC 8288 §3), resolving its references against
+    /// `context`.
+    ///
+    /// The list is read as RFC 9110 §5.6.1.2 has a recipient read one: link-values separated by
+    /// commas, with optional spaces and tabs around each, and empty elements skipped. A field on
+    /// more than one line, joined with a comma, reads as one list, and a value with no links, such
+    /// as an empty one, is the empty list. Each link-value is
+    /// `"<" URI-Reference ">" *( OWS ";" OWS link-param )`:
+    ///
+    /// - The reference runs to the first `>`, so a comma or `;` inside it belongs to it. It
+    ///   follows RFC 3986's grammar exactly and resolves as RFC 3986 §5.2 says, as
+    ///   ``Location/init(_:context:)`` describes.
+    /// - A link-param is `token BWS [ "=" BWS ( token / quoted-string ) ]`: whitespace is allowed
+    ///   around the `=`, a value is read in either form (a quoted-string without its quotes, each
+    ///   quoted-pair read as the character after the backslash), and one with no value reads as
+    ///   the empty string. Names compare case-insensitively (§2.2), so `REL` is `rel`.
+    /// - `rel` must be present (§3.3) and holds relation types separated by spaces, each a
+    ///   registered name in any case or a URI. A `rel` after the first is ignored, as §3.3 says.
+    /// - `anchor` holds a URI-reference, resolved like the target. An `anchor` after the first is
+    ///   ignored, as RFC 8288 Appendix B.2 reads only the first.
+    /// - A `media`, `title`, `title*` or `type` after the first of its name is ignored (§3.4.1).
+    ///
+    /// A malformed link-value makes the whole value throw rather than being skipped: the leniency
+    /// RFC 9110 §5.6.1.2 asks of a recipient covers empty elements, not malformed ones, and a link
+    /// quietly lost (a `next` page, say) is harder to notice than an error.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value.
+    ///   - context: The URL to resolve the references against: the request's target URL, or the
+    ///     URL a redirected request ended at (RFC 3986 §5.1.3).
+    /// - Throws: ``MalformedWebLink`` when `fieldValue` breaks the grammar: a link-value that
+    ///   doesn't start with `<` or whose `>` is missing, a reference or `anchor` that isn't a
+    ///   URI-reference, doesn't resolve to a URL with a scheme or gives an `http` or `https` URL a
+    ///   userinfo (RFC 9110 §4.2.4, as ``Location/init(_:context:)`` says), a `;` with no
+    ///   link-param after it, a name or value that isn't a token or a quoted-string, an
+    ///   unterminated quoted-string, a missing `rel`, a `rel` that is empty, starts or ends with a
+    ///   space, or holds a relation type that is neither a registered name nor a URI, or two
+    ///   link-values with no comma between them.
+    /// - Complexity: O(*n*), where *n* is the length of `fieldValue`, plus the resolution of each
+    ///   reference.
+    public init(_ fieldValue: String, context: URL) throws(MalformedWebLink) {
+        var scanner = FieldValueScanner(Array(fieldValue.utf8))
+        do {
+            self.init(try scanner.links(resolvingAgainst: context))
+        } catch {
+            throw MalformedWebLink()
+        }
+    }
+
+    /// The value as it is sent: the link-values in order, separated by a comma and a space, the
+    /// form RFC 9110 §5.6.1.1 has a sender generate.
+    ///
+    /// Each link-value is `<reference>`, then `; rel="…"`, `; anchor="…"` when it has an anchor,
+    /// and its target attributes in order. The `rel` and `anchor` values and a `title` are always
+    /// quoted, as RFC 8288 §3 notes senders do for interoperability, and any other value only when
+    /// it is not a token.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of the result.
+    public var fieldValue: String {
+        links.map(\.fieldValue).joined(separator: ", ")
+    }
+
+    /// `Link`.
+    public static var fieldName: HTTPField.Name {
+        // "Link" is a token, the only thing `init?(_:)` checks, so the force unwrap can't fire.
+        HTTPField.Name("Link")!
+    }
+}
+
+extension FieldValueScanner {
+    /// Reads `#link-value` in the recipient's list form (RFC 9110 §5.6.1.2) to the end of the
+    /// bytes, with OWS around it.
+    fileprivate mutating func links(resolvingAgainst base: URL) throws(Mismatch) -> [WebLink] {
+        var links: [WebLink] = []
+        while true {
+            skipOptionalWhitespace()
+            guard let next = peek else { break }
+            if next == .comma {
+                advance()
+                continue
+            }
+            try links.append(link(resolvingAgainst: base))
+            skipOptionalWhitespace()
+            guard !isAtEnd else { break }
+            try expect(.comma)
+        }
+        return links
+    }
+
+    /// Reads one link-value, `"<" URI-Reference ">" *( OWS ";" OWS link-param )`.
+    private mutating func link(resolvingAgainst base: URL) throws(Mismatch) -> WebLink {
+        try expect(.lessThan)
+        let start = position
+        while let byte = peek, byte != .greaterThan { advance() }
+        // The bytes came from a String and only an ASCII byte ends them, so they are still UTF-8.
+        let targetReference = String(decoding: bytes[start ..< position], as: UTF8.self)
+        try expect(.greaterThan)
+        guard let target = URL(uriReference: targetReference, resolvedAgainst: base) else { throw Mismatch() }
+
+        var relationTypes: [WebLink.RelationType]?
+        var anchorReference: String?
+        var anchor: URL?
+        var targetAttributes: [WebLink.TargetAttribute] = []
+        while true {
+            skipOptionalWhitespace()
+            guard peek == .semicolon else { break }
+            advance()
+            skipOptionalWhitespace()
+            let name = try token()
+            // BWS, which RFC 9110 §5.6.3 defines as OWS. Without an `=`, the whitespace read
+            // is the OWS before the next `;` or `,`.
+            skipOptionalWhitespace()
+            var value = ""
+            if peek == .equals {
+                advance()
+                skipOptionalWhitespace()
+                value = peek == .quotationMark ? try quotedString() : try token()
+            }
+            switch name.asciiLowercased {
+            case "rel":
+                guard relationTypes == nil else { continue }
+                relationTypes = try value.relationTypes
+            case "anchor":
+                guard anchorReference == nil else { continue }
+                guard let resolved = URL(uriReference: value, resolvedAgainst: base) else { throw Mismatch() }
+                anchorReference = value
+                anchor = resolved
+            case let singleton where WebLink.TargetAttribute.singletonNames.contains(singleton):
+                guard !targetAttributes.contains(where: { $0.name.asciiLowercased == singleton }) else { continue }
+                targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value))
+            default:
+                targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value))
+            }
+        }
+        guard let relationTypes else { throw Mismatch() }
+        return WebLink(
+            targetReference: targetReference,
+            target: target,
+            relationTypes: relationTypes,
+            anchorReference: anchorReference,
+            anchor: anchor,
+            targetAttributes: targetAttributes
+        )
+    }
+}
+
+extension WebLink.TargetAttribute {
+    /// The target attributes RFC 8288 §3.4.1 allows once per link-value, ignoring later ones.
+    fileprivate static let singletonNames: Set<String> = ["media", "title", "title*", "type"]
+}
+
+extension String {
+    /// The value of a `rel` parameter read as `relation-type *( 1*SP relation-type )`
+    /// (RFC 8288 §3.3).
+    fileprivate var relationTypes: [WebLink.RelationType] {
+        get throws(FieldValueScanner.Mismatch) {
+            guard utf8.first != .space, utf8.last != .space else { throw FieldValueScanner.Mismatch() }
+            var relationTypes: [WebLink.RelationType] = []
+            for name in utf8.split(separator: .space) {
+                do {
+                    relationTypes.append(try WebLink.RelationType(String(decoding: name, as: UTF8.self)))
+                } catch {
+                    throw FieldValueScanner.Mismatch()
+                }
+            }
+            guard !relationTypes.isEmpty else { throw FieldValueScanner.Mismatch() }
+            return relationTypes
+        }
+    }
+}
+
+extension UInt8 {
+    fileprivate static let space: UInt8 = 0x20
+    fileprivate static let quotationMark: UInt8 = 0x22
+    fileprivate static let comma: UInt8 = 0x2C
+    fileprivate static let semicolon: UInt8 = 0x3B
+    fileprivate static let lessThan: UInt8 = 0x3C
+    fileprivate static let equals: UInt8 = 0x3D
+    fileprivate static let greaterThan: UInt8 = 0x3E
+}
