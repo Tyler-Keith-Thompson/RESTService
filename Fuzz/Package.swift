@@ -48,5 +48,9 @@ let package = Package(
         target("FuzzLink", ["RESTService"]),
         target("FuzzAuthentication", ["RESTService"]),
         target("FuzzProblemDetails", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
+        target("FuzzContent", ["RESTService"], [
+            .product(name: "Afluent", package: "afluent"),
+            .product(name: "HTTPTypes", package: "swift-http-types"),
+        ]),
     ]
 )

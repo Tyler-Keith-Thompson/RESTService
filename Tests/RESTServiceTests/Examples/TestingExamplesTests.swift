@@ -73,7 +73,7 @@ struct TestingExamplesTests {
             given(mock)
                 .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
                 .willProduce { _, _, _, _ in
-                    DeferredTask { (data: body, response: HTTPResponse(status: .ok)) }.eraseToAnyUnitOfWork()
+                    DeferredTask { (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])) }.eraseToAnyUnitOfWork()
                 }
             Container.RESTService.register { _ in mock }
             Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
@@ -127,10 +127,10 @@ struct TestingExamplesTests {
             let first = try #require(URL(string: "https://api.github.com/users/stubbed-pages/repos"))
             let second = try #require(URL(string: "https://api.github.com/users/stubbed-pages/repos?page=2"))
             StubURLProtocol.stub(first, with: .init(
-                headerFields: ["Link": #"<https://api.github.com/users/stubbed-pages/repos?page=2>; rel="next""#],
+                headerFields: ["Content-Type": "application/json", "Link": #"<https://api.github.com/users/stubbed-pages/repos?page=2>; rel="next""#],
                 body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8)
             ))
-            StubURLProtocol.stub(second, with: .init(body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
+            StubURLProtocol.stub(second, with: .init(headerFields: ["Content-Type": "application/json"], body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
             let configuration = URLSessionConfiguration.ephemeral
             configuration.protocolClasses = [StubURLProtocol.self]
             let session = URLSession(configuration: configuration)
@@ -158,7 +158,7 @@ struct TestingExamplesTests {
             StubURLProtocol.stub(
                 url,
                 with: .init(status: 429, headerFields: ["Retry-After": "30"]),
-                .init(body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))
+                .init(headerFields: ["Content-Type": "application/json"], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))
             )
             let configuration = URLSessionConfiguration.ephemeral
             configuration.protocolClasses = [StubURLProtocol.self]

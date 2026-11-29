@@ -58,6 +58,16 @@ let work = client.get(url) {
     .retry(1, on: HTTPClientError.unauthorized) { _ in DeferredTask { try await tokens.refresh() } }
 ```
 
+### Decoding and encoding content
+
+``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)`` decodes a response's content into a
+`Decodable` value, once its `Content-Type` is a media type the decoder reads, and throws
+``ContentDecodingError`` when there is no content, the media type is another or the content
+doesn't decode. The methods that take a body also take an `Encodable` one with an encoder, such as
+``RESTService/post(_:body:encoder:requestModifier:)``, and send the encoder's media type as the
+`Content-Type`. JSON comes built in. ``ContentDecoder`` and ``ContentEncoder`` let you add any
+other format in your own module. <doc:DecodingAndEncodingContent> covers all three.
+
 ### Handling error statuses
 
 A 4xx status throws ``HTTPClientError`` and a 5xx ``HTTPServerError``: the client error and
@@ -382,6 +392,7 @@ Container.RESTServiceLogger.register {
 ### Essentials
 
 - <doc:BuildingAService>
+- <doc:DecodingAndEncodingContent>
 - <doc:TestingCodeThatUsesTheClient>
 - <doc:HandlingRateLimits>
 - <doc:RetryingTransportFailures>
@@ -402,6 +413,13 @@ Container.RESTServiceLogger.register {
 - ``HTTPError/problemDetails(context:)``
 - ``ProblemDetails``
 - ``MalformedProblemDetails``
+
+### Content
+
+- ``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)``
+- ``ContentDecoder``
+- ``ContentEncoder``
+- ``ContentDecodingError``
 
 ### Changing a request
 
@@ -435,6 +453,14 @@ Container.RESTServiceLogger.register {
 - ``RESTService/put(_:body:)``
 - ``RESTService/patch(_:body:requestModifier:)``
 - ``RESTService/patch(_:body:)``
+- ``RESTService/request(_:method:body:encoder:requestModifier:)``
+- ``RESTService/request(_:method:body:encoder:)``
+- ``RESTService/post(_:body:encoder:requestModifier:)``
+- ``RESTService/post(_:body:encoder:)``
+- ``RESTService/put(_:body:encoder:requestModifier:)``
+- ``RESTService/put(_:body:encoder:)``
+- ``RESTService/patch(_:body:encoder:requestModifier:)``
+- ``RESTService/patch(_:body:encoder:)``
 
 ### Status
 

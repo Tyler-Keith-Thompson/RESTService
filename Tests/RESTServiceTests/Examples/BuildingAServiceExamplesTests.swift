@@ -72,7 +72,6 @@ struct _GitHubService: GitHubService {
 
     func repository(owner: String, name: String) -> any AsynchronousUnitOfWork<Repository> {
         restService.get(Self.api.appending(path: "repos/\(owner)/\(name)"))
-            .map(\.data)
             .decode(type: Repository.self, decoder: JSONDecoder())
     }
 
@@ -83,7 +82,7 @@ struct _GitHubService: GitHubService {
                     ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(60), jitter: .full())
                 })
         }
-        .map { try JSONDecoder().decode([Repository].self, from: $0.data) }
+        .map { try JSONDecoder().decode([Repository].self, from: $0) }
     }
 }
 
@@ -141,14 +140,14 @@ extension Container {
 
 @Suite("Article examples: building a service", .timeLimit(.minutes(1)))
 struct BuildingAServiceExamplesTests {
-    @Test("The service decodes a repository from the client's body, with Accept among its default fields")
+    @Test("The service decodes a repository from the client's JSON body, with Accept among its default fields")
     func decodesRepository() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://api.github.com/repos/apple/swift"))
             let body = Data(#"{"name":"swift","stargazers_count":70000}"#.utf8)
             let expected = Repository(name: "swift", stargazersCount: 70000)
             let expectedAccept: String = "application/vnd.github+json"
-            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: body)))
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: body)))
             Container.gitHubSession.register { session }
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
@@ -173,8 +172,8 @@ struct BuildingAServiceExamplesTests {
             let expected = [Repository(name: "one", stargazersCount: 1), Repository(name: "two", stargazersCount: 2)]
             let expectedAuthorization: [String?] = ["Bearer secret", "Bearer secret"]
             let session = URLSession.stubbed(
-                NetworkStub(first, respond: StubbedResponse(headerFields: [WebLinks.fieldName: link], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))),
-                NetworkStub(second, respond: StubbedResponse(body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
+                NetworkStub(first, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8", WebLinks.fieldName: link], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))),
+                NetworkStub(second, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
             )
             Container.gitHubSession.register { session }
             try signIn(token: "secret")

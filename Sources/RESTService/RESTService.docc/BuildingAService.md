@@ -78,10 +78,12 @@ RESTService accepts, don't take a factory's parameter, so the initializer calls 
 itself. The default fields hold an `Accept` field and, once the app has signed in, an
 ``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``.
 
-Each method describes its result as a chain of operators. A repository maps the output to its
-body and decodes it with Afluent's `decode`. An owner's repositories are ``Pages`` from the first
+Each method describes its result as a chain of operators. A repository decodes the response's
+JSON with ``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)``, which checks that its
+`Content-Type` is JSON first (see <doc:DecodingAndEncodingContent>). An owner's repositories are ``Pages`` from the first
 page's URL, each read by a GET that responds to rate limiting (see <doc:HandlingRateLimits>),
-and `map` decodes each page's body. See "Following pages" below for how the next page is found.
+and `map` decodes each page's output with ``ContentDecoder/decode(_:from:)``, which runs the same
+checks. See "Following pages" below for how the next page is found.
 
 ```swift
 struct _GitHubService: GitHubService {
@@ -104,7 +106,6 @@ struct _GitHubService: GitHubService {
 
     func repository(owner: String, name: String) -> any AsynchronousUnitOfWork<Repository> {
         restService.get(Self.api.appending(path: "repos/\(owner)/\(name)"))
-            .map(\.data)
             .decode(type: Repository.self, decoder: JSONDecoder())
     }
 
@@ -115,13 +116,14 @@ struct _GitHubService: GitHubService {
                     ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(60), jitter: .full())
                 })
         }
-        .map { try JSONDecoder().decode([Repository].self, from: $0.data) }
+        .map { try JSONDecoder().decode([Repository].self, from: $0) }
     }
 }
 ```
 
-A body that doesn't decode throws the decoder's `DecodingError`, and a `Link` field that breaks
-the grammar throws ``MalformedWebLink``. A 4xx or 5xx never reaches the decoder: it throws
+A repository that doesn't decode throws ``ContentDecodingError``, carrying the decoder's
+`DecodingError` in ``ContentDecodingError/decodingFailed(_:)``, and so does a page, so the service
+throws one family of errors for content. A `Link` field that breaks the grammar throws ``MalformedWebLink``. A 4xx or 5xx never reaches the decoder: it throws
 ``HTTPClientError`` or ``HTTPServerError`` first, so `catch HTTPClientError.notFound` handles a
 repository that doesn't exist.
 

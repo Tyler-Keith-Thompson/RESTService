@@ -79,6 +79,11 @@ public struct MediaType: HTTPFieldValue {
     /// RFC 8259 §11 registers it with no parameters, `charset` included, as §8.1 has JSON
     /// exchanged between systems encoded in UTF-8.
     public static let applicationJSON = MediaType(uncheckedType: "application", subtype: "json", parameters: [])
+
+    /// `application/octet-stream`, with no parameters: arbitrary binary data (RFC 2046 §4.5.1),
+    /// the media type RFC 9110 §8.3 lets a recipient assume for content without a
+    /// `Content-Type`.
+    public static let applicationOctetStream = MediaType(uncheckedType: "application", subtype: "octet-stream", parameters: [])
 }
 
 extension MediaType {
