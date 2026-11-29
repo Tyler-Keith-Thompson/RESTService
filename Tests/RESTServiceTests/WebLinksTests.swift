@@ -4,6 +4,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -23,6 +24,7 @@ struct WebLinksTests {
             let stubbed = StubbedResponse(headerFields: [link: fieldValue])
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let response = try await sut.get(url).execute().response

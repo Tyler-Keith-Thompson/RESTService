@@ -44,10 +44,10 @@ import Synchronization
 @main
 enum FuzzRESTService {
     static func main() {
-        // The client logs every failure, which most inputs are; printing them would slow the run.
-        LoggingSystem.bootstrap { _ in SwiftLogNoOpLogHandler() }
         // Registered once, on the default container the fuzzer resolves from: a registration per
-        // input would grow the container's stack for the whole run.
+        // input would grow the container's stack for the whole run. The logger discards: the
+        // client logs every failure, which most inputs are, and printing them would slow the run.
+        Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
         Container.RESTServiceClock.register { AnyClock(recordingClock) }
         Container.RESTServiceNow.register { now }
         runFuzzer(fuzz)

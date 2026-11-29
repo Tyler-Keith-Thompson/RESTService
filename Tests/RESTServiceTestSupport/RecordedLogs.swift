@@ -1,7 +1,7 @@
 import Logging
 import Synchronization
 
-/// A record a logger in the test process logged.
+/// A record a logger logged.
 public struct LogRecord: Sendable {
     /// The label of the logger that logged it.
     public var label: String
@@ -13,35 +13,42 @@ public struct LogRecord: Sendable {
     public var metadata: Logger.Metadata
 }
 
-/// Every record the test process's loggers have logged since the first stubbed session was made.
+/// The records a test's own loggers logged, at every level.
 ///
-/// Tests run in parallel in one process, so a test reads only the records that name its own
-/// request, by a metadata value no other test uses (its URL's path).
-public enum RecordedLogs {
-    /// The records logged so far whose metadata `key` is `value`, oldest first.
-    public static func records(where key: String, is value: String) -> [LogRecord] {
-        records.withLock { $0.filter { $0.metadata[key].map { "\($0)" } == value } }
+/// A test registers ``logger(label:)`` on `Container.RESTServiceLogger` inside its
+/// `withTestContainer`, so it reads only the records of the code it runs, with no process-wide
+/// `LoggingSystem.bootstrap`.
+public struct RecordedLogs: Sendable {
+    // A class holding the Mutex, so copies of the value, and the loggers it made, share one list.
+    private let storage = Storage()
+
+    /// No records yet.
+    public init() {}
+
+    /// The records logged so far, oldest first.
+    public var records: [LogRecord] {
+        storage.records.withLock { $0 }
     }
 
-    /// Directs the process's logs here, once, before any logger it matters for is made.
+    /// A logger whose every record, at every level, is appended to these records.
     ///
-    /// `LoggingSystem.bootstrap` may run once per process, and a logger keeps the handler it was
-    /// made with, so a `static let` logger made before the bootstrap would never record. Every
-    /// test that runs the production client makes a stubbed session first, so the session's
-    /// configuration calls this, and the bootstrap happens before any client's logger exists.
-    static func install() {
-        _ = installed
+    /// - Parameter label: The logger's label; `"RESTService"` by default.
+    public func logger(label: String = "RESTService") -> Logger {
+        Logger(label: label) { [storage] in RecordingLogHandler(label: $0, storage: storage) }
     }
-
-    private static let installed: Void = LoggingSystem.bootstrap { RecordingLogHandler(label: $0) }
-
-    // Behind a Mutex: handlers log synchronously, from whichever thread the logging code runs on.
-    fileprivate static let records = Mutex<[LogRecord]>([])
 }
 
-/// Appends every record, at every level, to ``RecordedLogs``.
+extension RecordedLogs {
+    // Behind a Mutex: handlers log synchronously, from whichever thread the logging code runs on.
+    fileprivate final class Storage: Sendable {
+        let records = Mutex<[LogRecord]>([])
+    }
+}
+
+/// Appends every record, at every level, to a ``RecordedLogs``.
 private struct RecordingLogHandler: LogHandler {
     let label: String
+    let storage: RecordedLogs.Storage
     var metadata: Logger.Metadata = [:]
     var logLevel: Logger.Level = .trace
 
@@ -57,6 +64,6 @@ private struct RecordingLogHandler: LogHandler {
             message: "\(event.message)",
             metadata: metadata.merging(event.metadata ?? [:]) { $1 }
         )
-        RecordedLogs.records.withLock { $0.append(record) }
+        storage.records.withLock { $0.append(record) }
     }
 }

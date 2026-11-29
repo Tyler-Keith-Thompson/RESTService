@@ -11,6 +11,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
@@ -42,6 +43,7 @@ struct RespondToRateLimitingPropertyTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
             await propertyCheck(count: 100, input: sequence, retries, method) { sequence, retries, methodIndex in
                 let method = methods[methodIndex]

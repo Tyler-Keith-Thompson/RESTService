@@ -4,6 +4,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -401,6 +402,7 @@ struct CacheControlTests {
                 NetworkStub(url, method: .put, respond: StubbedResponse())
             )
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let expected = try CacheControl(received)
             let expectedMaxAge: UInt64 = 60
@@ -428,6 +430,7 @@ struct CacheControlTests {
             let url = try #require(URL(string: "https://example.com/fresh"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let expected: String = "no-cache, max-stale=30"
 
@@ -449,6 +452,7 @@ struct CacheControlTests {
             let url = try #require(URL(string: "https://example.com/empty"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let (_, response) = try await sut.get(url).execute()
@@ -464,6 +468,7 @@ struct CacheControlTests {
             let url = try #require(URL(string: "https://example.com/bad"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.cacheControl: "max-age = 5"])))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let (_, response) = try await sut.get(url).execute()

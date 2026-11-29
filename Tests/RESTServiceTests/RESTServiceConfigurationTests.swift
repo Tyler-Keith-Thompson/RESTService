@@ -5,6 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -32,6 +33,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -51,6 +53,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -70,6 +73,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -89,6 +93,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -108,6 +113,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -126,6 +132,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -145,6 +152,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -163,6 +171,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {
@@ -188,6 +197,7 @@ struct RESTServiceConfigurationTests {
                 session: session
             )
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -206,6 +216,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(headerFields: [.accept: "application/json"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url) {
@@ -231,6 +242,7 @@ struct RESTServiceConfigurationTests {
                 session: session
             )
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url) { request in
@@ -267,6 +279,7 @@ struct RESTServiceConfigurationTests {
             )
             let configuration = RESTServiceConfiguration(headerFields: [.accept: "application/json"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             for method in methods {
@@ -290,6 +303,7 @@ struct RESTServiceConfigurationTests {
             )
             let configuration = RESTServiceConfiguration(headerFields: [traceName: "root"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut
@@ -328,6 +342,7 @@ struct RESTServiceConfigurationTests {
                 session: mapsSession
             )
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let weatherClient = Container.RESTService(weatherConfiguration)
             let mapsClient = Container.RESTService(mapsConfiguration)
             let forecast = try #require(URL(string: "forecast"))
@@ -354,6 +369,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -372,6 +388,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(resolved, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -389,6 +406,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -406,6 +424,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -426,6 +445,7 @@ struct RESTServiceConfigurationTests {
             )
             let configuration = RESTServiceConfiguration(headerFields: [.authorization: "Bearer secret"], session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(firstURL).execute()
@@ -445,6 +465,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -464,6 +485,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -483,6 +505,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -502,6 +525,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -521,6 +545,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
@@ -540,6 +565,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {
@@ -562,6 +588,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {
@@ -585,6 +612,7 @@ struct RESTServiceConfigurationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(headerFields: defaults, session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url) {

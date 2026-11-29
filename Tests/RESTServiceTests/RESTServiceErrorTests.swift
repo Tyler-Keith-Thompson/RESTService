@@ -5,6 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
@@ -25,6 +26,7 @@ struct RESTServiceErrorTests {
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(code)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {
@@ -46,6 +48,7 @@ struct RESTServiceErrorTests {
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.cancelled)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {
@@ -69,6 +72,7 @@ struct RESTServiceErrorTests {
             let session = URLSession.stubbed(NetworkStub(url, method: method, respondWithoutHTTP: Data("not HTTP".utf8)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func send() async throws {
@@ -88,6 +92,7 @@ struct RESTServiceErrorTests {
             let session = URLSession.stubbed(NetworkStub(url, respondWithoutHTTP: Data()))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {
@@ -108,6 +113,7 @@ struct RESTServiceErrorTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let client = Container.RESTService(configuration)
             let attempts = Mutex(0)
             let sut = DeferredTask {
@@ -142,6 +148,7 @@ struct RESTServiceErrorTests {
             )
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let client = Container.RESTService(configuration)
 
             let actual = try await DeferredTask { try await client.get(url).execute() }.retry(1).execute()
@@ -166,6 +173,7 @@ struct RESTServiceErrorTests {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
             await propertyCheck(count: 100, input: code, method) { code, method in
                 let method = methods[method]

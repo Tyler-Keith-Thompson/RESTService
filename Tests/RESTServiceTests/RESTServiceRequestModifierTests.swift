@@ -5,6 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -37,6 +38,7 @@ struct RESTServiceRequestModifierTests {
             )
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
             let headerValue = HeaderValue(firstValue)
 
@@ -69,6 +71,7 @@ struct RESTServiceRequestModifierTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             _ = try await sut.post(url, body: body) {
@@ -94,6 +97,7 @@ struct RESTServiceRequestModifierTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func postWithFailingModifier() async throws {
@@ -120,6 +124,7 @@ struct RESTServiceRequestModifierTests {
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.notConnectedToInternet)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
             func get() async throws {

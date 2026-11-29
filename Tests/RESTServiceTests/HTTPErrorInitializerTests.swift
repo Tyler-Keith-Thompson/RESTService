@@ -5,6 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
@@ -85,6 +86,7 @@ struct HTTPErrorInitializerTests {
             let expected: String = "HTTPClientError(404, GET)"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound, body: Data("alice".utf8))))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {

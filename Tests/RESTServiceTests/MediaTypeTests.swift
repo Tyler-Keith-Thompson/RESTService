@@ -4,6 +4,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -461,6 +462,7 @@ struct MediaTypeTests {
                 NetworkStub(url, method: .post, respond: StubbedResponse())
             )
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let expected = try MediaType(received)
 
@@ -487,6 +489,7 @@ struct MediaTypeTests {
             let url = try #require(URL(string: "https://example.com/empty"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let (_, response) = try await sut.get(url).execute()
@@ -502,6 +505,7 @@ struct MediaTypeTests {
             let url = try #require(URL(string: "https://example.com/bad"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "json"])))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let (_, response) = try await sut.get(url).execute()

@@ -11,6 +11,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
@@ -38,6 +39,7 @@ struct RESTServicePropertyTests {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
             await propertyCheck(count: 200, input: method, requestBody, status, body, values, present) { method, requestBody, status, body, values, present in
                 let method = methods[method]
@@ -96,6 +98,7 @@ struct RESTServicePropertyTests {
         let target = Gen.int(in: 0 ... targets.count - 1)
         await withTestContainer {
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
             await propertyCheck(count: 200, input: defaultValues, changedNames, changedValues, target) { defaultValues, changedNames, changedValues, target in
                 let (baseURL, requested, sameOrigin) = targets[target]

@@ -4,6 +4,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -32,6 +33,7 @@ struct READMEExamplesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
             let actual = try await profile(at: url, token: token, configuration: configuration)
 

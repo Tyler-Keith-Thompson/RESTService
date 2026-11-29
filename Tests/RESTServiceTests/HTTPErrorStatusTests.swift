@@ -5,6 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -18,6 +19,7 @@ struct HTTPErrorStatusTests {
             let expected: HTTPResponse.Status = .notFound
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -36,6 +38,7 @@ struct HTTPErrorStatusTests {
             let url = try #require(URL(string: "https://example.com/users/1"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expected)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(url).execute()
@@ -54,6 +57,7 @@ struct HTTPErrorStatusTests {
             let status = HTTPResponse.Status(code: code)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: status)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual: HTTPResponse.Status.Kind
@@ -78,6 +82,7 @@ struct HTTPErrorStatusTests {
             let expectedData = Data(#"{"title":"failed"}"#.utf8)
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: expectedStatus, headerFields: headerFields, body: expectedData)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -102,6 +107,7 @@ struct HTTPErrorStatusTests {
             let expectedData = Data("down".utf8)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expectedStatus, headerFields: headerFields, body: expectedData)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -125,6 +131,7 @@ struct HTTPErrorStatusTests {
             let expectedAuthorization: String = "Bearer token"
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .conflict)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -151,6 +158,7 @@ struct HTTPErrorStatusTests {
             let expected = Data()
             let session = URLSession.stubbed(NetworkStub(url, method: .head, respond: StubbedResponse(status: .notFound, body: Data("not content".utf8))))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -169,6 +177,7 @@ struct HTTPErrorStatusTests {
             let expected: String = "not found"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual: String
@@ -192,6 +201,7 @@ struct HTTPErrorStatusTests {
             let expected: String = "unavailable"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual: String
@@ -215,6 +225,7 @@ struct HTTPErrorStatusTests {
             let expected = HTTPResponse.Status(code: code)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expected)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             var actual: HTTPResponse.Status?
@@ -234,6 +245,7 @@ struct HTTPErrorStatusTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, body: Data("slow down".utf8))))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -254,6 +266,7 @@ struct HTTPErrorStatusTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {

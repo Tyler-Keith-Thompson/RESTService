@@ -384,6 +384,62 @@ by throwing one made with ``HTTPClientError/init(request:response:data:)`` or
 ``HTTPServerError/init(request:response:data:)``, which carries its request, response and body as
 a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 
+### Logging
+
+The client logs to the swift-log `Logger` that
+``DependencyInjection/Container/RESTServiceLogger`` resolves, which is
+`Logger(label: "RESTService")` unless you register another. With the default, the records go
+wherever your app's `LoggingSystem.bootstrap` sends them. Register a logger to send them
+somewhere else. Do it once at startup, before you build any client: a client keeps the logger it
+was built with, and `respondToRateLimiting` resolves it when you apply the operator.
+
+Each request logs a `debug` record as it is sent and when it is cancelled. An error status gets a
+`notice` with the status, and so does a request that got no response, with the error's case and,
+for a transport failure, its `URLError` code. None of these is an `error` record, as only the caller
+knows whether the request will be retried. `respondToRateLimiting` logs each retry at `info` as it
+sends it, with the status it waited out and the wait. Records carry the method, host and status
+only, never a path, query, header field or body.
+
+Anything swift-log can send to works, through a `LogHandler`. This one forwards the records to
+Apple's unified logging through `os.Logger`:
+
+```swift
+import Logging
+import os
+import RESTService
+
+struct UnifiedLogHandler: LogHandler {
+    let logger: os.Logger
+    var metadata: Logging.Logger.Metadata = [:]
+    var logLevel: Logging.Logger.Level = .debug
+
+    init(label: String) {
+        logger = os.Logger(subsystem: "com.example.app", category: label)
+    }
+
+    subscript(metadataKey key: String) -> Logging.Logger.Metadata.Value? {
+        get { metadata[key] }
+        set { metadata[key] = newValue }
+    }
+
+    func log(event: LogEvent) {
+        let type: OSLogType = switch event.level {
+        case .trace, .debug: .debug
+        case .info, .notice: .info
+        case .warning: .default
+        case .error: .error
+        case .critical: .fault
+        }
+        let metadata = metadata.merging(event.metadata ?? [:]) { $1 }
+        logger.log(level: type, "\(event.message.description) \(metadata.description)")
+    }
+}
+
+Container.RESTServiceLogger.register {
+    Logging.Logger(label: "network", factory: UnifiedLogHandler.init)
+}
+```
+
 ## Topics
 
 ### The client
@@ -495,3 +551,4 @@ a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 - ``RESTServiceConfiguration``
 - ``DependencyInjection/Container/RESTServiceClock``
 - ``DependencyInjection/Container/RESTServiceNow``
+- ``DependencyInjection/Container/RESTServiceLogger``

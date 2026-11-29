@@ -11,10 +11,10 @@ import Logging
 // The leading underscore keeps the conformer out of autocomplete, so callers reach for the
 // protocol and resolve it from `Container.RESTService`.
 struct _RESTService: RESTService {
-    private static let logger = Logger(label: "RESTService._RESTService")
-
     /// The base URL, default header fields and session this client sends its requests with.
     let configuration: RESTServiceConfiguration
+    /// The logger this client's requests log to.
+    let logger: Logger
 
     func request(
         _ url: URL,
@@ -23,6 +23,7 @@ struct _RESTService: RESTService {
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<Output> {
         let urlSession = configuration.session
+        let logger = self.logger
         // Resolved once, here, rather than in the work: it depends on the URL and the
         // configuration alone, so every execution gets the same target, and the log names the
         // host the request goes to. Whether it can be sent is still checked in the work.
@@ -55,7 +56,7 @@ struct _RESTService: RESTService {
             .tryMap { Sending(request: $0, urlRequest: try URLRequest(sending: $0, body: body)) }
             .flatMap { sending in
                 urlSession.deferredDataTask(for: sending.urlRequest)
-                    .handleEvents(receiveOperation: { Self.logger.debug("Sending request", metadata: sending.urlRequest.logMetadata) })
+                    .handleEvents(receiveOperation: { logger.debug("Sending request", metadata: sending.urlRequest.logMetadata) })
                     .mapError { ($0 as? URLError)?.failure ?? $0 }
                     .tryMap { try sending.request.answer(data: $0.data, urlResponse: $0.response) }
             }
@@ -64,15 +65,19 @@ struct _RESTService: RESTService {
                     // An error status is the server's answer, which callers often expect (a 404
                     // for a lookup) or wait out (a 429), so it is a degraded result, not a failure.
                     if let answered = error as? any HTTPError {
-                        Self.logger.notice("Request answered with an error status", metadata: requested.merging(["status": "\(answered.status.code)"]) { $1 })
+                        logger.notice("Request answered with an error status", metadata: requested.merging(["status": "\(answered.status.code)"]) { $1 })
                     }
                     // An error the request modifier throws is the caller's own, so the caller
                     // decides whether it is worth logging.
                     guard let failure = error as? RESTServiceError else { return }
-                    Self.logger.error("Request failed", metadata: requested.merging(failure.logMetadata) { $1 })
+                    // A notice, as an error status is, rather than an error: this one attempt can't
+                    // know whether an operator or the caller retries it and recovers, and an error
+                    // record for a failure that was recovered from raises a false alarm. Whoever
+                    // gives up last knows the failure is final, and decides how to report it.
+                    logger.notice("Request failed", metadata: requested.merging(failure.logMetadata) { $1 })
                 },
                 // Cancellation is the caller's choice, not a failure.
-                receiveCancel: { Self.logger.debug("Request cancelled", metadata: requested) }
+                receiveCancel: { logger.debug("Request cancelled", metadata: requested) }
             )
     }
 }
@@ -88,17 +93,23 @@ extension Container {
     /// is resolved with.
     ///
     /// Each resolution builds a client with that configuration's base URL, default header
-    /// fields and session; clients hold no other state. Pass `RESTServiceConfiguration()` for
-    /// no base URL, no default fields and `URLSession.shared`:
+    /// fields and session, and the logger ``RESTServiceLogger`` resolves to then; clients hold no
+    /// other state. Pass `RESTServiceConfiguration()` for no base URL, no default fields and
+    /// `URLSession.shared`:
     ///
     /// ```swift
     /// let client = Container.RESTService(RESTServiceConfiguration(session: session))
     /// ```
     ///
     /// Tests register a mock for every configuration with `register { _ in mock }`, or resolve
-    /// the real client with `useProduction()` and a stubbed session in the configuration.
+    /// the real client with `useProduction()`, a stubbed session in the configuration and a
+    /// logger registered on ``RESTServiceLogger``.
     public static let RESTService = Factory { (configuration: RESTServiceConfiguration) in
-        _RESTService(configuration: configuration) as RESTService
+        // The logger is injected, not the `private static let logger` the house rules give a type
+        // that logs, because the owner asked that an application can send these records to the
+        // logging it already uses. Resolved here, as the client is built, so a client logs to the
+        // logger registered in the container that built it, however late its work runs.
+        _RESTService(configuration: configuration, logger: Container.RESTServiceLogger()) as RESTService
     }
 }
 

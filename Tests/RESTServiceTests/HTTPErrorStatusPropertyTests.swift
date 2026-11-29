@@ -8,6 +8,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
@@ -20,6 +21,7 @@ struct HTTPErrorStatusPropertyTests {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
             await propertyCheck(count: 200, input: Gen.int(in: 100 ... 599)) { code in
                 let expectedClass = code < 400 ? "response" : code < 500 ? "client" : "server"

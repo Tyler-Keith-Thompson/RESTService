@@ -3,6 +3,7 @@ import Clocks
 import DependencyInjection
 import Foundation
 import HTTPTypes
+import Logging
 import Mockable
 import RESTService
 import Synchronization
@@ -123,6 +124,7 @@ struct RESTServiceMockTests {
             Container.RESTService.register { _ in mock }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration())
 
             let actual = try await sut.get(url)

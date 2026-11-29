@@ -4,6 +4,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -20,6 +21,7 @@ struct LocationTests {
             let stubbed = StubbedResponse(status: .created, headerFields: [.location: "users/42"])
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: stubbed))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let response = try await sut.post(url, body: Data("{}".utf8)).execute().response
@@ -47,6 +49,7 @@ struct LocationTests {
             // The stub answers with the 3xx rather than redirecting, so the session hands it back.
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let response = try await sut.get(url).execute().response

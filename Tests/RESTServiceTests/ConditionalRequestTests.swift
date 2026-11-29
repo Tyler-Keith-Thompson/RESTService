@@ -5,6 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -23,6 +24,7 @@ struct ConditionalRequestTests {
             let stubbed = StubbedResponse(status: .notModified, headerFields: [.eTag: #"W/"v2""#])
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(url) {
@@ -52,6 +54,7 @@ struct ConditionalRequestTests {
             let stubbed = StubbedResponse(status: .preconditionFailed, headerFields: [.eTag: #""rev-2""#], body: expectedBody)
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: stubbed))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func put() async throws {
@@ -78,6 +81,7 @@ struct ConditionalRequestTests {
             let expectedFieldValue: String = "*"
             let session = URLSession.stubbed(NetworkStub(url, method: .delete, respond: StubbedResponse(status: .noContent)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await sut.delete(url) {
@@ -104,6 +108,7 @@ struct ConditionalRequestTests {
                 NetworkStub(url, respond: StubbedResponse(status: .notModified))
             )
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let first = try await sut.get(url).execute()
             let lastModified = try #require(try first.response.headerFields.value(LastModified.self, context: receivedAt))
@@ -129,6 +134,7 @@ struct ConditionalRequestTests {
             let expectedStatus: HTTPResponse.Status = .preconditionFailed
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .preconditionFailed)))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func put() async throws {
@@ -153,6 +159,7 @@ struct ConditionalRequestTests {
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.eTag: "unquoted"])))
             Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(url).execute()

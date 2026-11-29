@@ -2,6 +2,8 @@ import Afluent
 import Clocks
 import Foundation
 import HTTPTypes
+import HTTPTypesFoundation
+import Logging
 
 extension AsynchronousUnitOfWork where Success == RESTService.Output {
     // Built from Afluent's `retry(_:on:_:)`, whose count is the retry budget and whose side effect
@@ -40,6 +42,8 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     ///
     /// Each retry runs this work again, so the request modifier builds a fresh request. Every
     /// other error, other error statuses included, passes through unchanged and isn't retried.
+    /// Each retry logs an `info` record to ``DependencyInjection/Container/RESTServiceLogger``
+    /// as it is sent, with the method, host, status and the wait.
     ///
     /// ```swift
     /// let (data, response) = try await client.get(url)
@@ -97,7 +101,15 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
                 return throttled
             }
             .retry(retries, on: Throttled.self) { throttled in
-                DeferredTask { try await waits.wait(for: throttled) }
+                DeferredTask {
+                    let waited = try await waits.wait(for: throttled)
+                    // Logged once the wait is over, as the retry is sent, so a wait that is
+                    // cancelled or declined logs nothing. At info, as the retry is a recovery in
+                    // progress, not a failure. Giving up logs nothing of its own: the client
+                    // already logged the last 429 or 503 as a notice, and no retry record
+                    // follows it.
+                    dependencies.logger.info("Retrying a rate-limited request", metadata: throttled.logMetadata(waited: waited))
+                }
             }
         }
         .mapError { ($0 as? Throttled)?.error ?? $0 }
@@ -133,6 +145,21 @@ private struct Throttled: Error {
     }
 }
 
+extension Throttled {
+    // The method, host and status, as the client logs them, and never the path, query or fields;
+    // `cause` tells a throttled retry from one for another reason. `wait` is how long was waited,
+    // or `fallback` when the fallback strategy chose the wait, which it doesn't report.
+    fileprivate func logMetadata(waited: Duration?) -> Logger.Metadata {
+        [
+            "method": "\(requestMethod?.rawValue ?? "")",
+            "host": "\(error.request?.url?.host ?? "")",
+            "status": "\(error.status.code)",
+            "cause": "throttled",
+            "wait": "\(waited.map { "\($0)" } ?? "fallback")",
+        ]
+    }
+}
+
 /// How the work waits before each retry.
 private struct Waits<Fallback: BackoffStrategy<AnyClock<Duration>>>: Sendable {
     let clock: AnyClock<Duration>
@@ -143,24 +170,30 @@ private struct Waits<Fallback: BackoffStrategy<AnyClock<Duration>>>: Sendable {
     /// Waits out the `Retry-After`, or the fallback's next backoff without one or after the
     /// immediate retry is spent.
     ///
+    /// - Returns: How long it waited, `.zero` for the immediate retry, or `nil` when it waited the
+    ///   fallback's backoff, whose length the strategy doesn't report.
     /// - Throws: `throttled` when the `Retry-After` exceeds the maximum wait or the fallback
     ///   declines, which ends the retries with its error, and `CancellationError` when cancelled
     ///   during the wait, or before the immediate retry.
-    func wait(for throttled: Throttled) async throws {
+    func wait(for throttled: Throttled) async throws -> Duration? {
         if let retryAfter = throttled.retryAfter {
             if let maximumWait, retryAfter > maximumWait { throw throttled }
             // A test clock suspends even a zero sleep until it is advanced, so none is started.
-            guard retryAfter <= .zero else { return try await clock.sleep(for: retryAfter) }
+            guard retryAfter <= .zero else {
+                try await clock.sleep(for: retryAfter)
+                return retryAfter
+            }
             if await immediateRetry.claim() {
                 // Nothing here suspends on a clock, so this is where a cancelled task stops before
                 // the request is sent again.
                 try Task.checkCancellation()
-                return
+                return .zero
             }
         }
         // The unit turns a backoff's count into a duration; one made with durations ignores it.
         let seconds: ClockDurationUnit<AnyClock<Duration>, Int> = { .seconds($0) }
         guard try await fallback.backoff(clock: clock, durationUnit: seconds) else { throw throttled }
+        return nil
     }
 }
 
