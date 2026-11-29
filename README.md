@@ -15,13 +15,11 @@ dependencies: [
 ],
 ```
 
-Then add a product to your target, either the umbrella or individual modules:
+Then add the product to your target:
 
 ```swift
 .target(name: "MyApp", dependencies: [
     .product(name: "RESTService", package: "RESTService"),
-    // or, for example:
-    // .product(name: "Greetings", package: "RESTService"),
 ]),
 ```
 
@@ -31,16 +29,13 @@ Every example here is a test in `Tests/RESTServiceTests`, so it cannot drift fro
 
 ```swift
 import RESTService
-
-let greeting = try Greeting(name: "Ada").formal().punctuated(with: "!")
-print(greeting.text)  // Good day, Ada!
 ```
 
 ## Modules
 
 | Module | Holds |
 |---|---|
-| `Greetings` | `Greeting`: a greeting composed from a name and modifiers |
+| `RESTService` | The HTTP client |
 
 ## Development
 

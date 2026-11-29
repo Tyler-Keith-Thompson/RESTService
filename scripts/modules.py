@@ -41,9 +41,15 @@ PACKAGES = [
     ("swift-property-based", "https://github.com/x-sheep/swift-property-based", "2.0.1"),
     # Tests only: seeded generators and draws that reproduce on every platform.
     ("swiftprng", "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", "0.0.1"),
-    # Mocks generated from protocols (`@Mockable`). Uncomment when a module first needs one; see
-    # MOCKING below.
-    # ("mockable", "https://github.com/Kolos65/Mockable", "0.6.4"),
+    # Mocks generated from protocols (`@Mockable`); see MOCKING below. A 0.x package, so patch
+    # releases only.
+    ("mockable", "https://github.com/Kolos65/Mockable", "minor:0.6.5"),
+    # Lazy units of work (`DeferredTask`) that requests are built from.
+    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.50"),
+    # Factories on `Container` that the default client is registered with.
+    ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.21"),
+    # Apple's HTTP vocabulary (HTTPRequest, HTTPResponse, HTTPField) and its Foundation bridge.
+    ("swift-http-types", "https://github.com/apple/swift-http-types", "1.8.0"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -120,8 +126,9 @@ MOCKING = "mockable/Mockable"
 
 # (name, group, description, dependencies)
 MODULES = [
-    # Example
-    ("Greetings", "Example", "Greeting: a greeting composed from a name and modifiers. Replace with the first real module.", []),
+    # Client
+    ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.",
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation"]),
 ]
 
 # Modules only iOS builds: SwiftUI views and what they draw with. Bazel builds them for the
@@ -224,8 +231,7 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    ("GreetingsTests", ["Greetings", TEST_SUPPORT, "swift-property-based/PropertyBased", "swiftprng/Generators", "swiftprng/Sampling"]),
-    (f"{PROJECT}Tests", [PROJECT]),
+    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT]),
 ]
 
 # The modules the test-support target depends on (fixtures are usually written against the

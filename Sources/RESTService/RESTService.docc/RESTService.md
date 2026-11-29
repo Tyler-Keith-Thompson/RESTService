@@ -1,23 +1,12 @@
 # ``RESTService``
 
-<One sentence on what the package is.>
+An HTTP client for Swift that models the HTTP spec as types.
 
 ## Overview
 
-<A paragraph on the package's shape: its value types, its errors, how its modules divide.>
-
-`import RESTService` imports every module. Each module also has its own documentation and can be
-imported on its own.
+RESTService is built on Apple's HTTP types for its vocabulary, Afluent for its units of work and
+DependencyInjection for its default client.
 
 ```swift
 import RESTService
-
-let greeting = try Greeting(name: "Ada").formal().punctuated(with: "!")
-print(greeting.text)  // Good day, Ada!
 ```
-
-## Topics
-
-### Modules
-
-- ``/Greetings``

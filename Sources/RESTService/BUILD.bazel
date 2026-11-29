@@ -3,13 +3,19 @@
 load("//tools:docc.bzl", "docc_archive")
 load("//tools:swift_rules.bzl", "swift_library")
 
-# Umbrella: `import RESTService` imports every module.
+# The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.
 swift_library(
     name = "RESTService",
     srcs = glob(["**/*.swift"]),
     module_name = "RESTService",
+    # Mock<Protocol> types from @Mockable, in debug builds only (MOCKING in scripts/modules.py).
+    defines = select({"//tools:debug": ["MOCKING"], "//conditions:default": []}),
     deps = [
-        "//Sources/Greetings",
+        "@swiftpkg_afluent//:Afluent",
+        "@swiftpkg_dependencyinjection//:DependencyInjection",
+        "@swiftpkg_mockable//:Mockable",
+        "@swiftpkg_swift_http_types//:HTTPTypes",
+        "@swiftpkg_swift_http_types//:HTTPTypesFoundation",
     ],
     visibility = ["//visibility:public"],
 )
@@ -19,9 +25,6 @@ docc_archive(
     name = "RESTServiceDocumentation",
     module = ":RESTService",
     catalog = glob(["*.docc/**"], allow_empty = True),
-    deps = [
-        "//Sources/Greetings:GreetingsDocumentation",
-    ],
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

@@ -5,9 +5,8 @@ import Testing
 
 @Suite("README examples")
 struct READMEExamplesTests {
-    @Test("Usage")
-    func usage() throws {
-        let greeting = try Greeting(name: "Ada").formal().punctuated(with: "!")
-        #expect(greeting.text == "Good day, Ada!")
-    }
+    // The Usage example is the import above, so this file compiling is the check. The test exists
+    // because a test target that runs no tests fails.
+    @Test("Usage: import RESTService compiles")
+    func usage() {}
 }

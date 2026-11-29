@@ -13,26 +13,23 @@ let bazelFiles = ["BUILD.bazel"]
 // the type checker.
 let products: [Product] = [
     .library(name: "RESTService", targets: ["RESTService"]),
-    .library(name: "Greetings", targets: ["Greetings"]),
 ]
 
 let dependencies: [Package.Dependency] = [
-    .package(url: "https://github.com/x-sheep/swift-property-based", from: "2.0.1"),
-    .package(url: "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", from: "0.0.1"),
+    .package(url: "https://github.com/Kolos65/Mockable", .upToNextMinor(from: "0.6.5")),
+    .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
+    .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.21"),
+    .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
 ]
 
 let targets: [Target] = [
-    // Example
-    .target(name: "Greetings", exclude: bazelFiles),
-
-    // Umbrella: `import RESTService` imports every module.
-    .target(name: "RESTService", dependencies: ["Greetings"], exclude: bazelFiles),
+    // Client
+    .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
 
     // Shared fixtures (data only) for every test target.
     .target(name: "RESTServiceTestSupport", path: "Tests/RESTServiceTestSupport", exclude: bazelFiles),
 
-    .testTarget(name: "GreetingsTests", dependencies: ["Greetings", "RESTServiceTestSupport", .product(name: "PropertyBased", package: "swift-property-based"), .product(name: "Generators", package: "swiftprng"), .product(name: "Sampling", package: "swiftprng")], exclude: bazelFiles),
-    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService"], exclude: bazelFiles),
+    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport"], exclude: bazelFiles),
 ]
 
 let package = Package(
