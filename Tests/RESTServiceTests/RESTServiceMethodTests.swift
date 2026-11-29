@@ -1,0 +1,519 @@
+import Afluent
+import DependencyInjection
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import HTTPTypes
+import RESTService
+import RESTServiceTestSupport
+import Testing
+
+@Suite("RESTService: methods", .timeLimit(.minutes(1)))
+struct RESTServiceMethodTests {
+    @Test("get sends a GET with no body")
+    func get() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethods: [HTTPRequest.Method] = [.get]
+            let expectedBodies: [Data] = [Data()]
+            let session = URLSession.stubbed(NetworkStub(url, method: .get, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.get(url).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("head sends a HEAD")
+    func head() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethods: [HTTPRequest.Method] = [.head]
+            let session = URLSession.stubbed(NetworkStub(url, method: .head, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.head(url).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+        }
+    }
+
+    @Test("A HEAD response has an empty body, even when the transport delivers one, and keeps its status and header fields")
+    func headResponseHasNoBody() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/report.pdf"))
+            let expectedContentType: String = "application/pdf"
+            let expectedContentLength: String = "1024"
+            let fields: HTTPFields = [.contentType: expectedContentType, .contentLength: expectedContentLength]
+            let expected = Response(body: Data(), httpResponse: HTTPResponse(status: .ok))
+            let session = URLSession.stubbed(
+                NetworkStub(url, method: .head, respond: StubbedResponse(status: .ok, headerFields: fields, body: Data("not content".utf8)))
+            )
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            let actual = try await sut.head(url).execute()
+
+            #expect(actual.body == expected.body)
+            #expect(actual.httpResponse.status == expected.httpResponse.status)
+            #expect(actual.httpResponse.headerFields[.contentType] == expectedContentType)
+            #expect(actual.httpResponse.headerFields[.contentLength] == expectedContentLength)
+        }
+    }
+
+    @Test("A request modifier's method is the one sent, and a HEAD it makes has an empty body")
+    func requestModifierMethod() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethods: [HTTPRequest.Method] = [.head]
+            let expectedBody = Data()
+            let session = URLSession.stubbed(NetworkStub(url, method: .head, respond: StubbedResponse(body: Data("not content".utf8))))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            let actual = try await sut.get(url) { request in
+                var request = request
+                request.method = .head
+                return request
+            }.execute()
+
+            #expect(actual.body == expectedBody)
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+        }
+    }
+
+    @Test("post sends a POST carrying the body")
+    func post() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let body = Data(#"{"name":"Ada"}"#.utf8)
+            let expectedMethods: [HTTPRequest.Method] = [.post]
+            let expectedBodies: [Data] = [body]
+            let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.post(url, body: body).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("put sends a PUT carrying the body")
+    func put() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users/1"))
+            let body = Data(#"{"name":"Ada"}"#.utf8)
+            let expectedMethods: [HTTPRequest.Method] = [.put]
+            let expectedBodies: [Data] = [body]
+            let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.put(url, body: body).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("patch sends a PATCH carrying the body")
+    func patch() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users/1"))
+            let body = Data(#"{"name":"Grace"}"#.utf8)
+            let expectedMethods: [HTTPRequest.Method] = [.patch]
+            let expectedBodies: [Data] = [body]
+            let session = URLSession.stubbed(NetworkStub(url, method: .patch, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.patch(url, body: body).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("delete sends a DELETE")
+    func delete() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users/1"))
+            let expectedMethods: [HTTPRequest.Method] = [.delete]
+            let session = URLSession.stubbed(NetworkStub(url, method: .delete, respond: StubbedResponse(status: .noContent)))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.delete(url).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+        }
+    }
+
+    @Test("options sends an OPTIONS")
+    func options() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethods: [HTTPRequest.Method] = [.options]
+            let expectedAllow: String = "GET, POST"
+            let session = URLSession.stubbed(
+                NetworkStub(url, method: .options, respond: StubbedResponse(status: .noContent, headerFields: [.allow: expectedAllow]))
+            )
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            let actual = try await sut.options(url).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(actual.httpResponse.headerFields[.allow] == expectedAllow)
+        }
+    }
+
+    @Test("trace sends a TRACE")
+    func trace() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethods: [HTTPRequest.Method] = [.trace]
+            let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.trace(url).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+        }
+    }
+
+    @Test("connect sends a CONNECT to the URL's authority and path")
+    func connect() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
+            let expectedMethods: [HTTPRequest.Method] = [.connect]
+            let expectedAuthority: String = "proxy.example.com:8443"
+            let expectedPath: String = "/tunnel"
+            let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.connect(url).execute()
+
+            let actual = session.receivedRequests
+            #expect(actual.map(\.method) == expectedMethods)
+            #expect(actual.first?.authority == expectedAuthority)
+            #expect(actual.first?.path == expectedPath)
+        }
+    }
+
+    @Test("A CONNECT carries the request modifier's header fields")
+    func connectRequestModifierFields() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
+            let proxyAuthorization = try #require(HTTPField.Name("Proxy-Authorization"))
+            let expectedProxyAuthorization: String = "Basic dXNlcjpwdw=="
+            let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.connect(url) { request in
+                var request = request
+                request.headerFields[proxyAuthorization] = expectedProxyAuthorization
+                return request
+            }.execute()
+
+            #expect(session.receivedRequests.first?.headerFields[proxyAuthorization] == expectedProxyAuthorization)
+        }
+    }
+
+    @Test("An extension method reaches the server unchanged")
+    func extensionMethod() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://cdn.example.com/assets/logo.png"))
+            let purge = try #require(HTTPRequest.Method("PURGE"))
+            let expectedMethods: [String] = ["PURGE"]
+            let session = URLSession.stubbed(NetworkStub(url, method: purge, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.request(url, method: purge).execute()
+
+            #expect(session.receivedRequests.map(\.method.rawValue) == expectedMethods)
+        }
+    }
+
+    @Test("request sends its method carrying its body")
+    func requestWithBody() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/calendars/work"))
+            let report = try #require(HTTPRequest.Method("REPORT"))
+            let body = Data("<calendar-query/>".utf8)
+            let expectedMethods: [HTTPRequest.Method] = [report]
+            let expectedBodies: [Data] = [body]
+            let session = URLSession.stubbed(NetworkStub(url, method: report, respond: StubbedResponse(status: .init(code: 207))))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.request(url, method: report, body: body).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("A body-carrying method sends both the body and the request modifier's header fields")
+    func bodyWithRequestModifier() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let body = Data(#"{"name":"Ada"}"#.utf8)
+            let expectedContentType: String = "application/json"
+            let expectedBodies: [Data] = [body]
+            let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.post(url, body: body) { request in
+                var request = request
+                request.headerFields[.contentType] = expectedContentType
+                return request
+            }.execute()
+
+            #expect(session.receivedRequests.first?.headerFields[.contentType] == expectedContentType)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("A nil body and an empty body both send an empty body", arguments: [nil, Data()] as [Data?])
+    func nilAndEmptyBody(body: Data?) async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethods: [HTTPRequest.Method] = [.post]
+            let expectedBodies: [Data] = [Data()]
+            let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.post(url, body: body).execute()
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("A one-byte body is sent whole")
+    func oneByteBody() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let body = Data([0])
+            let expectedBodies: [Data] = [body]
+            let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            _ = try await sut.put(url, body: body).execute()
+
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("Each execution sends the body again")
+    func bodyResentPerExecution() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/events"))
+            let body = Data("event".utf8)
+            let expectedBodies: [Data] = [body, body]
+            let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+            let work = sut.post(url, body: body)
+
+            _ = try await work.execute()
+            _ = try await work.execute()
+
+            #expect(session.receivedBodies == expectedBodies)
+        }
+    }
+
+    @Test("An OPTIONS request for * throws URLError badURL, and nothing is sent")
+    func optionsAsterisk() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com"))
+            let expectedCode = URLError.Code.badURL
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed()
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            func optionsForServer() async throws {
+                _ = try await sut.options(url) { request in
+                    var request = request
+                    request.path = "*"
+                    return request
+                }.execute()
+            }
+
+            let actual = await #expect(throws: URLError.self) { try await optionsForServer() }
+
+            #expect(actual?.code == expectedCode)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("A request modifier that removes the path throws URLError badURL, and nothing is sent", arguments: [
+        HTTPRequest.Method.get, .connect,
+    ])
+    func requestModifierRemovesPath(method: HTTPRequest.Method) async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedCode = URLError.Code.badURL
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed()
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            func requestWithoutPath() async throws {
+                _ = try await sut.request(url, method: method, body: nil) { request in
+                    var request = request
+                    request.path = nil
+                    return request
+                }.execute()
+            }
+
+            let actual = await #expect(throws: URLError.self) { try await requestWithoutPath() }
+
+            #expect(actual?.code == expectedCode)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("A CONNECT whose request modifier removes the authority throws URLError badURL, and nothing is sent")
+    func connectWithoutAuthority() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
+            let expectedCode = URLError.Code.badURL
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed()
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            func connectWithoutAuthority() async throws {
+                _ = try await sut.connect(url) { request in
+                    var request = request
+                    request.authority = nil
+                    return request
+                }.execute()
+            }
+
+            let actual = await #expect(throws: URLError.self) { try await connectWithoutAuthority() }
+
+            #expect(actual?.code == expectedCode)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("A request modifier that removes the authority throws URLError badURL, and nothing is sent", arguments: [
+        HTTPRequest.Method.post, .delete,
+    ])
+    func requestModifierRemovesAuthority(method: HTTPRequest.Method) async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedCode = URLError.Code.badURL
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed()
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            func requestWithoutAuthority() async throws {
+                _ = try await sut.request(url, method: method, body: nil) { request in
+                    var request = request
+                    request.authority = nil
+                    return request
+                }.execute()
+            }
+
+            let actual = await #expect(throws: URLError.self) { try await requestWithoutAuthority() }
+
+            #expect(actual?.code == expectedCode)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("An extended CONNECT throws URLError badURL, and nothing is sent", arguments: ["websocket", "connect-udp"])
+    func extendedConnect(extendedConnectProtocol: String) async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/chat"))
+            let expectedCode = URLError.Code.badURL
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed(
+                NetworkStub(url, method: .connect, respond: StubbedResponse()),
+                NetworkStub(try #require(URL(string: "wss://example.com/chat")), method: .get, respond: StubbedResponse())
+            )
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            func connectExtended() async throws {
+                _ = try await sut.connect(url) { request in
+                    var request = request
+                    request.extendedConnectProtocol = extendedConnectProtocol
+                    return request
+                }.execute()
+            }
+
+            let actual = await #expect(throws: URLError.self) { try await connectExtended() }
+
+            #expect(actual?.code == expectedCode)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("A URL without a scheme throws URLError badURL for every method, and nothing is sent", arguments: [
+        HTTPRequest.Method.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect,
+    ])
+    func urlWithoutScheme(method: HTTPRequest.Method) async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "example.com/users"))
+            let expectedCode = URLError.Code.badURL
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed()
+            Container.urlSession.register { session }
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService()
+
+            func send() async throws {
+                _ = try await sut.request(url, method: method, body: Data("body".utf8)).execute()
+            }
+
+            let actual = await #expect(throws: URLError.self) { try await send() }
+
+            #expect(actual?.code == expectedCode)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+}

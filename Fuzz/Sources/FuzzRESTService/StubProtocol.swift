@@ -17,9 +17,15 @@ final class StubProtocol: URLProtocol {
         var body: Data
     }
 
+    /// A request as it arrived, with its body read out of whichever form the session gave it in.
+    struct Received: Sendable {
+        var request: URLRequest
+        var body: Data
+    }
+
     // Behind a Mutex: URLProtocol's methods are synchronous, and URLSession calls them on its own
     // threads while the fuzzer's thread waits for the result.
-    private static let state = Mutex<(answer: Answer, received: [URLRequest])>((Answer(status: 200, headerFields: [:], body: Data()), []))
+    private static let state = Mutex<(answer: Answer, received: [Received])>((Answer(status: 200, headerFields: [:], body: Data()), []))
 
     /// Answers requests from now on with `answer`, forgetting the requests received so far.
     static func reset(answering answer: Answer) {
@@ -27,7 +33,7 @@ final class StubProtocol: URLProtocol {
     }
 
     /// The requests received since the last ``reset(answering:)``, oldest first.
-    static var received: [URLRequest] {
+    static var received: [Received] {
         state.withLock { $0.received }
     }
 
@@ -41,8 +47,9 @@ final class StubProtocol: URLProtocol {
 
     override func startLoading() {
         guard let client, let url = request.url else { return }
+        let received = Received(request: request, body: request.sentBody)
         let answer = Self.state.withLock { state in
-            state.received.append(request)
+            state.received.append(received)
             return state.answer
         }
         guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headerFields) else {
@@ -55,4 +62,23 @@ final class StubProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+}
+
+extension URLRequest {
+    // Apple's URLSession hands a protocol the body as a stream, Linux's as `httpBody`; neither
+    // hands over anything for an empty body, so an absent body reads as an empty one. Duplicated
+    // from RESTServiceTestSupport, which isn't a product the fuzzer can import.
+    fileprivate var sentBody: Data {
+        if let httpBody { return httpBody }
+        guard let stream = httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var body = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { return body }
+            body.append(buffer, count: count)
+        }
+    }
 }

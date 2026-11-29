@@ -11,10 +11,13 @@ DependencyInjection for its default client.
 import RESTService
 ```
 
-Resolve the client from ``DependencyInjection/Container/RESTService`` and call
-``RESTService/get(_:requestModifier:)``. The work it returns sends nothing until it is executed,
-and every status comes back as a ``Response``. It throws only when no response arrives. The client sends
-its requests over the session ``DependencyInjection/Container/urlSession`` resolves to.
+Resolve the client from ``DependencyInjection/Container/RESTService`` and call the method you
+need: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and
+the rest of the methods RFC 9110 names. For any other method, extension methods included, call
+``RESTService/request(_:method:body:requestModifier:)``. The work a method returns sends nothing
+until it is executed, and every status comes back as a ``Response``. It throws only when no
+response arrives. The client sends its requests over the session
+``DependencyInjection/Container/urlSession`` resolves to.
 
 ### Sessions for one service
 
@@ -57,6 +60,36 @@ The service's tests register a stubbed session on `Container.weatherSession`.
 
 - ``RESTService/RESTService``
 - ``Response``
+
+### Any method
+
+- ``RESTService/request(_:method:body:requestModifier:)``
+- ``RESTService/request(_:method:body:)``
+- ``RESTService/RequestModifier``
+
+### Methods without a body
+
+- ``RESTService/get(_:requestModifier:)``
+- ``RESTService/get(_:)``
+- ``RESTService/head(_:requestModifier:)``
+- ``RESTService/head(_:)``
+- ``RESTService/delete(_:requestModifier:)``
+- ``RESTService/delete(_:)``
+- ``RESTService/options(_:requestModifier:)``
+- ``RESTService/options(_:)``
+- ``RESTService/trace(_:requestModifier:)``
+- ``RESTService/trace(_:)``
+- ``RESTService/connect(_:requestModifier:)``
+- ``RESTService/connect(_:)``
+
+### Methods with a body
+
+- ``RESTService/post(_:body:requestModifier:)``
+- ``RESTService/post(_:body:)``
+- ``RESTService/put(_:body:requestModifier:)``
+- ``RESTService/put(_:body:)``
+- ``RESTService/patch(_:body:requestModifier:)``
+- ``RESTService/patch(_:body:)``
 
 ### Registrations
 

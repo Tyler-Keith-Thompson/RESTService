@@ -28,6 +28,16 @@ extension URLSession {
         guard let protocolClass = configuration.protocolClasses?.first else { return [] }
         return StubRegistry.receivedRequests(session: ObjectIdentifier(protocolClass))
     }
+
+    /// The bodies of the requests ``receivedRequests`` lists, in the same order; none for a
+    /// session that isn't from ``stubbed(_:)``.
+    ///
+    /// A request sent without a body has an empty one, because URLSession hands a stub nothing
+    /// for a `nil` body or an empty one.
+    public var receivedBodies: [Data] {
+        guard let protocolClass = configuration.protocolClasses?.first else { return [] }
+        return StubRegistry.receivedBodies(session: ObjectIdentifier(protocolClass))
+    }
 }
 
 extension URLSessionConfiguration {

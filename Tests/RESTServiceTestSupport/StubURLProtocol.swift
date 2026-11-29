@@ -74,10 +74,15 @@ extension StubURLProtocol {
 /// The stubs of every stubbed session, and the requests each has received, by the session's
 /// protocol class.
 enum StubRegistry {
-    /// One stubbed session's stubs, and the requests it has received, oldest first.
+    /// One stubbed session's stubs, and the requests it has received and their bodies, oldest
+    /// first.
     private struct Session {
         var stubs: [NetworkStub]
         var receivedRequests: [HTTPRequest] = []
+        // Beside the requests rather than in a value holding both, so `receivedRequests` stays a
+        // list of HTTPRequest that tests read directly (`.map(\.method)`). Each body is appended
+        // with its request, under the same lock, so the two lists never fall out of step.
+        var receivedBodies: [Data] = []
     }
 
     // Shared by every stubbed session, as URLSession reaches the protocol only through its class.
@@ -99,11 +104,13 @@ enum StubRegistry {
     /// Records `request` as received by `session`, and returns the first of the session's stubs
     /// that matches it, used up when a later one matches too.
     static func receive(_ request: URLRequest, session: ObjectIdentifier) -> NetworkStub? {
-        registry.withLock { registry in
+        let body = request.sentBody
+        return registry.withLock { registry in
             // A request URLSession hands a protocol has a method and an absolute URL, so it
             // converts; one that didn't would go unrecorded and fail the test that reads it.
             if let httpRequest = request.httpRequest {
                 registry.sessions[session]?.receivedRequests.append(httpRequest)
+                registry.sessions[session]?.receivedBodies.append(body)
             }
             let stubs = registry.sessions[session]?.stubs ?? []
             let matching = stubs.indices.filter { stubs[$0].matches(request) }
@@ -118,6 +125,12 @@ enum StubRegistry {
     /// The requests `session` has received, oldest first; none for a session that isn't stubbed.
     static func receivedRequests(session: ObjectIdentifier) -> [HTTPRequest] {
         registry.withLock { $0.sessions[session]?.receivedRequests ?? [] }
+    }
+
+    /// The bodies of the requests `session` has received, oldest first; none for a session that
+    /// isn't stubbed.
+    static func receivedBodies(session: ObjectIdentifier) -> [Data] {
+        registry.withLock { $0.sessions[session]?.receivedBodies ?? [] }
     }
 }
 
@@ -151,6 +164,22 @@ extension NetworkStub {
 }
 
 extension URLRequest {
+    // Apple's URLSession hands a protocol the body as a stream, Linux's as `httpBody`; neither
+    // hands over anything for an empty body, so an absent body reads as an empty one.
+    fileprivate var sentBody: Data {
+        if let httpBody { return httpBody }
+        guard let stream = httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var body = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { return body }
+            body.append(buffer, count: count)
+        }
+    }
+
     // A URLError rather than an error type of this module's: URLSession rebuilds the error a
     // protocol fails with as an NSError, which a Swift struct doesn't survive but URLError does,
     // userInfo included.

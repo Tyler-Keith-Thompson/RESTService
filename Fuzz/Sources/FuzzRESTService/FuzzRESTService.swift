@@ -1,12 +1,14 @@
-// RESTService's GET against a model of what it sends and what it gives back. Each input picks a
-// URL built from small pieces (with and without a scheme or host, with queries, fragments,
-// credentials and characters that need escaping), a request modifier and the stub's answer. The
-// work must send nothing before it is executed; a URL without a scheme must throw URLError(.badURL)
-// before the modifier runs; a throwing modifier's error must reach the caller; a request left
-// without a scheme or host after the modifier must throw URLError(.badURL); none of those sends
-// anything. Otherwise exactly one GET reaches the session, to the host, carrying the modifier's
-// fields and path, and the response is the stub's status, header fields and body, whatever the
-// status. Nothing may trap, whatever the URL.
+// RESTService's requests against a model of what they send and what they give back. Each input
+// picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
+// credentials and characters that need escaping), a method (the nine RFC 9110 names and an
+// extension token), a body or none, a request modifier and the stub's answer. The work must send
+// nothing before it is executed; a URL without a scheme must throw URLError(.badURL) before the
+// modifier runs; a throwing modifier's error must reach the caller; a request left without a
+// scheme or host after the modifier must throw URLError(.badURL); none of those sends anything.
+// Otherwise exactly one request reaches the session with the method asked for (or the modifier's),
+// to the host, carrying the body and the modifier's fields and path, and the response is the
+// stub's status, header fields and body, whatever the status, except that a HEAD's body is empty.
+// Nothing may trap, whatever the URL or method.
 
 import Afluent
 import DependencyInjection
@@ -35,11 +37,13 @@ enum FuzzRESTService {
     static let pathPieces = ["/", "a", "?", "=", "&", "#", "%20", "é", " ", ".."]
     static let fieldNames = ["Content-Type", "ETag", "Retry-After", "X-Request-ID"]
     static let fieldValues = ["a", "1", "application/json", #""v1""#]
-    // Literal tokens, so they are valid field names; a trap here would fire on the first input.
+    // Literal tokens, so they are valid field names and methods; a trap here would fire on the
+    // first input.
     static let fuzzField = HTTPField.Name("X-Fuzz")!
+    static let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, HTTPRequest.Method("PURGE")!]
 
     enum Modifier: CaseIterable {
-        case none, addField, setPath, setAuthority, removeScheme, removeAuthority, fail
+        case none, addField, setPath, setAuthority, removeScheme, removeAuthority, makeHead, fail
     }
 
     struct ModifierFailure: Error {}
@@ -49,6 +53,8 @@ enum FuzzRESTService {
         let host = hosts[input.int(below: hosts.count)]
         let path = (0 ..< input.int(in: 0 ... 4)).map { _ in pathPieces[input.int(below: pathPieces.count)] }.joined()
         guard let url = URL(string: (scheme.isEmpty ? "" : scheme + "://") + host + path) else { return }
+        let method = methods[input.int(below: methods.count)]
+        let requestBody = input.int(below: 2) == 1 ? Data((0 ..< input.int(in: 0 ... 16)).map { _ in UInt8(input.byte()) }) : nil
         let modifier = Modifier.allCases[input.int(below: Modifier.allCases.count)]
         let status = 100 + (input.byte() << 8 | input.byte()) % 500
         var fields: [String: String] = [:]
@@ -58,7 +64,7 @@ enum FuzzRESTService {
         let body = Data((0 ..< input.int(in: 0 ... 16)).map { _ in UInt8(input.byte()) })
         StubProtocol.reset(answering: StubProtocol.Answer(status: status, headerFields: fields, body: body))
 
-        let work = Container.RESTService().get(url) { request in
+        let work = Container.RESTService().request(url, method: method, body: requestBody) { request in
             var request = request
             switch modifier {
             case .none: break
@@ -67,6 +73,7 @@ enum FuzzRESTService {
             case .setAuthority: request.authority = "example.org"
             case .removeScheme: request.scheme = nil
             case .removeAuthority: request.authority = nil
+            case .makeHead: request.method = .head
             case .fail: throw ModifierFailure()
             }
             return request
@@ -98,8 +105,10 @@ enum FuzzRESTService {
             return
         }
         check(received.count == 1, "\(url) sent \(received.count) requests")
-        let request = received[0]
-        check(request.httpMethod == "GET", "\(url) sent \(request.httpMethod ?? "no method")")
+        let request = received[0].request
+        let expectedMethod = modifier == .makeHead ? HTTPRequest.Method.head : method
+        check(request.httpMethod == expectedMethod.rawValue, "\(url): \(expectedMethod) sent as \(request.httpMethod ?? "no method")")
+        check(received[0].body == requestBody ?? Data(), "\(url): body \(Array(received[0].body)), sent \(requestBody.map(Array.init) ?? [])")
         check(request.url?.host == expectedHost, "\(url) went to \(request.url?.absoluteString ?? "no URL")")
         if modifier == .addField {
             check(request.value(forHTTPHeaderField: "X-Fuzz") == "1", "\(url): the modifier's field was not sent")
@@ -108,7 +117,8 @@ enum FuzzRESTService {
             check(request.url?.path == "/fuzzed", "\(url): the modifier's path became \(request.url?.path ?? "none")")
         }
         check(response.httpResponse.status.code == status, "status \(response.httpResponse.status.code), stubbed \(status)")
-        check(response.body == body, "body \(Array(response.body)), stubbed \(Array(body))")
+        let expectedBody = expectedMethod == .head ? Data() : body
+        check(response.body == expectedBody, "\(expectedMethod) body \(Array(response.body)), stubbed \(Array(body))")
         for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
             let actual = HTTPField.Name(name).flatMap { response.httpResponse.headerFields[$0] }
             check(actual == value, "\(name): \(actual ?? "missing"), stubbed \(value)")
@@ -116,7 +126,7 @@ enum FuzzRESTService {
 
         var copy = response
         copy.body.append(0)
-        check(response.body == body, "changing a copy changed the response")
+        check(response.body == expectedBody, "changing a copy changed the response")
     }
 
     /// Runs `work` to completion from the fuzzer's synchronous callback.

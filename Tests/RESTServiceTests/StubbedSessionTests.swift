@@ -116,6 +116,44 @@ struct StubbedSessionTests {
         #expect(actual.first?.headerFields[.accept] == expectedAccept)
     }
 
+    @Test("A stubbed session records each request's body beside it, empty when it has none")
+    func recordsReceivedBodies() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedBody = Data(#"{"id":1}"#.utf8)
+        let expected: [Data] = [expectedBody, Data(), Data()]
+        let expectedBefore: [Data] = []
+        let sut = URLSession.stubbed(
+            NetworkStub(url, method: .post, respond: StubbedResponse()),
+            NetworkStub(url, respond: StubbedResponse())
+        )
+        var post = URLRequest(url: url)
+        post.httpMethod = "POST"
+        post.httpBody = expectedBody
+        var emptyPost = URLRequest(url: url)
+        emptyPost.httpMethod = "POST"
+        emptyPost.httpBody = Data()
+        let actualBefore = sut.receivedBodies
+
+        _ = try await sut.data(for: post)
+        _ = try await sut.data(for: emptyPost)
+        _ = try await sut.data(from: url)
+
+        let actual = sut.receivedBodies
+        #expect(actualBefore == expectedBefore)
+        #expect(actual == expected)
+        #expect(sut.receivedRequests.count == expected.count)
+    }
+
+    @Test("A session that isn't stubbed has recorded no bodies")
+    func unstubbedSessionRecordsNoBodies() {
+        let sut = URLSession(configuration: .ephemeral)
+        let expected: [Data] = []
+
+        let actual = sut.receivedBodies
+
+        #expect(actual == expected)
+    }
+
     @Test("Sessions record only their own requests")
     func recordingIsPerSession() async throws {
         let url = try #require(URL(string: "https://example.com/users"))
