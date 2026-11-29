@@ -2,6 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import HTTPTypes
 
 extension URLSession {
     /// A session that answers every request from `stubs` and makes no real request.
@@ -16,6 +17,16 @@ extension URLSession {
     /// - Returns: An ephemeral session whose requests go to `stubs`.
     public static func stubbed(_ stubs: NetworkStub...) -> URLSession {
         URLSession(configuration: .stubbed(stubs))
+    }
+
+    /// The requests a session from ``stubbed(_:)`` has received, oldest first, whether a stub
+    /// matched them or not; none for any other session.
+    ///
+    /// A request is recorded when the session starts loading it, so work that hasn't run has
+    /// recorded nothing.
+    public var receivedRequests: [HTTPRequest] {
+        guard let protocolClass = configuration.protocolClasses?.first else { return [] }
+        return StubRegistry.receivedRequests(session: ObjectIdentifier(protocolClass))
     }
 }
 

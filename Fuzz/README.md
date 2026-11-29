@@ -5,6 +5,7 @@ module, in their own package so the library never links the fuzzer runtime.
 
 | Target | Checks against |
 |---|---|
+| `FuzzRESTService` | A model of a GET: nothing sent before `execute()`, `URLError(.badURL)` for a URL without a scheme or host, the modifier's error and fields, and the stub's status, header fields and body as the response |
 
 Each target reads its input as a sequence of small choices (`FuzzInput`): an operation and its
 arguments. Every byte string decodes, and a mutation of one byte changes one choice, so libFuzzer

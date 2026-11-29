@@ -16,6 +16,7 @@ let products: [Product] = [
 ]
 
 let dependencies: [Package.Dependency] = [
+    .package(url: "https://github.com/x-sheep/swift-property-based", from: "2.0.1"),
     .package(url: "https://github.com/Kolos65/Mockable", .upToNextMinor(from: "0.6.5")),
     .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
     .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.21"),
@@ -27,9 +28,9 @@ let targets: [Target] = [
     .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
 
     // Shared fixtures (data only) for every test target.
-    .target(name: "RESTServiceTestSupport", dependencies: [.product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types")], path: "Tests/RESTServiceTestSupport", exclude: bazelFiles),
+    .target(name: "RESTServiceTestSupport", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types")], path: "Tests/RESTServiceTestSupport", exclude: bazelFiles),
 
-    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "HTTPTypes", package: "swift-http-types")], exclude: bazelFiles),
+    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "PropertyBased", package: "swift-property-based")], exclude: bazelFiles),
 ]
 
 let package = Package(

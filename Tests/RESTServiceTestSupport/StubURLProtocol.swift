@@ -22,12 +22,45 @@ final class StubURLProtocol<Key>: URLProtocol {
         request
     }
 
+    // The task holding a gated stub's answer, cancelled when the session stops loading so a
+    // cancelled request is never answered. Behind a Mutex because URLSession calls startLoading
+    // and stopLoading synchronously, and may call them from different threads.
+    private let held = Mutex<Task<Void, Never>?>(nil)
+
     override func startLoading() {
         guard let client else { return }
-        guard let stub = StubRegistry.takeStub(for: request, session: ObjectIdentifier(Self.self)) else {
+        guard let stub = StubRegistry.receive(request, session: ObjectIdentifier(Self.self)) else {
             client.urlProtocol(self, didFailWithError: request.unstubbedError)
             return
         }
+        guard let gate = stub.gate else {
+            answer(client, with: stub)
+            return
+        }
+        // startLoading can't await, so the wait happens in a task. URLProtocol isn't Sendable,
+        // but URLSession accepts a protocol's answer from any thread, and this task touches the
+        // protocol only to answer, which it skips once stopLoading has cancelled it.
+        nonisolated(unsafe) let unsafeSelf = self
+        held.withLock { held in
+            held = Task {
+                do {
+                    try await gate.hold()
+                    try Task.checkCancellation()
+                } catch {
+                    return
+                }
+                unsafeSelf.answer(client, with: stub)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        held.withLock { $0?.cancel() }
+    }
+}
+
+extension StubURLProtocol {
+    fileprivate func answer(_ client: any URLProtocolClient, with stub: NetworkStub) {
         guard let response = stub.httpURLResponse else {
             client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
@@ -36,39 +69,55 @@ final class StubURLProtocol<Key>: URLProtocol {
         client.urlProtocol(self, didLoad: stub.response.body)
         client.urlProtocolDidFinishLoading(self)
     }
-
-    override func stopLoading() {}
 }
 
-/// The stubs of every stubbed session, by the session's protocol class.
+/// The stubs of every stubbed session, and the requests each has received, by the session's
+/// protocol class.
 enum StubRegistry {
+    /// One stubbed session's stubs, and the requests it has received, oldest first.
+    private struct Session {
+        var stubs: [NetworkStub]
+        var receivedRequests: [HTTPRequest] = []
+    }
+
     // Shared by every stubbed session, as URLSession reaches the protocol only through its class.
     // Behind a Mutex rather than in an actor: URLProtocol's methods are synchronous, so they can't
     // await an actor. Entries stay for the life of the test process, which is short, and a session's
-    // stubs are a few values.
-    private static let registry = Mutex<(next: UInt64, stubs: [ObjectIdentifier: [NetworkStub]])>((0, [:]))
+    // stubs and requests are a few values.
+    private static let registry = Mutex<(next: UInt64, sessions: [ObjectIdentifier: Session])>((0, [:]))
 
     /// Registers `stubs` under a protocol class no other session has, and returns that class.
     static func register(_ stubs: [NetworkStub]) -> URLProtocol.Type {
         registry.withLock { registry in
             let protocolClass = SessionKey.protocolClass(for: registry.next)
             registry.next += 1
-            registry.stubs[ObjectIdentifier(protocolClass)] = stubs
+            registry.sessions[ObjectIdentifier(protocolClass)] = Session(stubs: stubs)
             return protocolClass
         }
     }
 
-    /// The first stub of `session` that matches `request`, used up when a later one matches too.
-    static func takeStub(for request: URLRequest, session: ObjectIdentifier) -> NetworkStub? {
+    /// Records `request` as received by `session`, and returns the first of the session's stubs
+    /// that matches it, used up when a later one matches too.
+    static func receive(_ request: URLRequest, session: ObjectIdentifier) -> NetworkStub? {
         registry.withLock { registry in
-            let stubs = registry.stubs[session] ?? []
+            // A request URLSession hands a protocol has a method and an absolute URL, so it
+            // converts; one that didn't would go unrecorded and fail the test that reads it.
+            if let httpRequest = request.httpRequest {
+                registry.sessions[session]?.receivedRequests.append(httpRequest)
+            }
+            let stubs = registry.sessions[session]?.stubs ?? []
             let matching = stubs.indices.filter { stubs[$0].matches(request) }
             guard let first = matching.first else { return nil }
             if matching.count > 1 {
-                registry.stubs[session]?.remove(at: first)
+                registry.sessions[session]?.stubs.remove(at: first)
             }
             return stubs[first]
         }
+    }
+
+    /// The requests `session` has received, oldest first; none for a session that isn't stubbed.
+    static func receivedRequests(session: ObjectIdentifier) -> [HTTPRequest] {
+        registry.withLock { $0.sessions[session]?.receivedRequests ?? [] }
     }
 }
 

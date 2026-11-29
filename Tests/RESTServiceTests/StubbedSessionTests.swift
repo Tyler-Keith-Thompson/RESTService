@@ -75,6 +75,71 @@ struct StubbedSessionTests {
         #expect(actual == expected)
     }
 
+    @Test("A request a gate holds is recorded on arrival and answered once the gate opens")
+    func gatedRequest() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedSent: Int = 1
+        let expectedBody = Data("users".utf8)
+        let gate = ResponseGate()
+        let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expectedBody), heldBy: gate))
+        let load = Task { try await sut.data(from: url).0 }
+        try await gate.requestReceived()
+        let actualSentWhileHeld = sut.receivedRequests.count
+
+        gate.open()
+
+        let actual = try await load.value
+        #expect(actualSentWhileHeld == expectedSent)
+        #expect(actual == expectedBody)
+    }
+
+    @Test("A stubbed session records every request it receives, matched or not, in order")
+    func recordsReceivedRequests() async throws {
+        let stubbedURL = try #require(URL(string: "https://example.com/users"))
+        let unstubbedURL = try #require(URL(string: "https://example.com/teams"))
+        let expectedAccept: String = "application/json"
+        let expectedURLs: [URL?] = [stubbedURL, unstubbedURL]
+        let expectedMethods: [HTTPRequest.Method] = [.get, .get]
+        let expectedBefore: [HTTPRequest] = []
+        let sut = URLSession.stubbed(NetworkStub(stubbedURL, respond: StubbedResponse()))
+        var request = URLRequest(url: stubbedURL)
+        request.setValue(expectedAccept, forHTTPHeaderField: "Accept")
+        let actualBefore = sut.receivedRequests
+
+        _ = try await sut.data(for: request)
+        _ = try? await sut.data(from: unstubbedURL)
+
+        let actual = sut.receivedRequests
+        #expect(actualBefore == expectedBefore)
+        #expect(actual.map(\.url) == expectedURLs)
+        #expect(actual.map(\.method) == expectedMethods)
+        #expect(actual.first?.headerFields[.accept] == expectedAccept)
+    }
+
+    @Test("Sessions record only their own requests")
+    func recordingIsPerSession() async throws {
+        let url = try #require(URL(string: "https://example.com/users"))
+        let expectedCount: Int = 1
+        let expectedOtherCount: Int = 0
+        let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+        let other = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+
+        _ = try await sut.data(from: url)
+
+        #expect(sut.receivedRequests.count == expectedCount)
+        #expect(other.receivedRequests.count == expectedOtherCount)
+    }
+
+    @Test("A session that isn't stubbed has recorded no requests")
+    func unstubbedSessionRecordsNothing() {
+        let sut = URLSession(configuration: .ephemeral)
+        let expected: [HTTPRequest] = []
+
+        let actual = sut.receivedRequests
+
+        #expect(actual == expected)
+    }
+
     @Test("Sessions stubbing the same URL concurrently each see only their own stubs")
     func sessionsAreIsolated() async throws {
         let url = try #require(URL(string: "https://example.com/users"))

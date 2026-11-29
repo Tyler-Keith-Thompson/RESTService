@@ -231,12 +231,12 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "swift-http-types/HTTPTypes"]),
+    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-property-based/PropertyBased"]),
 ]
 
 # The modules the test-support target depends on (fixtures are usually written against the
 # vocabulary module). Empty is fine.
-TEST_SUPPORT_DEPENDENCIES = ["swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation"]
+TEST_SUPPORT_DEPENDENCIES = ["afluent/Afluent", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation"]
 
 # Bazel test sizes above the default "small" (60 s timeout), for suites whose solo run takes more
 # than about 15 s on a laptop or 30 s on a four-core CI runner, and so can pass 60 s when other

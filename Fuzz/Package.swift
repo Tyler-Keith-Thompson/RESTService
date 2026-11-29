@@ -8,21 +8,33 @@ import PackageDescription
 // SwiftPM names a package at a path by its directory, whatever the checkout is called.
 let library = String(#filePath.split(separator: "/").dropLast(2).last!)
 
-func target(_ name: String, _ modules: [String]) -> Target {
+func target(_ name: String, _ modules: [String], _ others: [Target.Dependency] = []) -> Target {
     .executableTarget(
         name: name,
-        dependencies: ["FuzzSupport"] + modules.map { .product(name: $0, package: library) }
+        dependencies: ["FuzzSupport"] + modules.map { .product(name: $0, package: library) } + others
     )
 }
 
 let package = Package(
     name: "RESTServiceFuzz",
     platforms: [.macOS(.v15)],
-    dependencies: [.package(path: "..")],
+    // The library's own dependencies, for the vocabulary its API is spelled in; the library's
+    // Package.swift decides their versions.
+    dependencies: [
+        .package(path: ".."),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.21"),
+        .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
+    ],
     targets: [
         // libFuzzer's driver, declared in a C header (it is defined by the runtime -sanitize=fuzzer links).
         .systemLibrary(name: "CLibFuzzer", path: "Sources/CLibFuzzer"),
         .target(name: "FuzzSupport", dependencies: ["CLibFuzzer"]),
         // One target per fuzzed module: target("Fuzz<Module>", ["<Module>"]).
+        target("FuzzRESTService", ["RESTService"], [
+            .product(name: "Afluent", package: "afluent"),
+            .product(name: "DependencyInjection", package: "dependencyinjection"),
+            .product(name: "HTTPTypes", package: "swift-http-types"),
+        ]),
     ]
 )

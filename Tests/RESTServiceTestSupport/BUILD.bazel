@@ -9,6 +9,7 @@ swift_library(
     srcs = glob(["**/*.swift"]),
     module_name = "RESTServiceTestSupport",
     deps = [
+        "@swiftpkg_afluent//:Afluent",
         "@swiftpkg_swift_http_types//:HTTPTypes",
         "@swiftpkg_swift_http_types//:HTTPTypesFoundation",
     ],
