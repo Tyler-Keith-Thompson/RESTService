@@ -83,17 +83,20 @@ A 304 Not Modified is a response, not an error, and so is every other 1xx, 2xx a
 ### When no response arrives
 
 A ``RESTServiceError`` is the reason a request gave no response.
-``RESTServiceError/transportFailed(_:)`` carries the session's `URLError`, whose `code` tells a
+``RESTServiceError/transportFailed(_:request:)`` carries the session's `URLError`, whose `code` tells a
 timeout (`.timedOut`) from no network (`.notConnectedToInternet`), so a caller can retry the
 first and show the second. ``RESTServiceError/notHTTPResponse`` is an answer without a status, and
 ``RESTServiceError/invalidRequest`` a request that can't be sent. An error the request modifier
 throws reaches the caller unchanged. Cancelling the task that runs the work throws
-`CancellationError`, which Afluent's `retry` doesn't retry.
+`CancellationError`, which Afluent's `retry` doesn't retry. To send a request again after a
+transport failure, as far as RFC 9110 lets a client repeat it, apply
+``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)``;
+<doc:RetryingTransportFailures> says which failures it retries.
 
 ```swift
 do {
     _ = try await client.get(url).execute()
-} catch RESTServiceError.transportFailed(let error) where error.code == .notConnectedToInternet {
+} catch RESTServiceError.transportFailed(let error, _) where error.code == .notConnectedToInternet {
     // Offline: show it rather than retrying.
 }
 ```
@@ -281,13 +284,15 @@ The client logs to the swift-log `Logger` that
 `Logger(label: "RESTService")` unless you register another. With the default, the records go
 wherever your app's `LoggingSystem.bootstrap` sends them. Register a logger to send them
 somewhere else. Do it once at startup, before you build any client: a client keeps the logger it
-was built with, and `respondToRateLimiting` resolves it when you apply the operator.
+was built with, and `respondToRateLimiting` and `retryTransportFailures` resolve it when you apply
+them.
 
 Each request logs a `debug` record as it is sent and when it is cancelled. An error status gets a
 `notice` with the status, and so does a request that got no response, with the error's case and,
 for a transport failure, its `URLError` code. None of these is an `error` record, as only the caller
 knows whether the request will be retried. `respondToRateLimiting` logs each retry at `info` as it
-sends it, with the status it waited out and the wait. Records carry the method, host and status
+sends it, with the status it waited out and the wait, and `retryTransportFailures` with the
+failure's cause. Records carry the method, host and status
 only, never a path, query, header field or body.
 
 Anything swift-log can send to works, through a `LogHandler`. This one forwards the records to
@@ -337,6 +342,7 @@ Container.RESTServiceLogger.register {
 - <doc:BuildingAService>
 - <doc:TestingCodeThatUsesTheClient>
 - <doc:HandlingRateLimits>
+- <doc:RetryingTransportFailures>
 
 ### The client
 
@@ -393,6 +399,7 @@ Container.RESTServiceLogger.register {
 ### Operators
 
 - ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
+- ``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)``
 
 ### Header values
 

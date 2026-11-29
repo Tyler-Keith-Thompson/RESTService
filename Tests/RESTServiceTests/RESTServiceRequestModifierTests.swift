@@ -133,7 +133,7 @@ struct RESTServiceRequestModifierTests {
 
             let actual = await #expect(throws: RESTServiceError.self) { try await get() }
 
-            let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+            let actualCode: URLError.Code? = if case .transportFailed(let error, _) = actual { error.code } else { nil }
             #expect(actualCode == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }

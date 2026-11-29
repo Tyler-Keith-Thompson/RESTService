@@ -104,7 +104,7 @@ public protocol RESTService: Sendable {
     ///   - method: The request's method.
     ///   - body: The request's body; `nil` for none. URLSession sends a `nil` body and an empty one alike. Content on a GET or HEAD
     ///     has no defined meaning (RFC 9110 §9.3.1, §9.3.2), and URLSession refuses a GET with a
-    ///     non-empty body: the work throws ``RESTServiceError/transportFailed(_:)`` with
+    ///     non-empty body: the work throws ``RESTServiceError/transportFailed(_:request:)`` with
     ///     `URLError(.dataLengthExceedsMaximum)`. A client MUST NOT send content in a TRACE
     ///     (RFC 9110 §9.3.8), so when the request sent is a TRACE, a non-empty body throws
     ///     ``RESTServiceError/invalidRequest`` and nothing is sent; an empty one is no content
@@ -125,7 +125,7 @@ public protocol RESTService: Sendable {
     ///     handshake), none of which URLSession can send as a data task, or is a TRACE with a
     ///     non-empty `body` (RFC 9110 §9.3.8);
     ///   - whatever `requestModifier` throws, unchanged;
-    ///   - ``RESTServiceError/transportFailed(_:)`` with the session's `URLError` when the request
+    ///   - ``RESTServiceError/transportFailed(_:request:)`` with the session's `URLError` when the request
     ///     fails, such as `URLError(.timedOut)` or `URLError(.notConnectedToInternet)`;
     ///   - ``RESTServiceError/notHTTPResponse`` when the answer is not an HTTP response;
     ///   - `CancellationError` when the execution is cancelled while it runs (unless

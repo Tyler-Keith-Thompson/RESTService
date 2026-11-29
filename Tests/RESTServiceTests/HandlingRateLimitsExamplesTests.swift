@@ -57,17 +57,6 @@ func placeOrder(_ order: Data, key: String, at url: URL, with client: any RESTSe
     .status
 }
 
-// Handling rate limits, Transport failures: from here to the end of `resilientProfile(at:from:)`.
-func resilientProfile(at url: URL, from client: any RESTService) async throws -> Data {
-    try await client.get(url)
-        .respondToRateLimiting(fallback: {
-            ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(30), jitter: .full())
-        })
-        .retry(2, on: RESTServiceError.self)
-        .execute()
-        .data
-}
-
 @Suite("Article examples: handling rate limits", .timeLimit(.minutes(1)))
 struct HandlingRateLimitsExamplesTests {
     @Test("Reading Retry-After yourself: a 429 is waited out and sent once more")
@@ -156,26 +145,6 @@ struct HandlingRateLimitsExamplesTests {
 
             #expect(actual == expected)
             #expect(session.receivedRequests.map { $0.headerFields[.idempotencyKey] } == expectedKeys)
-        }
-    }
-
-    @Test("Transport failures: a lost connection is retried by retry, outside the rate limiting")
-    func transportFailureRetried() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
-            let expected = Data("Ada".utf8)
-            let session = URLSession.stubbed(
-                NetworkStub(url, fail: URLError(.networkConnectionLost)),
-                NetworkStub(url, respond: StubbedResponse(body: expected))
-            )
-            Container.RESTService.useProduction()
-            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
-
-            let actual = try await resilientProfile(at: url, from: client)
-
-            #expect(actual == expected)
         }
     }
 

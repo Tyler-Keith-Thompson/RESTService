@@ -57,7 +57,7 @@ struct _RESTService: RESTService {
             .flatMap { sending in
                 urlSession.deferredDataTask(for: sending.urlRequest)
                     .handleEvents(receiveOperation: { logger.debug("Sending request", metadata: sending.urlRequest.logMetadata) })
-                    .mapError { ($0 as? URLError)?.failure ?? $0 }
+                    .mapError { ($0 as? URLError)?.failure(sending: sending.request) ?? $0 }
                     .tryMap { try sending.request.answer(data: $0.data, urlResponse: $0.response) }
             }
             .handleEvents(
@@ -253,9 +253,10 @@ extension URLError {
     // `retry` would retry and `handleEvents` would report as a failure; so when the task running
     // the work is cancelled, the caller gets the CancellationError cancellation means everywhere
     // else. A URLError(.cancelled) the task didn't ask for (the session was invalidated) is a
-    // transport failure. A session throws only URLErrors, so other errors pass through.
-    fileprivate var failure: any Error {
-        code == .cancelled && Task.isCancelled ? CancellationError() : RESTServiceError.transportFailed(self)
+    // transport failure, carrying the request that was being sent. A session throws only
+    // URLErrors, so other errors pass through.
+    fileprivate func failure(sending request: HTTPRequest) -> any Error {
+        code == .cancelled && Task.isCancelled ? CancellationError() : RESTServiceError.transportFailed(self, request: request)
     }
 }
 
@@ -264,7 +265,7 @@ extension RESTServiceError {
     // names the URL, query included.
     fileprivate var logMetadata: Logger.Metadata {
         switch self {
-        case .transportFailed(let error): ["error": "transportFailed", "code": "\(error.code.rawValue)"]
+        case .transportFailed(let error, _): ["error": "transportFailed", "code": "\(error.code.rawValue)"]
         case .notHTTPResponse: ["error": "notHTTPResponse"]
         case .invalidRequest: ["error": "invalidRequest"]
         }

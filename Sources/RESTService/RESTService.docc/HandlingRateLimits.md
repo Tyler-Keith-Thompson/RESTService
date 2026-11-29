@@ -124,25 +124,10 @@ func placeOrder(_ order: Data, key: String, at url: URL, with client: any RESTSe
 ### Transport failures
 
 `respondToRateLimiting` retries only answers that ask for a wait. A request that got no answer
-throws ``RESTServiceError/transportFailed(_:)``, and Afluent's `retry` composes outside the
-operator to send it again:
-
-```swift
-func resilientProfile(at url: URL, from client: any RESTService) async throws -> Data {
-    try await client.get(url)
-        .respondToRateLimiting(fallback: {
-            ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(30), jitter: .full())
-        })
-        .retry(2, on: RESTServiceError.self)
-        .execute()
-        .data
-}
-```
-
-`retry(_:on:)` with ``RESTServiceError`` retries every case of it, so it also retries a request
-that can't be sent, which fails again the same way without reaching the server. Each `retry` runs
-the whole chain above it again, rate limiting included, so a retried request gets the full
-`retries` and a fresh fallback strategy. `CancellationError` is never retried.
+throws ``RESTServiceError/transportFailed(_:request:)``, which it passes through unchanged.
+``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)``
+sends such a request again, as far as RFC 9110 lets a client repeat it, and stacks with this
+operator in either order. <doc:RetryingTransportFailures> shows which order a caller usually wants.
 
 ### Logging
 

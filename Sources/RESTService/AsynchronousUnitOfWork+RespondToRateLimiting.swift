@@ -140,8 +140,7 @@ private struct Throttled: Error {
     /// Whether RFC 9110 §9.2.2 calls the request's method idempotent: PUT, DELETE, and the safe
     /// methods GET, HEAD, OPTIONS and TRACE (§9.2.1).
     var isIdempotent: Bool {
-        guard let requestMethod else { return false }
-        return [.get, .head, .options, .trace, .put, .delete].contains(requestMethod)
+        requestMethod?.isIdempotent ?? false
     }
 }
 

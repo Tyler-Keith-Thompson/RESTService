@@ -34,9 +34,39 @@ struct RESTServiceErrorTests {
             }
             let actual = await #expect(throws: RESTServiceError.self) { try await get() }
 
-            let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+            let actualCode: URLError.Code? = if case .transportFailed(let error, _) = actual { error.code } else { nil }
             #expect(actualCode == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("A transport failure carries the request as sent, after the request modifier ran")
+    func transportFailedCarriesRequest() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            let expectedMethod: HTTPRequest.Method = .put
+            let expectedField: String = "modified"
+            let field = try #require(HTTPField.Name("X-Modified"))
+            let session = URLSession.stubbed(NetworkStub(url, method: .put, fail: URLError(.timedOut)))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            func send() async throws {
+                _ = try await sut.request(url, method: .get, body: nil) {
+                    var request = $0
+                    request.method = .put
+                    request.headerFields[field] = "modified"
+                    return request
+                }
+                .execute()
+            }
+            let actual = await #expect(throws: RESTServiceError.self) { try await send() }
+
+            let actualRequest: HTTPRequest? = if case .transportFailed(_, let request) = actual { request } else { nil }
+            #expect(actualRequest?.method == expectedMethod)
+            #expect(actualRequest?.headerFields[field] == expectedField)
+            #expect(actualRequest?.url == url)
         }
     }
 
@@ -56,7 +86,7 @@ struct RESTServiceErrorTests {
             }
             let actual = await #expect(throws: RESTServiceError.self) { try await get() }
 
-            let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+            let actualCode: URLError.Code? = if case .transportFailed(let error, _) = actual { error.code } else { nil }
             #expect(actualCode == expectedCode)
         }
     }
@@ -187,7 +217,7 @@ struct RESTServiceErrorTests {
                 }
                 let actual = await #expect(throws: RESTServiceError.self) { try await send() }
 
-                let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+                let actualCode: URLError.Code? = if case .transportFailed(let error, _) = actual { error.code } else { nil }
                 #expect(actualCode == expectedCode)
             }
         }

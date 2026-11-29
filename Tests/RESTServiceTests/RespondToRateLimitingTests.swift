@@ -658,7 +658,7 @@ struct RespondToRateLimitingTests {
             }
             let error = await #expect(throws: RESTServiceError.self) { try await execute() }
 
-            guard case .transportFailed(let actual) = error else {
+            guard case .transportFailed(let actual, _) = error else {
                 Issue.record("Expected transportFailed, got \(String(describing: error))")
                 return
             }

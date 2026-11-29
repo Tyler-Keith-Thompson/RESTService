@@ -149,7 +149,7 @@ final class StubURLProtocol: URLProtocol {
 ```
 
 A request no stub matches fails with `URLError(.resourceUnavailable)`, which the client throws as
-``RESTServiceError/transportFailed(_:)``. To test a transport failure on purpose, fail a request
+``RESTServiceError/transportFailed(_:request:)``. To test a transport failure on purpose, fail a request
 with the `URLError` the test needs, such as `URLError(.notConnectedToInternet)`.
 
 ### Resolving the real client

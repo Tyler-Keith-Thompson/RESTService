@@ -1,5 +1,6 @@
-// RESTService's requests against a model of what they send and what they give back; half the
-// inputs check respondToRateLimiting instead (FuzzRESTService+RespondToRateLimiting.swift). Each
+// RESTService's requests against a model of what they send and what they give back; a third of
+// the inputs check respondToRateLimiting instead (FuzzRESTService+RespondToRateLimiting.swift),
+// and a third retryTransportFailures (FuzzRESTService+RetryTransportFailures.swift). Each
 // input picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
 // credentials and characters that need escaping), a method (the nine RFC 9110 names and an
 // extension token), a body or none, a request modifier, the stub's answer (an HTTP response, a
@@ -53,13 +54,13 @@ enum FuzzRESTService {
         runFuzzer(fuzz)
     }
 
-    /// Runs one input: half of them a single request, half a request under
-    /// `respondToRateLimiting`.
+    /// Runs one input: a third of them a single request, a third a request under
+    /// `respondToRateLimiting`, and a third one under `retryTransportFailures`.
     static func fuzz(_ input: inout FuzzInput) {
-        if input.int(below: 2) == 0 {
-            fuzzRequest(&input)
-        } else {
-            fuzzRespondingToRateLimiting(&input)
+        switch input.int(below: 3) {
+        case 0: fuzzRequest(&input)
+        case 1: fuzzRespondingToRateLimiting(&input)
+        default: fuzzRetryingTransportFailures(&input)
         }
     }
 
@@ -206,7 +207,7 @@ enum FuzzRESTService {
             return
         case .failure(let code):
             check(received.count == 1, "\(url) sent \(received.count) requests")
-            let actual: URLError.Code? = if case .transportFailed(let error) = outcome.failure as? RESTServiceError { error.code } else { nil }
+            let actual: URLError.Code? = if case .transportFailed(let error, _) = outcome.failure as? RESTServiceError { error.code } else { nil }
             check(actual == code, "\(url) failing with \(code) gave \(outcome)")
             return
         }

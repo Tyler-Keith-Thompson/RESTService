@@ -1,4 +1,5 @@
 import Foundation
+import HTTPTypes
 
 /// Why a ``RESTService/RESTService`` request gave no response.
 ///
@@ -9,13 +10,23 @@ public enum RESTServiceError: Error, Hashable, Sendable {
     // The URLError payload departs from the payload-free rule on purpose: a transport failure's
     // code (timed out, offline, connection lost) is the information callers act on, to retry,
     // to show that the device is offline, and folding the codes into cases of this enum would
-    // copy URLError's vocabulary without adding to it.
+    // copy URLError's vocabulary without adding to it. The request is carried for the same reason
+    // an error status carries it: its method says whether the request may be repeated (RFC 9110
+    // §9.2.2), which `retryTransportFailures` reads. Optional, and `nil` by default, so a mock can
+    // throw `.transportFailed(URLError(.timedOut))` as it throws a status constant; making it
+    // required was rejected, as a mock would then have to build a request it has no use for.
+    // Carrying the request inside the URLError's `userInfo` was rejected too: a value only one
+    // operator knows to look for is hidden from every other caller.
     /// The session failed to deliver the request or its response, with this error; its `code`
     /// says why, such as `.timedOut` or `.notConnectedToInternet`.
     ///
+    /// `request` is the request that failed, as it was sent, after the request modifier ran; a
+    /// ``RESTService/RESTService`` request always carries it, and it is `nil` for one made
+    /// without, such as a mock's `.transportFailed(URLError(.timedOut))`.
+    ///
     /// Match on the error's `code`: a `URLError` compares its `userInfo` too, which holds the
     /// failing URL, so `.transportFailed(URLError(.timedOut))` never equals a thrown one.
-    case transportFailed(URLError)
+    case transportFailed(URLError, request: HTTPRequest? = nil)
     /// The answer was not an HTTP response, so it has no status.
     case notHTTPResponse
     /// The request can't be sent: its URL has no scheme, or the request the request modifier
