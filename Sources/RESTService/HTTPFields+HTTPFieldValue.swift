@@ -30,4 +30,21 @@ extension HTTPFields {
     public func value<Value: HTTPFieldValue>(_ type: Value.Type) throws(Value.Failure) -> Value? where Value.Context == Void {
         try value(type, context: ())
     }
+
+    /// Sets the field `value`'s type names to the value, serialized, replacing every line of that
+    /// field these fields had.
+    ///
+    /// Inside a request modifier:
+    ///
+    /// ```swift
+    /// var request = $0
+    /// request.headerFields.setValue(MediaType.applicationJSON)
+    /// return request
+    /// ```
+    ///
+    /// - Parameter value: The field's new value.
+    /// - Complexity: O(*n*) in the number of fields, plus the serialization.
+    public mutating func setValue<Value: HTTPFieldValue>(_ value: Value) {
+        self[Value.fieldName] = value.fieldValue
+    }
 }

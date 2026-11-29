@@ -154,4 +154,41 @@ struct HTTPFieldValueTests {
         #expect(RetryAfter.fieldName == expectedName)
         #expect(actual == expected)
     }
+
+    @Test("setValue adds the type's field, serialized, when the fields don't include it")
+    func setValueAdds() {
+        let expected: String = "gzip, br"
+        let expectedContentType: String = "text/plain"
+        var sut: HTTPFields = [.contentType: "text/plain"]
+
+        sut.setValue(Tokens(tokens: ["gzip", "br"]))
+
+        #expect(sut[Tokens.fieldName] == expected)
+        #expect(sut[.contentType] == expectedContentType)
+    }
+
+    @Test("setValue replaces every line of the type's field")
+    func setValueReplaces() {
+        let expected: [String] = ["zstd"]
+        var sut = HTTPFields()
+        sut.append(HTTPField(name: Tokens.fieldName, value: "gzip"))
+        sut.append(HTTPField(name: .contentType, value: "text/plain"))
+        sut.append(HTTPField(name: Tokens.fieldName, value: "br"))
+
+        sut.setValue(Tokens(tokens: ["zstd"]))
+
+        #expect(sut[values: Tokens.fieldName] == expected)
+        #expect(sut.count == 2)
+    }
+
+    @Test("A value set with setValue reads back as itself", arguments: [RetryAfter.delaySeconds(30), .httpDate(Date(timeIntervalSince1970: 1_445_412_480))])
+    func setValueThenValue(expected: RetryAfter) throws {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        var sut = HTTPFields()
+
+        sut.setValue(expected)
+        let actual = try sut.value(RetryAfter.self, context: receivedAt)
+
+        #expect(actual == expected)
+    }
 }

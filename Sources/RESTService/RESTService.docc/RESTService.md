@@ -190,6 +190,24 @@ takes a single value throws when it is repeated.
 let retryAfter = try response.headerFields.value(RetryAfter.self, context: receivedAt)
 ```
 
+``HTTPTypes/HTTPFields/setValue(_:)`` goes the other way, setting the field to the value
+serialized and replacing any lines of it the fields had, so a request modifier can set a typed
+value. ``MediaType`` is the `Content-Type` field of RFC 9110 §8.3: a type, a subtype and
+parameters such as `charset`. Its type, subtype and parameter names compare case-insensitively,
+and so does a `charset` value, while other values compare exactly and parameter order doesn't
+matter. A value that breaks the grammar, gives a parameter twice or arrives on two lines throws
+``MalformedMediaType``. ``MediaType/isJSON`` is true for `application/json` and any `+json`
+subtype (RFC 6839 §3.1), such as `application/problem+json`.
+
+```swift
+let work = client.post(url, body: payload) {
+    var request = $0
+    request.headerFields.setValue(MediaType.applicationJSON)
+    return request
+}
+let isJSON = try response.headerFields.value(MediaType.self)?.isJSON ?? false
+```
+
 ### A service with its own configuration
 
 A service built on the client holds one, built in its initializer from the configuration its
@@ -312,9 +330,13 @@ a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 - ``HTTPFieldValue``
 - ``HTTPTypes/HTTPFields/value(_:context:)``
 - ``HTTPTypes/HTTPFields/value(_:)``
+- ``HTTPTypes/HTTPFields/setValue(_:)``
 - ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``
 - ``RetryAfter``
 - ``MalformedRetryAfter``
+- ``MediaType``
+- ``MediaType/Parameter``
+- ``MalformedMediaType``
 
 ### Registrations
 

@@ -42,5 +42,6 @@ let package = Package(
             .product(name: "Logging", package: "swift-log"),
         ]),
         target("FuzzRetryAfter", ["RESTService"]),
+        target("FuzzMediaType", ["RESTService"]),
     ]
 )
