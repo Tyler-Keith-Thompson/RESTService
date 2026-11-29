@@ -1,0 +1,105 @@
+# RESTService: triage charter
+
+## What it is
+RESTService is the owner's production HTTP client library for Swift. It grew out of the
+RESTService module in the SlackTakeHome concept (`~/workspace/SlackTakeHome/Modules/RESTService`).
+It supports every HTTP method and turns the HTTP spec into types: methods, status codes, headers
+and their typed values (for example the `Retry-After` header on a rate-limited response). Requests
+are returned as Afluent units of work, and the client is wired up through the owner's
+DependencyInjection framework. It is built for composability: the client is a protocol that is
+trivial to mock, it takes a supplied `URLSession`, and each specific service built on it can carry
+its own configuration.
+
+## In scope
+- The client protocol (`@Mockable`), its internal `_RESTService` conformer and its `Container`
+  factory.
+- Every HTTP method: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE, CONNECT, and
+  extension methods.
+- HTTP vocabulary as types: methods, status codes and their classes, header fields, and typed
+  parsing and serializing of common header values (`Retry-After`, `Content-Type`,
+  `Cache-Control`, `ETag`, `Location`, `Authorization`, `WWW-Authenticate`, `Link`, ...), per the
+  RFCs (9110, 9111 and the header-specific ones).
+- Typed responses, so a caller can branch on what the server said (rate limited, retry after N,
+  not modified, redirect) without reading raw strings.
+- Composable request building (modifiers that return a new request) and response handling
+  (Afluent operators such as validation, decoding and retry honoring `Retry-After`).
+- Configuration per service: a supplied `URLSession`, base URL, default headers.
+- Test support for stubbing the network through a supplied `URLSession`, and fuzz targets for
+  header parsers.
+- DocC and README examples (the examples are tests).
+
+## Not in scope
+- N1. Domain services (a GitHub client, a Slack client). Those are built on top of RESTService in
+  the projects that use them.
+- N2. Servers, routing and HTTP serving. This is a client. Server work belongs in a `server`-type
+  project (Hummingbird).
+- N3. A transport of its own (sockets, swift-nio, AsyncHTTPClient). `URLSession` is the
+  transport. The seam is the protocol, not a pluggable network stack.
+- N4. UI, view models or app code. This is a library with no views.
+- N5. Global mutable configuration or singletons beyond the DI factory. Configuration travels
+  with the service value (house rules: value types, no shared mutable state through globals).
+- N6. Wrapping a third-party HTTP client (Alamofire and the like). The house rule prefers
+  Foundation and Apple's packages.
+
+## Rules a request must fit
+- Every operation returns a lazy Afluent unit of work. Nothing runs until `execute()`, so callers
+  can compose, retry and cancel.
+- Anything a test must replace is a `@Mockable` protocol with an underscored internal conformer and
+  a `Container` factory. Callers never name the conformer.
+- Public types are value types. Results are dedicated types, not tuples (the concept's
+  `(data, response)` tuple gets replaced).
+- Failures are typed throws. Nothing traps at run time on network input. Non-2xx status codes
+  are responses, not errors, unless the caller composes a validation step.
+- Use the owner's libraries first, then Apple's (Foundation, swift-http-types), then Mockable and
+  swift-property-based. Writing something by hand requires a commit note naming the package that
+  was rejected and why.
+- Time is a dependency: retry and backoff waits take a `Container`-registered clock, never
+  `Task.sleep`.
+- Tests are sociable Swift Testing tests through the DI factory (`useProduction()`), and they
+  never make a real network request. Every failure a seam can produce has a test.
+- Header parsers come with property tests and a fuzz target.
+- It keeps building and testing on the template's CI (Linux and macOS). Apple-only code sits behind
+  `#if canImport`, using the conditions Afluent itself uses.
+
+## Belongs elsewhere
+- Bugs or missing operators in Afluent → Afluent (github.com/Tyler-Keith-Thompson/Afluent).
+- Bugs or missing features in DI → DependencyInjection
+  (github.com/Tyler-Keith-Thompson/DependencyInjection).
+- Build, CI, justfile or layout changes that every project would want → ProjectTemplate
+  (github.com/Tyler-Keith-Thompson/ProjectTemplate).
+- Bugs in third-party packages (swift-http-types, Mockable) → record them locally as friction.
+  Never file them upstream.
+
+## Kinds, labels and Ready
+- feature: new API or behavior. docs: README, DocC or AGENTS.md. bug: wrong behavior against
+  the RFCs or the documented API. friction: something awkward to use, build or test.
+- An item is Ready when it names the types or API it changes, cites the RFC section for any spec
+  behavior, and has acceptance criteria that a test or `just` command can show.
+
+## Decisions
+- D1. HTTP vocabulary (methods, status, header fields) builds on Apple's swift-http-types
+  (`HTTPTypes`, `HTTPTypesFoundation`), per the house rule to use Apple's packages first. Typed
+  header *values* that swift-http-types lacks (Retry-After and others) are written here,
+  extending its types.
+- D2. A request that names an RFC behavior follows the current RFC (9110/9111 over 7230-7235).
+- D3. Network stubbing in tests goes through a `URLProtocol` registered on a supplied
+  `URLSessionConfiguration`, not OHHTTPStubs' global swizzling. That approach exercises the
+  supplied-session path, lets suites run in parallel, and doesn't pull in an Apple-only package.
+- D4. Automatic behavior (retrying on 429/503, following `Retry-After`) is an opt-in composable
+  operator, never built into the base request.
+
+## Open questions
+- Platforms: should networking be supported (and tested) on Linux through FoundationNetworking, or
+  only built there? Do the template's minimums (iOS 18, macOS 15) stand?
+- Is Codable (JSON encoding and decoding of bodies) part of the core, or a separate module or
+  operator set?
+- Beyond data tasks, are streaming, upload and download tasks, background sessions or WebSockets
+  in scope?
+- Auth: does RESTService own auth flows (token refresh, OAuth), or only typed `Authorization` and
+  `WWW-Authenticate` headers?
+- Caching: does it implement RFC 9111 semantics itself (conditional requests, `ETag` revalidation),
+  or leave that to `URLCache`?
+- Module split: one `RESTService` module, or separate modules (HTTP vocabulary, client, test
+  support) under the umbrella?
+- Should the concept's API shape (the `requestModifier` closure, `urlSession` as a settable
+  protocol requirement) be preserved for existing callers, or is the API free to change?
