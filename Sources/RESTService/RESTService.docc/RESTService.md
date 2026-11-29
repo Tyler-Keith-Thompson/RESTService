@@ -80,6 +80,35 @@ do {
 
 A 304 Not Modified is a response, not an error, and so is every other 1xx, 2xx and 3xx status.
 
+#### Problem details
+
+An API may explain an error status in a problem details object (RFC 9457), a JSON body labeled
+`application/problem+json`. ``HTTPError/problemDetails(context:)`` reads it from the error as a
+``ProblemDetails``: its ``ProblemDetails/type`` identifying the problem, a
+``ProblemDetails/title``, a ``ProblemDetails/detail`` about this occurrence, an
+``ProblemDetails/instance`` identifying it, and the ``ProblemDetails/status`` the server
+generated, which is only advisory and may disagree with the response's. The context is the URL to
+resolve `type` and `instance` against, as for `Location`: pass the request's URL. A problem
+without a `type` has `about:blank`, the type that means nothing beyond the status. A member whose
+JSON value has the wrong type is ignored, as RFC 9457 §3.1 requires. The members a problem type
+adds, such as a balance, decode into a type of yours with
+``ProblemDetails/extensions(as:decoder:)``. A body under any other media type gives `nil`, and one
+labeled `application/problem+json` that isn't a JSON object throws ``MalformedProblemDetails``.
+Only the JSON format is read, not RFC 9457's XML one.
+
+```swift
+do {
+    return try await client.post(url, body: payload).execute()
+} catch let error as HTTPClientError {
+    guard let problem = try error.problemDetails(context: url) else { throw error }
+    if problem.type == outOfCredit {
+        let credit = try problem.extensions(as: OutOfCredit.self)
+        throw PurchaseFailure.outOfCredit(balance: credit.balance)
+    }
+    throw error
+}
+```
+
 ### When no response arrives
 
 A ``RESTServiceError`` is the reason a request gave no response.
@@ -370,6 +399,9 @@ Container.RESTServiceLogger.register {
 - ``HTTPServerError``
 - ``NotClientErrorStatus``
 - ``NotServerErrorStatus``
+- ``HTTPError/problemDetails(context:)``
+- ``ProblemDetails``
+- ``MalformedProblemDetails``
 
 ### Changing a request
 
