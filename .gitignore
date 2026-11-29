@@ -14,8 +14,10 @@
 .build/
 .swiftpm/
 # The root package is a library, so its resolution is not committed; swift/Package.resolved
-# pins Bazel's dependencies and is.
+# pins Bazel's dependencies and is. Fuzz/ is a local libFuzzer package whose dependencies follow
+# the library's, so its resolution isn't committed either.
 /Package.resolved
+/Fuzz/Package.resolved
 
 # Xcode (generated from the Bazel graph by `just generate`)
 /xcode/
