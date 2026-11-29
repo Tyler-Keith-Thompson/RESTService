@@ -103,8 +103,10 @@ do {
 An `HTTPResponse`'s `status` is the status the server sent, and its `kind` is the status class RFC 9110
 §15 names after the code's first digit: `informational`, `successful`, `redirection`,
 `clientError` and `serverError`, or `invalid` for a code outside 100 through 599.
-``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable`` says whether RFC 9110 §15.1 lets a cache reuse a response with that
-status when its header fields say nothing about freshness.
+``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable`` says whether RFC 9110 §15.1 (or
+RFC 7725 §3, for 451) lets a cache reuse a response with that status when its header fields say
+nothing about freshness, unless the request's method or the response's cache controls say
+otherwise.
 
 ```swift
 guard response.status.kind == .successful else { throw UnexpectedStatus(response.status) }

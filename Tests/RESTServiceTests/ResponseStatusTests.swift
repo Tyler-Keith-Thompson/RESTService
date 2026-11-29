@@ -53,7 +53,7 @@ struct ResponseStatusTests {
         #expect(actual == expected)
     }
 
-    @Test("The statuses RFC 9110 calls heuristically cacheable are", arguments: [200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414, 501])
+    @Test("The statuses RFC 9110 calls heuristically cacheable, and 451, which RFC 7725 calls cacheable by default, are", arguments: [200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414, 451, 501])
     func heuristicallyCacheable(code: Int) {
         let sut = HTTPResponse.Status(code: code)
 
@@ -63,7 +63,7 @@ struct ResponseStatusTests {
     }
 
     @Test("Statuses beside the heuristically cacheable ones, and the other classes' boundaries, are not", arguments: [
-        100, 199, 201, 202, 205, 207, 299, 302, 303, 304, 307, 399, 400, 401, 403, 406, 409, 411, 413, 415, 429, 499, 500, 502, 503, 599, 0, 600,
+        100, 199, 201, 202, 205, 207, 299, 302, 303, 304, 307, 399, 400, 401, 403, 406, 409, 411, 413, 415, 429, 450, 452, 499, 500, 502, 503, 599, 0, 600,
     ])
     func notHeuristicallyCacheable(code: Int) {
         let sut = HTTPResponse.Status(code: code)
