@@ -16,7 +16,7 @@ Plugins/<Plugin>/                SwiftPM command plugins (PLUGINS in scripts/mod
 Tests/<Module>Tests/             One test target per module; Performance/ holds speed-reliant tests
 tools/test_host/                 The empty app every simulator test runs inside, so windows get a scene, and their runner
 tools/ui_test/                   The runner every UI test (`ios_ui_test`) takes, or its pre-action for one's own: it uninstalls the app first
-Tests/RESTServiceTests/          The README examples, verbatim
+Tests/RESTServiceTests/Examples/ The README's and DocC articles' examples, verbatim
 Tests/RESTServiceTestSupport/    Shared test fixtures (data only)
 scripts/modules.py               The module graph
 Fuzz/Sources/Fuzz<Module>/       A libFuzzer target per module, in the separate Fuzz/ package
@@ -24,6 +24,14 @@ tools/                           Bazel rule wrappers (warnings as errors, Swift 
                                  tools/bazel (BuildBuddy, sweeping stale output bases)
 docs/agents/                     How-tos for one kind of change each, linked from below
 ```
+
+Within a module, files sit in folders by area, as in Afluent: never loose at the top of
+`Sources/<Module>` or `Tests/<Module>Tests`. A test file sits in the folder that mirrors its
+subject's. RESTService's areas are `Client/`, `Errors/`, `Operators/`, `Pagination/`,
+`Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/` and `HeaderFields/`, which has a
+folder for each family of fields, holding that family's `Malformed…` error. Put a new file in its
+area's folder, or start a new folder when no area fits. Bazel's `glob(["**/*.swift"])` and SwiftPM
+both read subfolders, so moving a file changes no build file.
 
 `Fuzz/` is a separate SwiftPM package of libFuzzer targets that Bazel ignores, built with a
 swift.org toolchain through swiftly (`swiftly install 6.4.3`); see `Fuzz/README.md`.
