@@ -23,9 +23,9 @@ struct RESTServiceErrorTests {
             let expectedCode = code
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(code)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -44,9 +44,9 @@ struct RESTServiceErrorTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedCode = URLError.Code.cancelled
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.cancelled)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -67,9 +67,9 @@ struct RESTServiceErrorTests {
             let expected: RESTServiceError = .notHTTPResponse
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, method: method, respondWithoutHTTP: Data("not HTTP".utf8)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func send() async throws {
                 _ = try await sut.request(url, method: method, body: nil).execute()
@@ -86,9 +86,9 @@ struct RESTServiceErrorTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expected: RESTServiceError = .notHTTPResponse
             let session = URLSession.stubbed(NetworkStub(url, respondWithoutHTTP: Data()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -106,9 +106,9 @@ struct RESTServiceErrorTests {
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let client = Container.RESTService()
+            let client = Container.RESTService(configuration)
             let attempts = Mutex(0)
             let sut = DeferredTask {
                 attempts.withLock { $0 += 1 }
@@ -140,9 +140,9 @@ struct RESTServiceErrorTests {
                 NetworkStub(url, fail: URLError(.timedOut)),
                 NetworkStub(url, respond: StubbedResponse(body: expected.body))
             )
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let client = Container.RESTService()
+            let client = Container.RESTService(configuration)
 
             let actual = try await DeferredTask { try await client.get(url).execute() }.retry(1).execute()
 
@@ -171,20 +171,16 @@ struct RESTServiceErrorTests {
                 let method = methods[method]
                 let expectedCode = codes[code]
                 let session = URLSession.stubbed(NetworkStub(url, method: method, fail: URLError(expectedCode)))
-                // A container per iteration, so each registration is dropped with it rather than
-                // stacking on the test container's for the rest of the check.
-                await withNestedContainer {
-                    Container.urlSession.register { session }
-                    let sut = Container.RESTService()
+                let configuration = RESTServiceConfiguration(session: session)
+                let sut = Container.RESTService(configuration)
 
-                    func send() async throws {
-                        _ = try await sut.request(url, method: method, body: nil).execute()
-                    }
-                    let actual = await #expect(throws: RESTServiceError.self) { try await send() }
-
-                    let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
-                    #expect(actualCode == expectedCode)
+                func send() async throws {
+                    _ = try await sut.request(url, method: method, body: nil).execute()
                 }
+                let actual = await #expect(throws: RESTServiceError.self) { try await send() }
+
+                let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+                #expect(actualCode == expectedCode)
             }
         }
     }

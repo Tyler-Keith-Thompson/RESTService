@@ -47,7 +47,7 @@ PACKAGES = [
     # Lazy units of work (`DeferredTask`) that requests are built from.
     ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.50"),
     # Factories on `Container` that the default client is registered with.
-    ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.21"),
+    ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.23"),
     # Apple's HTTP vocabulary (HTTPRequest, HTTPResponse, HTTPField) and its Foundation bridge.
     ("swift-http-types", "https://github.com/apple/swift-http-types", "1.8.0"),
     # The client's logger (`Logger(label:)`), which the application's LoggingSystem directs.

@@ -27,14 +27,15 @@ Then add the product to your target:
 
 Every example here is a test in `Tests/RESTServiceTests`, so it cannot drift from the code.
 
-Resolve the client from its factory, change the request if you need to, and execute the work:
+Resolve a client from its factory with the configuration it sends its requests with, change the
+request if you need to, and execute the work:
 
 ```swift
 import Foundation
 import RESTService
 
-func profile(at url: URL, token: String) async throws -> Response {
-    try await Container.RESTService()
+func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Response {
+    try await Container.RESTService(configuration)
         .get(url) { $0.addingValue("Bearer \(token)", forHTTPHeaderField: .authorization) }
         .execute()
 }
@@ -43,9 +44,10 @@ func profile(at url: URL, token: String) async throws -> Response {
 Nothing is sent until `execute()`, and every status, 404 and 500 included, comes back as a
 `Response`. The work throws only when no response arrives: a `RESTServiceError` when the
 request failed, the answer wasn't HTTP or the URL was unusable, `CancellationError` when it was
-cancelled, or whatever your modifier threw. To send requests over a configured `URLSession`, build it
-once and register it: `let session = URLSession(configuration: configuration)`, then
-`Container.urlSession.register { session }`.
+cancelled, or whatever your modifier threw. A `RESTServiceConfiguration` holds a base URL for
+relative URLs, default header fields and the `URLSession` to send over; `RESTServiceConfiguration()`
+has none of the first two and uses `URLSession.shared`. Each client keeps the configuration it was
+built with.
 
 ## Modules
 

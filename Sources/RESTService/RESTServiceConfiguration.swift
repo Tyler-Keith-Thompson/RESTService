@@ -1,0 +1,65 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import HTTPTypes
+
+/// What the requests a client sends share: the URL their relative URLs resolve against, the
+/// header fields they start with, and the session they go over.
+///
+/// Pass one to ``DependencyInjection/Container/RESTService`` to build a client that uses it:
+///
+/// ```swift
+/// let configuration = RESTServiceConfiguration(
+///     baseURL: URL(string: "https://api.example.com/v1/"),
+///     headerFields: [.accept: "application/json"],
+///     session: URLSession(configuration: .ephemeral)
+/// )
+/// let client = Container.RESTService(configuration)
+/// ```
+///
+/// A GET to `URL(string: "users")` from that client goes to `https://api.example.com/v1/users`
+/// with an `Accept: application/json` field, over the ephemeral session.
+///
+/// Configurations are equal when their base URLs and header fields are equal and they use the
+/// same session object.
+public struct RESTServiceConfiguration: Sendable, Hashable {
+    /// The URL a request's URL resolves against when it has no scheme; `nil` for none.
+    ///
+    /// A URL without a scheme is a relative reference, resolved as RFC 3986 §5.2 describes, so
+    /// the base's last path segment is replaced unless the base ends in a slash: with
+    /// `https://api.example.com/v1`, `users` resolves to `https://api.example.com/users`, while
+    /// with `https://api.example.com/v1/` it resolves to `https://api.example.com/v1/users`. A
+    /// reference that starts with a slash replaces the base's whole path, and its query, if any,
+    /// is kept. The base's own query is dropped. A URL with a scheme is sent as it is, whatever
+    /// the base. `host:port/path` without a scheme reads `host` as the scheme, so write
+    /// `//host:port/path` or a full URL to name another host.
+    public var baseURL: URL?
+    /// The header fields a request starts with.
+    ///
+    /// With a ``baseURL``, they go only to requests for the base's origin: the same scheme, host
+    /// and port, where a missing port is the scheme's default (80 for http, 443 for https). A
+    /// request for another origin, through an absolute URL or a `//host` reference, starts with
+    /// none, so a default `Authorization` never reaches another server. With no base URL, every
+    /// request starts with them.
+    ///
+    /// The request modifier receives them in the ``Request``, so a field it sets with the same
+    /// name replaces the default, and one it removes isn't sent.
+    public var headerFields: HTTPFields
+    /// The session requests are sent over.
+    public var session: URLSession
+
+    /// A configuration with `baseURL`, `headerFields` and `session`.
+    ///
+    /// - Parameters:
+    ///   - baseURL: The URL relative URLs resolve against; none by default, so a URL without a
+    ///     scheme can't be sent.
+    ///   - headerFields: The header fields a request to the base URL's origin starts with, or
+    ///     every request when there is no base URL; none by default.
+    ///   - session: The session requests are sent over; `URLSession.shared` by default.
+    public init(baseURL: URL? = nil, headerFields: HTTPFields = [:], session: URLSession = .shared) {
+        self.baseURL = baseURL
+        self.headerFields = headerFields
+        self.session = session
+    }
+}

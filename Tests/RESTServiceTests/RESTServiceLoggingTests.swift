@@ -21,9 +21,9 @@ struct RESTServiceLoggingTests {
             let expectedLevels: [Logger.Level] = [.debug, .debug]
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
             let execution = Task { try await sut.get(url).execute() }
             try await gate.requestReceived()
 

@@ -11,8 +11,8 @@ import Mockable
 
 /// An HTTP client whose requests are lazy units of work.
 ///
-/// Resolve the default client from ``DependencyInjection/Container/RESTService``; it sends its
-/// requests over the session ``DependencyInjection/Container/urlSession`` resolves to. Every
+/// Resolve the default client from ``DependencyInjection/Container/RESTService``, passing the
+/// ``RESTServiceConfiguration`` it sends its requests with. Every
 /// request goes through ``request(_:method:body:requestModifier:)``, which takes any method,
 /// standard or extension; ``get(_:requestModifier:)``, ``post(_:body:requestModifier:)`` and the
 /// other methods named in RFC 9110 call it. Nothing is sent until the returned work is executed,
@@ -76,6 +76,9 @@ public protocol RESTService: Sendable {
     ///
     /// The request targets the URL's scheme, host, port, path and query; a fragment and any
     /// credentials in the URL are not sent (set an `Authorization` field in `requestModifier`).
+    /// A URL without a scheme resolves against the configuration's
+    /// ``RESTServiceConfiguration/baseURL``, and a request to the base's origin (or any request,
+    /// with no base) starts with the configuration's ``RESTServiceConfiguration/headerFields``.
     /// The method is sent as given, so an extension method such as `PURGE`
     /// (`HTTPRequest.Method("PURGE")`) reaches the server unchanged.
     ///
@@ -86,7 +89,8 @@ public protocol RESTService: Sendable {
     /// the work can't carry a tunnel.
     ///
     /// - Parameters:
-    ///   - url: The URL to send the request to.
+    ///   - url: The URL to send the request to, absolute or relative to the configuration's base
+    ///     URL.
     ///   - method: The request's method.
     ///   - body: The request's body, which `requestModifier` receives in the ``Request``; `nil`
     ///     for none. URLSession sends a `nil` body and an empty one alike. Content on a GET or HEAD
@@ -94,15 +98,16 @@ public protocol RESTService: Sendable {
     ///     non-empty body: the work throws ``RESTServiceError/transportFailed(_:)`` with
     ///     `URLError(.dataLengthExceedsMaximum)`.
     ///   - requestModifier: Runs on every execution, before the request is sent, given the
-    ///     request built from `url`, `method` and `body`. It may change any of them; the method,
-    ///     target, header fields and body it returns are the ones sent.
+    ///     request built from `url`, `method`, `body` and the configuration's header fields. It
+    ///     may change any of them; the method, target, header fields and body it returns are the
+    ///     ones sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws:
-    ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme, or when the request
-    ///     `requestModifier` returns has no scheme, host or path (so the modifier may supply a host
-    ///     `url` lacks), is an OPTIONS request for `*`, or is an extended CONNECT (one with
-    ///     `extendedConnectProtocol` set, such as a WebSocket handshake), none of which URLSession
-    ///     can send as a data task;
+    ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
+    ///     base URL, or when the request `requestModifier` returns has no scheme, host or path (so
+    ///     the modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is an
+    ///     extended CONNECT (one with `extendedConnectProtocol` set, such as a WebSocket
+    ///     handshake), none of which URLSession can send as a data task;
     ///   - whatever `requestModifier` throws, unchanged;
     ///   - ``RESTServiceError/transportFailed(_:)`` with the session's `URLError` when the request
     ///     fails, such as `URLError(.timedOut)` or `URLError(.notConnectedToInternet)`;

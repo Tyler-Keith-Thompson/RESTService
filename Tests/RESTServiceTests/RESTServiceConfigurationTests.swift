@@ -1,0 +1,589 @@
+import Afluent
+import DependencyInjection
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import HTTPTypes
+import RESTService
+import RESTServiceTestSupport
+import Testing
+
+@Suite("RESTService: configuration", .timeLimit(.minutes(1)))
+struct RESTServiceConfigurationTests {
+    @Test("A configuration made with no arguments has no base URL, no header fields and the shared session")
+    func defaultConfiguration() {
+        let expectedFields: HTTPFields = [:]
+
+        let actual = RESTServiceConfiguration()
+
+        #expect(actual.baseURL == nil)
+        #expect(actual.headerFields == expectedFields)
+        #expect(actual.session === URLSession.shared)
+    }
+
+    @Test("A relative path resolves against the configured base URL")
+    func relativePathResolvesAgainstBase() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "users"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/users"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A nested relative path resolves below a base URL that ends in a slash")
+    func nestedPathResolvesBelowBase() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "users/42/posts"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/users/42/posts"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A base URL without a trailing slash loses its last path segment, as RFC 3986 resolves it")
+    func baseWithoutTrailingSlashDropsLastSegment() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1"))
+            let url = try #require(URL(string: "users"))
+            let expected = try #require(URL(string: "https://api.example.com/users"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative path starting with a slash replaces the base URL's whole path")
+    func absolutePathReplacesBasePath() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "/status"))
+            let expected = try #require(URL(string: "https://api.example.com/status"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative URL's query is kept when it resolves against the base URL")
+    func relativeQueryIsKept() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "users?page=2&sort=name"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/users?page=2&sort=name"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A URL with a scheme is sent as it is, whatever the base URL")
+    func absoluteURLIgnoresBase() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "https://other.example.com/users"))
+            let expectedURLs: [String] = [url.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative URL starting with two slashes takes the base URL's scheme alone")
+    func networkPathTakesBaseScheme() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "//cdn.example.com/logo.png"))
+            let expected = try #require(URL(string: "https://cdn.example.com/logo.png"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative URL with no base URL configured throws invalidRequest and sends nothing")
+    func relativeURLWithoutBaseThrows() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "users"))
+            let anyURL = try #require(URL(string: "https://api.example.com/users"))
+            let expectedReceived: [HTTPRequest] = []
+            let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            func get() async throws {
+                _ = try await sut.get(url).execute()
+            }
+
+            await #expect(throws: RESTServiceError.invalidRequest) { try await get() }
+
+            #expect(session.receivedRequests == expectedReceived)
+        }
+    }
+
+    @Test("The configured header fields are sent with a request")
+    func defaultHeaderFieldsAreSent() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://api.example.com/users"))
+            let clientName = try #require(HTTPField.Name("X-Client"))
+            let expectedAccept: String = "application/json"
+            let expectedClient: String = "weather/1.0"
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(
+                headerFields: [.accept: expectedAccept, clientName: expectedClient],
+                session: session
+            )
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual = try #require(session.receivedRequests.first)
+            #expect(actual.headerFields[.accept] == expectedAccept)
+            #expect(actual.headerFields[clientName] == expectedClient)
+        }
+    }
+
+    @Test("A per-request header field with a configured field's name replaces it")
+    func perRequestFieldOverridesDefault() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://api.example.com/users"))
+            let expectedAccept: [String] = ["text/plain"]
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(headerFields: [.accept: "application/json"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url) { $0.addingValue("text/plain", forHTTPHeaderField: .accept) }.execute()
+
+            let actual = try #require(session.receivedRequests.first)
+            #expect(actual.headerFields[values: .accept] == expectedAccept)
+        }
+    }
+
+    @Test("A configured header field the request modifier removes isn't sent")
+    func removedDefaultIsNotSent() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://api.example.com/users"))
+            let clientName = try #require(HTTPField.Name("X-Client"))
+            let expectedAccept: String = "application/json"
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(
+                headerFields: [.accept: expectedAccept, clientName: "weather/1.0"],
+                session: session
+            )
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url) { request in
+                var request = request
+                request.httpRequest.headerFields[clientName] = nil
+                return request
+            }.execute()
+
+            let actual = try #require(session.receivedRequests.first)
+            #expect(actual.headerFields[clientName] == nil)
+            #expect(actual.headerFields[.accept] == expectedAccept)
+        }
+    }
+
+    @Test("The configured header fields are sent with every method")
+    func defaultsApplyToEveryMethod() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://api.example.com/users"))
+            let methods: [HTTPRequest.Method] = [
+                .get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, try #require(HTTPRequest.Method("PURGE")),
+            ]
+            let expectedAccept: [String?] = methods.map { _ in "application/json" }
+            let expectedMethods = methods
+            let session = URLSession.stubbed(
+                NetworkStub(url, method: methods[0], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[1], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[2], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[3], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[4], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[5], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[6], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[7], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[8], respond: StubbedResponse()),
+                NetworkStub(url, method: methods[9], respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(headerFields: [.accept: "application/json"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            for method in methods {
+                _ = try await sut.request(url, method: method, body: nil).execute()
+            }
+
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedRequests.map { $0.headerFields[.accept] } == expectedAccept)
+        }
+    }
+
+    @Test("A retry starts again from the configured header fields, not from the fields the modifier returned before")
+    func retryStartsFromDefaults() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://api.example.com/users"))
+            let traceName = try #require(HTTPField.Name("X-Trace"))
+            let expectedTraces: [String?] = ["root.child", "root.child"]
+            let session = URLSession.stubbed(
+                NetworkStub(url, fail: URLError(.badServerResponse)),
+                NetworkStub(url, respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(headerFields: [traceName: "root"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut
+                .get(url) { $0.addingValue(($0.httpRequest.headerFields[traceName] ?? "") + ".child", forHTTPHeaderField: traceName) }
+                .retry(1)
+                .execute()
+
+            #expect(session.receivedRequests.map { $0.headerFields[traceName] } == expectedTraces)
+        }
+    }
+
+    @Test("Two clients built side by side with different configurations send to their own sessions with their own defaults")
+    func twoClientsKeepTheirConfigurations() async throws {
+        try await withTestContainer {
+            let weatherURL = try #require(URL(string: "https://weather.example.com/v2/forecast"))
+            let mapsURL = try #require(URL(string: "https://maps.example.com/tiles/1"))
+            let clientName = try #require(HTTPField.Name("X-Client"))
+            let expectedWeatherURLs: [String] = [weatherURL.absoluteString]
+            let expectedMapsURLs: [String] = [mapsURL.absoluteString]
+            let expectedWeatherClients: [String?] = ["weather"]
+            let expectedMapsClients: [String?] = ["maps"]
+            let weatherSession = URLSession.stubbed(NetworkStub(weatherURL, respond: StubbedResponse()))
+            let mapsSession = URLSession.stubbed(NetworkStub(mapsURL, respond: StubbedResponse()))
+            let weatherConfiguration = RESTServiceConfiguration(
+                baseURL: URL(string: "https://weather.example.com/v2/"),
+                headerFields: [clientName: "weather"],
+                session: weatherSession
+            )
+            let mapsConfiguration = RESTServiceConfiguration(
+                baseURL: URL(string: "https://maps.example.com/tiles/"),
+                headerFields: [clientName: "maps"],
+                session: mapsSession
+            )
+            Container.RESTService.useProduction()
+            let weatherClient = Container.RESTService(weatherConfiguration)
+            let mapsClient = Container.RESTService(mapsConfiguration)
+            let forecast = try #require(URL(string: "forecast"))
+            let tile = try #require(URL(string: "1"))
+
+            _ = try await weatherClient.get(forecast).execute()
+            _ = try await mapsClient.get(tile).execute()
+
+            let actualWeatherURLs: [String] = weatherSession.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actualWeatherURLs == expectedWeatherURLs)
+            #expect(weatherSession.receivedRequests.map { $0.headerFields[clientName] } == expectedWeatherClients)
+            let actualMapsURLs: [String] = mapsSession.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actualMapsURLs == expectedMapsURLs)
+            #expect(mapsSession.receivedRequests.map { $0.headerFields[clientName] } == expectedMapsClients)
+        }
+    }
+
+    @Test("An absolute URL to another origin than the base URL's gets none of the configured header fields")
+    func crossOriginAbsoluteURLGetsNoDefaults() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "https://evil.example.com/x"))
+            let expectedAuthorization: [String?] = [nil]
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            #expect(session.receivedRequests.map { $0.headerFields[.authorization] } == expectedAuthorization)
+        }
+    }
+
+    @Test("A // reference to another host gets none of the configured header fields")
+    func networkPathToAnotherHostGetsNoDefaults() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "//evil.example.com/x"))
+            let resolved = try #require(URL(string: "https://evil.example.com/x"))
+            let expectedAuthorization: [String?] = [nil]
+            let session = URLSession.stubbed(NetworkStub(resolved, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            #expect(session.receivedRequests.map { $0.headerFields[.authorization] } == expectedAuthorization)
+        }
+    }
+
+    @Test("An absolute URL to the base URL's origin, its default port written out and its host in capitals, gets the configured header fields")
+    func sameOriginAbsoluteURLGetsDefaults() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "https://API.example.com:443/status"))
+            let expectedAuthorization: [String?] = ["Bearer secret"]
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            #expect(session.receivedRequests.map { $0.headerFields[.authorization] } == expectedAuthorization)
+        }
+    }
+
+    @Test("Another port is another origin, so it gets none of the configured header fields")
+    func otherPortGetsNoDefaults() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "https://api.example.com:8443/status"))
+            let expectedAuthorization: [String?] = [nil]
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            #expect(session.receivedRequests.map { $0.headerFields[.authorization] } == expectedAuthorization)
+        }
+    }
+
+    @Test("With no base URL, the configured header fields go to every host")
+    func noBaseSendsDefaultsEverywhere() async throws {
+        try await withTestContainer {
+            let firstURL = try #require(URL(string: "https://api.example.com/users"))
+            let secondURL = try #require(URL(string: "http://other.example.org:8080/users"))
+            let expectedAuthorization: [String?] = ["Bearer secret", "Bearer secret"]
+            let session = URLSession.stubbed(
+                NetworkStub(firstURL, respond: StubbedResponse()),
+                NetworkStub(secondURL, respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(headerFields: [.authorization: "Bearer secret"], session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(firstURL).execute()
+            _ = try await sut.get(secondURL).execute()
+
+            #expect(session.receivedRequests.map { $0.headerFields[.authorization] } == expectedAuthorization)
+        }
+    }
+
+    @Test("A URL made relative to a relative URL of its own keeps that part when it resolves against the base URL")
+    func relativeToRelativeKeepsItsOwnBase() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
+            let url = try #require(URL(string: "b", relativeTo: URL(string: "a/")))
+            let expected = try #require(URL(string: "https://api.example.com/v1/a/b"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("The base URL's own query is dropped when a relative path resolves against it")
+    func baseQueryIsDropped() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/?key=1"))
+            let url = try #require(URL(string: "users"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/users"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative path starting with ../ climbs out of the base URL's directory")
+    func dotDotClimbsOutOfBase() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/users/"))
+            let url = try #require(URL(string: "../status"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/status"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A query-only reference keeps the base URL's whole path")
+    func queryOnlyKeepsBasePath() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/users"))
+            let url = try #require(URL(string: "?q=1"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/users?q=1"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative path resolves below a base URL with an empty path")
+    func emptyBasePath() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "http://localhost:8080"))
+            let url = try #require(URL(string: "users"))
+            let expected = try #require(URL(string: "http://localhost:8080/users"))
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
+    @Test("A relative URL resolved against a base URL without a scheme throws invalidRequest and sends nothing")
+    func baseWithoutSchemeThrows() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "api.example.com/v1/"))
+            let url = try #require(URL(string: "users"))
+            let anyURL = try #require(URL(string: "https://api.example.com/v1/users"))
+            let expectedReceived: [HTTPRequest] = []
+            let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            func get() async throws {
+                _ = try await sut.get(url).execute()
+            }
+
+            await #expect(throws: RESTServiceError.invalidRequest) { try await get() }
+
+            #expect(session.receivedRequests == expectedReceived)
+        }
+    }
+
+    @Test("A relative URL resolved against a base URL with a scheme but no host throws invalidRequest and sends nothing")
+    func baseWithoutHostThrows() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https:///v1/"))
+            let url = try #require(URL(string: "users"))
+            let anyURL = try #require(URL(string: "https://api.example.com/v1/users"))
+            let expectedReceived: [HTTPRequest] = []
+            let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            func get() async throws {
+                _ = try await sut.get(url).execute()
+            }
+
+            await #expect(throws: RESTServiceError.invalidRequest) { try await get() }
+
+            #expect(session.receivedRequests == expectedReceived)
+        }
+    }
+
+    @Test("A configured field with several values is replaced whole by the modifier's addingValue for its name")
+    func severalDefaultValuesOverridden() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://api.example.com/users"))
+            let expectedAccept: [String] = ["text/plain"]
+            var defaults = HTTPFields()
+            defaults.append(HTTPField(name: .accept, value: "application/json"))
+            defaults.append(HTTPField(name: .accept, value: "application/xml"))
+            let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(headerFields: defaults, session: session)
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url) { $0.addingValue("text/plain", forHTTPHeaderField: .accept) }.execute()
+
+            let actual = try #require(session.receivedRequests.first)
+            #expect(actual.headerFields[values: .accept] == expectedAccept)
+        }
+    }
+}

@@ -19,7 +19,7 @@ let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/x-sheep/swift-property-based", from: "2.0.1"),
     .package(url: "https://github.com/Kolos65/Mockable", .upToNextMinor(from: "0.6.5")),
     .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
-    .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.21"),
+    .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.23"),
     .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
     .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
 ]

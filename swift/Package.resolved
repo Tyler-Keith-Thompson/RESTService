@@ -1,5 +1,5 @@
 {
-  "originHash" : "66d74cb31ccf865bc3f08482c185e9aa91a8329d496024626ba0271e0ed49638",
+  "originHash" : "cbcf1d6ece6e33ab58c00f3559b87da5752f6dff92dbd3897663d8d6e236e408",
   "pins" : [
     {
       "identity" : "afluent",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Tyler-Keith-Thompson/DependencyInjection",
       "state" : {
-        "revision" : "9e31e450aacc7167d709124476e0216e990fe014",
-        "version" : "1.0.21"
+        "revision" : "0edad63688b019bd0eb7909edab2bdaf9d914c60",
+        "version" : "1.0.23"
       }
     },
     {

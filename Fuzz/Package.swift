@@ -23,7 +23,7 @@ let package = Package(
     dependencies: [
         .package(path: ".."),
         .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
-        .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.21"),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.23"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
         // Not API vocabulary: the fuzzer silences the client's logs.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),

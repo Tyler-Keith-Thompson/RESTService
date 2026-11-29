@@ -619,7 +619,7 @@
           "REPO_MAPPING:rules_swift_package_manager+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:rules_swift_package_manager+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_swift_package_manager+,cgrindel_bazel_starlib cgrindel_bazel_starlib+",
-          "FILE:@@//swift/Package.resolved 42784c24e4a89608034cfb915edee7f8a8951af1c415b92d816107608b8ce0ff"
+          "FILE:@@//swift/Package.resolved 0c1850b508b6e5bcfc2e614e783ed2000c523034e2db751388ad19a90a6426b1"
         ],
         "generatedRepoSpecs": {
           "swift_deps_info": {
@@ -751,9 +751,9 @@
             "repoRuleId": "@@rules_swift_package_manager+//swiftpkg/internal:swift_package.bzl%swift_package",
             "attributes": {
               "bazel_package_name": "swiftpkg_dependencyinjection",
-              "commit": "9e31e450aacc7167d709124476e0216e990fe014",
+              "commit": "0edad63688b019bd0eb7909edab2bdaf9d914c60",
               "remote": "https://github.com/Tyler-Keith-Thompson/DependencyInjection",
-              "version": "1.0.21",
+              "version": "1.0.23",
               "env": {},
               "env_inherit": [],
               "cached_json_directory": "",

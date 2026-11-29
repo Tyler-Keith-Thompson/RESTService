@@ -17,9 +17,9 @@ struct RESTServiceGetTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expected = Response(body: Data(#"[{"id":1}]"#.utf8), httpResponse: HTTPResponse(status: .ok))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok, body: expected.body)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.get(url).execute()
 
@@ -35,9 +35,9 @@ struct RESTServiceGetTests {
             let expectedAfterFirst: Int = 1
             let expectedAfterSecond: Int = 2
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let work = sut.get(url)
             let actualBefore = session.receivedRequests.count
@@ -59,9 +59,9 @@ struct RESTServiceGetTests {
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
             let execution = Task { try await sut.get(url).execute() }
             try await gate.requestReceived()
 
@@ -82,9 +82,9 @@ struct RESTServiceGetTests {
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
             let work = sut.get(url)
             let execution = Task { try await work.execute() }
             try await gate.requestReceived()
@@ -112,9 +112,9 @@ struct RESTServiceGetTests {
             let expectedMethods: [HTTPRequest.Method] = [.get]
             let expectedURLs: [URL?] = [url]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
 
@@ -132,9 +132,9 @@ struct RESTServiceGetTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expected = Response(body: Data("failure".utf8), httpResponse: HTTPResponse(status: status))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: status, body: expected.body)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.get(url).execute()
 
@@ -148,9 +148,9 @@ struct RESTServiceGetTests {
             let url = try #require(URL(string: "https://example.com/users/1"))
             let expected = Response(body: Data(), httpResponse: HTTPResponse(status: .noContent))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .noContent)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.get(url).execute()
 
@@ -168,9 +168,9 @@ struct RESTServiceGetTests {
             let expectedRetryAfter: String = "120"
             let stubbedFields: HTTPFields = [.contentType: expectedContentType, .eTag: expectedETag, retryAfter: expectedRetryAfter]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: stubbedFields)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.get(url).execute().httpResponse.headerFields
 
@@ -187,9 +187,9 @@ struct RESTServiceGetTests {
             let expectedAuthorization: String = "Bearer token"
             let expectedAccept: String = "application/json"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url) {
                 $0.addingValue(expectedAuthorization, forHTTPHeaderField: .authorization)
@@ -209,9 +209,9 @@ struct RESTServiceGetTests {
             let unstubbedURL = try #require(URL(string: "https://example.com/teams"))
             let expectedCode = URLError.Code.resourceUnavailable
             let session = URLSession.stubbed(NetworkStub(stubbedURL, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func getUnstubbed() async throws {
                 _ = try await sut.get(unstubbedURL).execute()
@@ -231,9 +231,9 @@ struct RESTServiceGetTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func getWithFailingModifier() async throws {
                 _ = try await sut.get(url) { _ in throw ModifierFailure() }.execute()
@@ -252,9 +252,9 @@ struct RESTServiceGetTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expected = Response(body: Data("users".utf8), httpResponse: HTTPResponse(status: .ok))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected.body)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.get(hostless) { request in
                 var request = request
@@ -278,9 +278,9 @@ struct RESTServiceGetTests {
             let url = try #require(URL(string: urlString))
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func getWithFailingModifier() async throws {
                 _ = try await sut.get(url) { _ in throw ModifierFailure() }.execute()
@@ -299,9 +299,9 @@ struct RESTServiceGetTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func getWithoutScheme() async throws {
                 _ = try await sut.get(url) { request in
@@ -328,9 +328,9 @@ struct RESTServiceGetTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func get() async throws {
                 _ = try await sut.get(url).execute()

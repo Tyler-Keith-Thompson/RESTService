@@ -18,9 +18,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [.get]
             let expectedBodies: [Data] = [Data()]
             let session = URLSession.stubbed(NetworkStub(url, method: .get, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.get(url).execute()
 
@@ -35,9 +35,9 @@ struct RESTServiceMethodTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedMethods: [HTTPRequest.Method] = [.head]
             let session = URLSession.stubbed(NetworkStub(url, method: .head, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.head(url).execute()
 
@@ -56,9 +56,9 @@ struct RESTServiceMethodTests {
             let session = URLSession.stubbed(
                 NetworkStub(url, method: .head, respond: StubbedResponse(status: .ok, headerFields: fields, body: Data("not content".utf8)))
             )
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.head(url).execute()
 
@@ -76,9 +76,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [.head]
             let expectedBody = Data()
             let session = URLSession.stubbed(NetworkStub(url, method: .head, respond: StubbedResponse(body: Data("not content".utf8))))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.get(url) { request in
                 var request = request
@@ -99,9 +99,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [.post]
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.post(url, body: body).execute()
 
@@ -118,9 +118,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [.put]
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.put(url, body: body).execute()
 
@@ -137,9 +137,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [.patch]
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .patch, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.patch(url, body: body).execute()
 
@@ -154,9 +154,9 @@ struct RESTServiceMethodTests {
             let url = try #require(URL(string: "https://example.com/users/1"))
             let expectedMethods: [HTTPRequest.Method] = [.delete]
             let session = URLSession.stubbed(NetworkStub(url, method: .delete, respond: StubbedResponse(status: .noContent)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.delete(url).execute()
 
@@ -173,9 +173,9 @@ struct RESTServiceMethodTests {
             let session = URLSession.stubbed(
                 NetworkStub(url, method: .options, respond: StubbedResponse(status: .noContent, headerFields: [.allow: expectedAllow]))
             )
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             let actual = try await sut.options(url).execute()
 
@@ -190,9 +190,9 @@ struct RESTServiceMethodTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedMethods: [HTTPRequest.Method] = [.trace]
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.trace(url).execute()
 
@@ -208,9 +208,9 @@ struct RESTServiceMethodTests {
             let expectedAuthority: String = "proxy.example.com:8443"
             let expectedPath: String = "/tunnel"
             let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.connect(url).execute()
 
@@ -228,9 +228,9 @@ struct RESTServiceMethodTests {
             let proxyAuthorization = try #require(HTTPField.Name("Proxy-Authorization"))
             let expectedProxyAuthorization: String = "Basic dXNlcjpwdw=="
             let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.connect(url) { $0.addingValue(expectedProxyAuthorization, forHTTPHeaderField: proxyAuthorization) }.execute()
 
@@ -245,9 +245,9 @@ struct RESTServiceMethodTests {
             let purge = try #require(HTTPRequest.Method("PURGE"))
             let expectedMethods: [String] = ["PURGE"]
             let session = URLSession.stubbed(NetworkStub(url, method: purge, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.request(url, method: purge).execute()
 
@@ -264,9 +264,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [report]
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: report, respond: StubbedResponse(status: .init(code: 207))))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.request(url, method: report, body: body).execute()
 
@@ -283,9 +283,9 @@ struct RESTServiceMethodTests {
             let expectedContentType: String = "application/json"
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.post(url, body: body) { $0.addingValue(expectedContentType, forHTTPHeaderField: .contentType) }.execute()
 
@@ -301,9 +301,9 @@ struct RESTServiceMethodTests {
             let expectedMethods: [HTTPRequest.Method] = [.post]
             let expectedBodies: [Data] = [Data()]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.post(url, body: body).execute()
 
@@ -319,9 +319,9 @@ struct RESTServiceMethodTests {
             let body = Data([0])
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.put(url, body: body).execute()
 
@@ -336,9 +336,9 @@ struct RESTServiceMethodTests {
             let body = Data("event".utf8)
             let expectedBodies: [Data] = [body, body]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
             let work = sut.post(url, body: body)
 
             _ = try await work.execute()
@@ -355,9 +355,9 @@ struct RESTServiceMethodTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func optionsForServer() async throws {
                 _ = try await sut.options(url) { request in
@@ -382,9 +382,9 @@ struct RESTServiceMethodTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func requestWithoutPath() async throws {
                 _ = try await sut.request(url, method: method, body: nil) { request in
@@ -407,9 +407,9 @@ struct RESTServiceMethodTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func connectWithoutAuthority() async throws {
                 _ = try await sut.connect(url) { request in
@@ -434,9 +434,9 @@ struct RESTServiceMethodTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func requestWithoutAuthority() async throws {
                 _ = try await sut.request(url, method: method, body: nil) { request in
@@ -462,9 +462,9 @@ struct RESTServiceMethodTests {
                 NetworkStub(url, method: .connect, respond: StubbedResponse()),
                 NetworkStub(try #require(URL(string: "wss://example.com/chat")), method: .get, respond: StubbedResponse())
             )
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func connectExtended() async throws {
                 _ = try await sut.connect(url) { request in
@@ -489,9 +489,9 @@ struct RESTServiceMethodTests {
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func send() async throws {
                 _ = try await sut.request(url, method: method, body: Data("body".utf8)).execute()

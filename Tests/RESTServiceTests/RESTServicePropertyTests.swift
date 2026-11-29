@@ -1,6 +1,8 @@
 // Property tests against a naive reference: the request the stub sees is the method and body
 // asked for, and whatever the stub answers is the response, field for field, except that a HEAD
-// response has no body.
+// response has no body; and the header fields sent are the configured ones (none for another
+// origin than the base URL's) changed by the modifier's, as a dictionary keyed by lowercased name
+// models them.
 
 import Afluent
 import DependencyInjection
@@ -52,17 +54,75 @@ struct RESTServicePropertyTests {
                 let session = URLSession.stubbed(
                     NetworkStub(url, method: method, respond: StubbedResponse(status: .init(code: status), headerFields: fields, body: body))
                 )
-                // A container per iteration, so each registration is dropped with it rather than
-                // stacking on the test container's for the rest of the check.
-                try await withNestedContainer {
-                    Container.urlSession.register { session }
-                    let sut = Container.RESTService()
+                let configuration = RESTServiceConfiguration(session: session)
+                let sut = Container.RESTService(configuration)
 
-                    let actual = try await sut.request(url, method: method, body: requestBody).execute()
+                let actual = try await sut.request(url, method: method, body: requestBody).execute()
 
-                    #expect(actual == expected)
-                    #expect(session.receivedRequests.map(\.method) == expectedMethods)
-                    #expect(session.receivedBodies == expectedBodies)
+                #expect(actual == expected)
+                #expect(session.receivedRequests.map(\.method) == expectedMethods)
+                #expect(session.receivedBodies == expectedBodies)
+            }
+        }
+    }
+
+    @Test("The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are", .tags(.randomized))
+    func defaultHeaderFieldsSeedTheRequest() async throws {
+        // Two spellings of one name, so a modifier's field replaces a default whatever its case.
+        let names: [HTTPField.Name] = [
+            try #require(HTTPField.Name("X-One")), try #require(HTTPField.Name("x-one")), try #require(HTTPField.Name("X-Two")), .accept,
+        ]
+        let modelKeys: [String] = ["accept", "x-one", "x-two"]
+        let defaultValues = Gen.letterOrNumber.string(of: 1 ... 8).optional().array(of: names.count)
+        let changedNames = Gen.int(in: 0 ... names.count - 1).array(of: 0 ... 6)
+        let changedValues = Gen.letterOrNumber.string(of: 1 ... 8).optional().array(of: 6)
+        let url = try #require(URL(string: "https://example.com/users"))
+        // Each the base URL, the URL asked for, and whether the request is for the base's origin;
+        // every one sends to `url`.
+        let targets: [(baseURL: URL?, requested: URL, sameOrigin: Bool)] = [
+            (nil, url, true),
+            (URL(string: "https://example.com/"), try #require(URL(string: "users")), true),
+            (URL(string: "https://EXAMPLE.com:443/v1/"), url, true),
+            (URL(string: "https://api.example.org/"), url, false),
+            (URL(string: "http://example.com/"), try #require(URL(string: "https://example.com/users")), false),
+        ]
+        let target = Gen.int(in: 0 ... targets.count - 1)
+        await withTestContainer {
+            Container.RESTService.useProduction()
+
+            await propertyCheck(count: 200, input: defaultValues, changedNames, changedValues, target) { defaultValues, changedNames, changedValues, target in
+                let (baseURL, requested, sameOrigin) = targets[target]
+                var defaults = HTTPFields()
+                var expected: [String: String] = [:]
+                for (name, value) in zip(names, defaultValues) {
+                    defaults[name] = value
+                    // Fields for another origin than the base's start with none of the defaults.
+                    if sameOrigin {
+                        expected[name.canonicalName] = value
+                    }
+                }
+                // A nil value removes the field.
+                let changes: [(name: HTTPField.Name, value: String?)] = zip(changedNames, changedValues).map { (names[$0], $1) }
+                for change in changes {
+                    expected[change.name.canonicalName] = change.value
+                }
+                let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
+                let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, session: session)
+                let sut = Container.RESTService(configuration)
+
+                _ = try await sut.get(requested) { request in
+                    var request = request
+                    for change in changes {
+                        request.httpRequest.headerFields[change.name] = change.value
+                    }
+                    return request
+                }.execute()
+
+                let sent = try #require(session.receivedRequests.first)
+                for key in modelKeys {
+                    let name = try #require(HTTPField.Name(key))
+                    let actual = sent.headerFields[name]
+                    #expect(actual == expected[key])
                 }
             }
         }

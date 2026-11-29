@@ -35,9 +35,9 @@ struct RESTServiceRequestModifierTests {
                 NetworkStub(url, fail: URLError(.badServerResponse)),
                 NetworkStub(url, respond: StubbedResponse(body: expected.body))
             )
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
             let headerValue = HeaderValue(firstValue)
 
             let actual = try await sut
@@ -63,9 +63,9 @@ struct RESTServiceRequestModifierTests {
             let body = Data(#"{"name":"Ada"}"#.utf8)
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.post(url, body: nil) {
                 $0.addingValue(expectedAccept, forHTTPHeaderField: .accept)
@@ -87,9 +87,9 @@ struct RESTServiceRequestModifierTests {
             let body = Data("Ada".utf8)
             let expectedBodies: [Data] = [Data("Ada Lovelace".utf8)]
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.put(url, body: body) { $0.addingData(($0.body ?? Data()) + Data(" Lovelace".utf8)) }.execute()
 
@@ -103,9 +103,9 @@ struct RESTServiceRequestModifierTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedBodies: [Data] = [Data()]
             let session = URLSession.stubbed(NetworkStub(url, method: .patch, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             _ = try await sut.patch(url, body: Data("body".utf8)) { request in
                 var request = request
@@ -124,9 +124,9 @@ struct RESTServiceRequestModifierTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let expectedReceived: [HTTPRequest] = []
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func postWithFailingModifier() async throws {
                 _ = try await sut.post(url, body: nil) { request -> Request in
@@ -148,9 +148,9 @@ struct RESTServiceRequestModifierTests {
             let expectedCode = URLError.Code.notConnectedToInternet
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.notConnectedToInternet)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
-            let sut = Container.RESTService()
+            let sut = Container.RESTService(configuration)
 
             func get() async throws {
                 _ = try await sut.get(url).execute()

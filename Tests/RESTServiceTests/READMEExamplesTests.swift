@@ -8,9 +8,9 @@ import RESTService
 import RESTServiceTestSupport
 import Testing
 
-// README, Usage: from here to the end of `profile(at:token:)`.
-func profile(at url: URL, token: String) async throws -> Response {
-    try await Container.RESTService()
+// README, Usage: from here to the end of `profile(at:token:configuration:)`.
+func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Response {
+    try await Container.RESTService(configuration)
         .get(url) { $0.addingValue("Bearer \(token)", forHTTPHeaderField: .authorization) }
         .execute()
 }
@@ -25,10 +25,10 @@ struct READMEExamplesTests {
             let token: String = "secret"
             let expectedAuthorization: String = "Bearer secret"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected.body)))
-            Container.urlSession.register { session }
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
 
-            let actual = try await profile(at: url, token: token)
+            let actual = try await profile(at: url, token: token, configuration: configuration)
 
             #expect(actual == expected)
             #expect(session.receivedRequests.first?.headerFields[.authorization] == expectedAuthorization)

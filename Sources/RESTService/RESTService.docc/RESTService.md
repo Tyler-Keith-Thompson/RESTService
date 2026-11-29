@@ -11,14 +11,19 @@ DependencyInjection for its default client.
 import RESTService
 ```
 
-Resolve the client from ``DependencyInjection/Container/RESTService`` and call the method you
-need: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and
+Resolve a client from ``DependencyInjection/Container/RESTService``, passing its
+``RESTServiceConfiguration``, and call the method you need: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and
 the rest of the methods RFC 9110 names. For any other method, extension methods included, call
 ``RESTService/request(_:method:body:requestModifier:)``. The work a method returns sends nothing
 until it is executed, and every status comes back as a ``Response``. It throws only when no
 response arrives: a ``RESTServiceError`` says why, and cancelled work throws `CancellationError`.
-The client sends its requests over the session
-``DependencyInjection/Container/urlSession`` resolves to.
+The configuration holds a base URL that relative URLs resolve against, header fields requests
+start with, and the session requests go over. Each client keeps the configuration it was built
+with, so clients with different configurations work side by side.
+
+```swift
+let client = Container.RESTService(RESTServiceConfiguration(session: session))
+```
 
 ### Changing a request
 
@@ -59,14 +64,15 @@ do {
 }
 ```
 
-### Sessions for one service
+### A service with its own configuration
 
-A service whose requests need a configuration of their own declares a session factory of its own,
-then resolves its client in a nested container where ``DependencyInjection/Container/urlSession``
-returns that session. The client keeps that session; clients resolved elsewhere keep theirs.
+A service built on the client holds one, built in its initializer from the configuration its
+requests share. The injection macros don't take a factory's parameter, so the initializer calls
+the factory itself.
 
 ```swift
 import Foundation
+import HTTPTypes
 import RESTService
 
 extension Container {
@@ -82,17 +88,31 @@ struct WeatherService {
     let restService: any RESTService
 
     init() {
-        // Resolved here, outside the closure, so every client shares one session.
-        let session = Container.weatherSession()
-        restService = withNestedContainer {
-            Container.urlSession.register { session }
-            return Container.RESTService()
-        }
+        restService = Container.RESTService(RESTServiceConfiguration(
+            baseURL: URL(string: "https://weather.example.com/v2/"),
+            headerFields: [.accept: "application/json"],
+            session: Container.weatherSession()
+        ))
     }
 }
 ```
 
-The service's tests register a stubbed session on `Container.weatherSession`.
+The service then asks for `URL(string: "forecast")`, which goes to
+`https://weather.example.com/v2/forecast`. A base URL resolves a relative URL as RFC 3986
+describes, so a base that doesn't end in a slash loses its last path segment:
+`https://weather.example.com/v2` with `forecast` gives `https://weather.example.com/forecast`. The
+base's own query is dropped. A URL with a scheme ignores the base.
+
+The default header fields go only to the base URL's origin: its scheme, host and port, with a
+missing port read as the scheme's default. A request to any other server, through an absolute URL
+or a `//host` reference, starts without them, so a default `Authorization` stays with the service
+it belongs to. Without a base URL, every request gets them. A request modifier receives the
+default header fields in the ``Request``, so it can replace one by setting a field with the same
+name, or remove one.
+
+The service's tests either register a mock client for every configuration,
+`Container.RESTService.register { _ in mock }`, or call `Container.RESTService.useProduction()`
+and register a stubbed session on `Container.weatherSession`.
 
 ## Topics
 
@@ -141,4 +161,4 @@ The service's tests register a stubbed session on `Container.weatherSession`.
 ### Registrations
 
 - ``DependencyInjection/Container/RESTService``
-- ``DependencyInjection/Container/urlSession``
+- ``RESTServiceConfiguration``

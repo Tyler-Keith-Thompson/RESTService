@@ -13,7 +13,8 @@ import Logging
 struct _RESTService: RESTService {
     private static let logger = Logger(label: "RESTService._RESTService")
 
-    @ConstructorInjected(Container.urlSession) var urlSession: URLSession
+    /// The base URL, default header fields and session this client sends its requests with.
+    let configuration: RESTServiceConfiguration
 
     func request(
         _ url: URL,
@@ -21,11 +22,26 @@ struct _RESTService: RESTService {
         body: Data?,
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<Response> {
-        let urlSession = urlSession
+        let urlSession = configuration.session
+        // Resolved once, here, rather than in the work: it depends on the URL and the
+        // configuration alone, so every execution gets the same target, and the log names the
+        // host the request goes to. Whether it can be sent is still checked in the work.
+        let target = url.resolved(against: configuration.baseURL)
+        // With a base URL, the default fields (an Authorization, say) go only to the base's
+        // origin, so an absolute URL or a `//host` reference to another server never receives
+        // them. Documenting that they go everywhere was rejected: a leaked token can't be
+        // recalled. With no base there is no origin to compare, so they go to every request.
+        let sendsDefaults = configuration.baseURL.map { target.hasSameOrigin(as: $0) } ?? true
+        let headerFields = sendsDefaults ? configuration.headerFields : [:]
         // The method and host alone: a path, query or header fields may carry user data (an account
         // ID, an email address), and swift-log has no redaction.
-        let requested: Logger.Metadata = ["method": "\(method.rawValue)", "host": "\(url.host ?? "")"]
-        return DeferredTask { try await requestModifier(Request(body: body, httpRequest: try HTTPRequest(method: method, checking: url))) }
+        let requested: Logger.Metadata = ["method": "\(method.rawValue)", "host": "\(target.host ?? "")"]
+        // The default header fields seed the request the modifier receives, inside the work so
+        // every retry starts from them again, and so the modifier can replace or remove one.
+        // Merging them in after the modifier was rejected: no modifier could then remove one.
+        return DeferredTask {
+            try await requestModifier(Request(body: body, httpRequest: try HTTPRequest(method: method, checking: target, headerFields: headerFields)))
+        }
             .tryMap { try URLRequest(sending: $0) }
             .flatMap { request in
                 urlSession.deferredDataTask(for: request)
@@ -46,22 +62,75 @@ struct _RESTService: RESTService {
     }
 }
 
+// The configuration is the factory's parameter, so each client carries its own and clients with
+// different configurations live side by side. A configuration (or session) registered on a
+// factory of its own was rejected: it gives one configuration per container, not per client.
+// Consumers resolve the client by calling the factory in their init, as DependencyInjection's
+// injection macros (`@Injected`, `@ConstructorInjected`) don't support parameterized factories;
+// once they do, a consumer could declare it with one.
 extension Container {
-    /// The default ``RESTService/RESTService``, sending its requests over ``urlSession``.
+    /// The default ``RESTService/RESTService``, sending its requests with the configuration it
+    /// is resolved with.
     ///
-    /// Each resolution builds a client over the session ``urlSession`` resolves to then; clients
-    /// hold no other state.
-    public static let RESTService = Factory { _RESTService() as RESTService }
+    /// Each resolution builds a client with that configuration's base URL, default header
+    /// fields and session; clients hold no other state. Pass `RESTServiceConfiguration()` for
+    /// no base URL, no default fields and `URLSession.shared`:
+    ///
+    /// ```swift
+    /// let client = Container.RESTService(RESTServiceConfiguration(session: session))
+    /// ```
+    ///
+    /// Tests register a mock for every configuration with `register { _ in mock }`, or resolve
+    /// the real client with `useProduction()` and a stubbed session in the configuration.
+    public static let RESTService = Factory { (configuration: RESTServiceConfiguration) in
+        _RESTService(configuration: configuration) as RESTService
+    }
 }
 
 extension HTTPRequest {
     // HTTPTypes traps on a URL without a scheme (and on Linux on one URLComponents can't read),
     // so the URL is checked here, where a caller gets an error instead.
-    fileprivate init(method: Method, checking url: URL) throws(RESTServiceError) {
+    fileprivate init(method: Method, checking url: URL, headerFields: HTTPFields) throws(RESTServiceError) {
         guard url.scheme != nil, URLComponents(url: url, resolvingAgainstBaseURL: true)?.string != nil else {
             throw .invalidRequest
         }
-        self.init(method: method, url: url)
+        self.init(method: method, url: url, headerFields: headerFields)
+    }
+}
+
+extension URL {
+    // A URL without a scheme is a relative reference, resolved against the base as RFC 3986 §5.2
+    // says, which Foundation's `URL(string:relativeTo:)` implements. One that can't be resolved,
+    // or has no base to resolve against, is returned as it is, and the scheme check above throws.
+    // The whole reference, `absoluteString`, so a URL made `relativeTo:` a relative URL of its
+    // own keeps that part (`b` relative to `a/` resolves as `a/b`).
+    fileprivate func resolved(against base: URL?) -> URL {
+        guard scheme == nil, let base, let resolved = URL(string: absoluteString, relativeTo: base) else { return self }
+        return resolved.absoluteURL
+    }
+
+    // RFC 6454 origins: scheme and host compared case-insensitively, and a missing port taken as
+    // the scheme's default, so `https://api.example.com:443` is the origin of
+    // `https://api.example.com`.
+    fileprivate func hasSameOrigin(as other: URL) -> Bool {
+        Origin(self) == Origin(other)
+    }
+}
+
+private struct Origin: Equatable {
+    var scheme: String?
+    var host: String?
+    var port: Int?
+
+    init(_ url: URL) {
+        scheme = url.scheme?.lowercased()
+        host = url.host?.lowercased()
+        let defaultPort: Int? = switch scheme {
+        case "http": 80
+        case "https": 443
+        default: nil
+        }
+        port = url.port ?? defaultPort
     }
 }
 
@@ -74,6 +143,9 @@ extension URLRequest {
         // wss: URL, which would send a method other than the one asked for, and a data task can't
         // carry any extended CONNECT's stream; so every one throws rather than being rewritten.
         guard request.httpRequest.extendedConnectProtocol == nil else { throw .invalidRequest }
+        // An empty authority (`https:///users`) names no host. Apple's URLRequest bridge refuses
+        // it, but on Linux it builds a URL that a session would try to send.
+        guard request.httpRequest.authority?.isEmpty != true else { throw .invalidRequest }
         guard var urlRequest = URLRequest(httpRequest: request.httpRequest) ?? URLRequest(connecting: request.httpRequest) else {
             throw .invalidRequest
         }
