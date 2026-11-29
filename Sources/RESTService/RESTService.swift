@@ -84,7 +84,11 @@ public protocol RESTService: Sendable {
     /// credentials in the URL are not sent (set an `Authorization` field in `requestModifier`).
     /// A URL without a scheme resolves against the configuration's
     /// ``RESTServiceConfiguration/baseURL``, and a request to the base's origin (or any request,
-    /// with no base) starts with the configuration's ``RESTServiceConfiguration/headerFields``.
+    /// with no base) starts with the configuration's ``RESTServiceConfiguration/headerFields``,
+    /// unless it is a TRACE. A TRACE's response echoes the request, and RFC 9110 §9.3.8 says a
+    /// client MUST NOT generate fields with sensitive data in one, so it starts with none, and
+    /// when `requestModifier` turns another method into TRACE, every default it was handed and
+    /// still returns, name and value alike, is removed; fields it set itself are sent.
     /// The method is sent as given, so an extension method such as `PURGE`
     /// (`HTTPRequest.Method("PURGE")`) reaches the server unchanged.
     ///
@@ -101,7 +105,10 @@ public protocol RESTService: Sendable {
     ///   - body: The request's body; `nil` for none. URLSession sends a `nil` body and an empty one alike. Content on a GET or HEAD
     ///     has no defined meaning (RFC 9110 §9.3.1, §9.3.2), and URLSession refuses a GET with a
     ///     non-empty body: the work throws ``RESTServiceError/transportFailed(_:)`` with
-    ///     `URLError(.dataLengthExceedsMaximum)`.
+    ///     `URLError(.dataLengthExceedsMaximum)`. A client MUST NOT send content in a TRACE
+    ///     (RFC 9110 §9.3.8), so when the request sent is a TRACE, a non-empty body throws
+    ///     ``RESTServiceError/invalidRequest`` and nothing is sent; an empty one is no content
+    ///     (§6.4) and is sent as `nil` is.
     ///   - requestModifier: Runs on every execution, before the request is sent, given the
     ///     request built from `url`, `method` and the configuration's header fields. It may change
     ///     any of them; the method, target and header fields it returns are the ones sent.
@@ -115,7 +122,8 @@ public protocol RESTService: Sendable {
     ///     base URL, or when the request `requestModifier` returns has no scheme, host or path (so
     ///     the modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is an
     ///     extended CONNECT (one with `extendedConnectProtocol` set, such as a WebSocket
-    ///     handshake), none of which URLSession can send as a data task;
+    ///     handshake), none of which URLSession can send as a data task, or is a TRACE with a
+    ///     non-empty `body` (RFC 9110 §9.3.8);
     ///   - whatever `requestModifier` throws, unchanged;
     ///   - ``RESTServiceError/transportFailed(_:)`` with the session's `URLError` when the request
     ///     fails, such as `URLError(.timedOut)` or `URLError(.notConnectedToInternet)`;

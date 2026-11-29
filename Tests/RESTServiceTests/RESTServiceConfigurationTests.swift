@@ -245,12 +245,12 @@ struct RESTServiceConfigurationTests {
         }
     }
 
-    @Test("The configured header fields are sent with every method")
+    @Test("The configured header fields are sent with every method but TRACE")
     func defaultsApplyToEveryMethod() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://api.example.com/users"))
             let methods: [HTTPRequest.Method] = [
-                .get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, try #require(HTTPRequest.Method("PURGE")),
+                .get, .head, .post, .put, .patch, .delete, .options, .connect, try #require(HTTPRequest.Method("PURGE")),
             ]
             let expectedAccept: [String?] = methods.map { _ in "application/json" }
             let expectedMethods = methods
@@ -263,8 +263,7 @@ struct RESTServiceConfigurationTests {
                 NetworkStub(url, method: methods[5], respond: StubbedResponse()),
                 NetworkStub(url, method: methods[6], respond: StubbedResponse()),
                 NetworkStub(url, method: methods[7], respond: StubbedResponse()),
-                NetworkStub(url, method: methods[8], respond: StubbedResponse()),
-                NetworkStub(url, method: methods[9], respond: StubbedResponse())
+                NetworkStub(url, method: methods[8], respond: StubbedResponse())
             )
             let configuration = RESTServiceConfiguration(headerFields: [.accept: "application/json"], session: session)
             Container.RESTService.useProduction()

@@ -234,6 +234,12 @@ it belongs to. Without a base URL, every request gets them. A request modifier r
 default header fields in the `HTTPRequest`, so it can replace one by setting a field with the same
 name, or remove one.
 
+A TRACE never gets the default header fields, because its response echoes the request back, and
+RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored
+credentials, in one. When a request modifier turns another method into TRACE, the defaults it
+still returns unchanged are removed, and the fields it set itself are sent. A TRACE can't carry a
+body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing.
+
 The service's tests either register a mock client for every configuration,
 `Container.RESTService.register { _ in mock }`, or call `Container.RESTService.useProduction()`
 and register a stubbed session on `Container.weatherSession`. A mock answers with an error status

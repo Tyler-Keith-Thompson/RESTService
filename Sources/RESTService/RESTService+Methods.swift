@@ -10,7 +10,8 @@ extension RESTService {
     /// - Parameters:
     ///   - url: The URL to send the request to.
     ///   - method: The request's method.
-    ///   - body: The request's body; none by default.
+    ///   - body: The request's body; none by default. A TRACE can't carry one (RFC 9110 §9.3.8):
+    ///     a non-empty body makes the work throw ``RESTServiceError/invalidRequest``.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does.
@@ -190,6 +191,11 @@ extension RESTService {
 
     /// A TRACE request to `url`, changed by `requestModifier` before it is sent.
     ///
+    /// The response to a TRACE echoes the request, so it starts with none of the configuration's
+    /// ``RESTServiceConfiguration/headerFields`` (RFC 9110 §9.3.8: a client MUST NOT generate
+    /// fields with sensitive data in one); a field `requestModifier` sets is sent. It carries no
+    /// body.
+    ///
     /// - Parameters:
     ///   - url: The URL to send the request to.
     ///   - requestModifier: Runs on every execution, before the request is sent.
@@ -201,6 +207,10 @@ extension RESTService {
     }
 
     /// A TRACE request to `url`, sent unchanged.
+    ///
+    /// The response to a TRACE echoes the request, so it carries none of the configuration's
+    /// ``RESTServiceConfiguration/headerFields`` (RFC 9110 §9.3.8: a client MUST NOT generate
+    /// fields with sensitive data in one), and no body.
     ///
     /// - Parameter url: The URL to send the request to.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and

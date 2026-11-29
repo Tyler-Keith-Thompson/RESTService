@@ -24,7 +24,8 @@ struct RESTServicePropertyTests {
         // holds unchanged (no surrounding whitespace).
         let names: [HTTPField.Name] = [.contentType, .eTag, .cacheControl, .lastModified, try #require(HTTPField.Name("X-Request-ID"))]
         // GET is drawn without a body. The stub receives a GET body (the fuzzer sends them), but
-        // a real socket refuses one, so this check keeps to requests a server could see.
+        // a real socket refuses one, so this check keeps to requests a server could see. TRACE is
+        // too, as a TRACE with content throws (RESTServiceTraceTests).
         let methods: [HTTPRequest.Method] = [
             .get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, try #require(HTTPRequest.Method("PURGE")),
         ]
@@ -40,7 +41,7 @@ struct RESTServicePropertyTests {
 
             await propertyCheck(count: 200, input: method, requestBody, status, body, values, present) { method, requestBody, status, body, values, present in
                 let method = methods[method]
-                let requestBody = method == .get ? nil : requestBody
+                let requestBody = method == .get || method == .trace ? nil : requestBody
                 var fields = HTTPFields()
                 for index in names.indices where present[index] {
                     fields[names[index]] = values[index]

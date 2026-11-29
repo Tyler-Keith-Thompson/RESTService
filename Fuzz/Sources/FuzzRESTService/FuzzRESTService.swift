@@ -5,16 +5,19 @@
 // extension token), a body or none, a request modifier, the stub's answer (an HTTP response, a
 // plain URLResponse or a transport failure) and a configuration: a base URL or none, and default
 // header fields, which only a request for the base's origin (or any, with no base)
-// starts with. A modifier may be a chain of settings and removals of a header field, which is
-// first checked step by step against a model (the fields as an array, starting from the defaults,
-// where setting a name overwrites its first field and drops the rest and removing one drops them
-// all), leaving each earlier request unchanged.
+// starts with, and never a TRACE (RFC 9110 §9.3.8). A modifier may be a chain of settings and
+// removals of a header field, which is first checked step by step against a model (the fields as
+// an array, starting from the defaults, where setting a name overwrites its first field and drops
+// the rest and removing one drops them all), leaving each earlier request unchanged; or that chain
+// followed by turning the request into a TRACE, after which every field still holding a default's
+// name and value is gone.
 // The work must send nothing before it is executed; a URL without a scheme must resolve against
 // the base URL as RFC 3986 does (the base's scheme and host, inside its directory unless the path
 // starts with a slash or climbs), and with no base throw RESTServiceError.invalidRequest
 // before the modifier runs; a throwing modifier's error must reach the caller; a request left
-// without a scheme or host after the modifier must throw invalidRequest; none of those sends
-// anything. Otherwise exactly one request reaches the session; a transport failure throws
+// without a scheme or host after the modifier must throw invalidRequest, and so must a TRACE (asked
+// for, or made by the modifier) with a non-empty body, while an empty body is no content and is
+// sent; none of those sends anything. Otherwise exactly one request reaches the session; a transport failure throws
 // transportFailed with its code (URLError(.cancelled) too, as no task is cancelled), and a plain
 // URLResponse throws notHTTPResponse. Answered with HTTP, the request has the method asked for
 // (or the modifier's), to the host, carrying the modelled fields (and no field removed or never
@@ -86,7 +89,7 @@ enum FuzzRESTService {
     static let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, HTTPRequest.Method("PURGE")!]
 
     enum Modifier: CaseIterable {
-        case none, addField, setPath, setAuthority, removeScheme, removeAuthority, makeHead, fail, chain
+        case none, addField, setPath, setAuthority, removeScheme, removeAuthority, makeHead, fail, chain, chainThenTrace
     }
 
     /// One change in a chain a modifier makes to the request's header fields.
@@ -105,7 +108,7 @@ enum FuzzRESTService {
         let method = methods[input.int(below: methods.count)]
         let requestBody = input.int(below: 2) == 1 ? Data((0 ..< input.int(in: 0 ... 16)).map { _ in UInt8(input.byte()) }) : nil
         let modifier = Modifier.allCases[input.int(below: Modifier.allCases.count)]
-        let steps: [Step] = modifier != .chain ? [] : (0 ..< input.int(in: 0 ... 5)).map { _ in
+        let steps: [Step] = modifier != .chain && modifier != .chainThenTrace ? [] : (0 ..< input.int(in: 0 ... 5)).map { _ in
             switch input.int(below: 3) {
             case 0: .removing(chainNames[input.int(below: chainNames.count)])
             default: .setting(fieldValues[input.int(below: fieldValues.count)], chainNames[input.int(below: chainNames.count)])
@@ -133,7 +136,18 @@ enum FuzzRESTService {
         // The addField modifier sets one field, so the model treats it as that step.
         let modelSteps: [Step] = modifier == .addField ? [.setting("1", fuzzField)] : steps
         let target = modelTarget(of: url, base: baseURL)
-        let expectedFields = checkChain(modelSteps, defaults: target.sendsDefaults ? defaults : [:])
+        let expectedMethod: HTTPRequest.Method = switch modifier {
+        case .makeHead: .head
+        case .chainThenTrace: .trace
+        default: method
+        }
+        // A TRACE asked for starts with no defaults; one the modifier makes loses every field
+        // that still has a default's name and value (each name is in `defaults` once).
+        let seeded = target.sendsDefaults && method != .trace ? defaults : [:]
+        let chained = checkChain(modelSteps, defaults: seeded)
+        let expectedFields = expectedMethod != .trace ? chained : chained.filter { field in
+            !seeded.contains { $0.name == field.name && $0.value == field.value }
+        }
         // The modifier can't change the body, so the one asked for is the one sent.
         let expectedRequestBody = requestBody
 
@@ -150,6 +164,9 @@ enum FuzzRESTService {
             case .makeHead: request.method = .head
             case .fail: throw ModifierFailure()
             case .chain: request = steps.reduce(request) { $0.applying($1) }
+            case .chainThenTrace:
+                request = steps.reduce(request) { $0.applying($1) }
+                request.method = .trace
             }
             return request
         }
@@ -176,6 +193,11 @@ enum FuzzRESTService {
             check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url) with \(modifier) gave \(outcome)")
             return
         }
+        guard expectedMethod != .trace || (requestBody ?? Data()).isEmpty else {
+            check(received.isEmpty, "\(url): a TRACE with a \(requestBody?.count ?? 0)-byte body sent \(received.count) requests")
+            check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url): a TRACE with a body gave \(outcome)")
+            return
+        }
         switch form {
         case .http: break
         case .notHTTP:
@@ -190,7 +212,6 @@ enum FuzzRESTService {
         }
         // A 4xx or 5xx throws its class's error carrying the response and body, which are checked
         // as returned ones are, and the request as sent.
-        let expectedMethod = modifier == .makeHead ? HTTPRequest.Method.head : method
         let output: RESTService.Output
         switch (outcome, status) {
         case (.success(let returned), 100 ... 399):

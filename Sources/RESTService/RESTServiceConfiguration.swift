@@ -41,7 +41,10 @@ public struct RESTServiceConfiguration: Sendable, Hashable {
     /// and port, where a missing port is the scheme's default (80 for http, 443 for https). A
     /// request for another origin, through an absolute URL or a `//host` reference, starts with
     /// none, so a default `Authorization` never reaches another server. With no base URL, every
-    /// request starts with them.
+    /// request starts with them. A TRACE never does: its response echoes the request, and
+    /// RFC 9110 §9.3.8 says a client MUST NOT generate fields with sensitive data, such as stored
+    /// credentials, in one. A request modifier that turns another method into TRACE has the
+    /// defaults it still returns removed.
     ///
     /// The request modifier receives them in the `HTTPRequest`, so a field it sets with the same
     /// name replaces the default, and one it removes isn't sent.

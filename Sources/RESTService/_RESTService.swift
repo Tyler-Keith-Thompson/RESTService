@@ -32,7 +32,11 @@ struct _RESTService: RESTService {
         // them. Documenting that they go everywhere was rejected: a leaked token can't be
         // recalled. With no base there is no origin to compare, so they go to every request.
         let sendsDefaults = configuration.baseURL.map { target.hasSameOrigin(as: $0) } ?? true
-        let headerFields = sendsDefaults ? configuration.headerFields : [:]
+        // A TRACE gets none of them either: its response echoes the request, so a default
+        // Authorization or Cookie would be disclosed, and RFC 9110 §9.3.8 says a client MUST NOT
+        // send fields with sensitive data in one. The modifier may still set a field itself, and
+        // one that turns a TRACE into another method gets no defaults back, as it was handed none.
+        let headerFields = sendsDefaults && method != .trace ? configuration.headerFields : [:]
         // The method and host alone: a path, query or header fields may carry user data (an account
         // ID, an email address), and swift-log has no redaction.
         let requested: Logger.Metadata = ["method": "\(method.rawValue)", "host": "\(target.host ?? "")"]
@@ -46,6 +50,7 @@ struct _RESTService: RESTService {
         // `notHTTPResponse`, they can't send a CONNECT, and a body would go as an upload task.
         return DeferredTask {
             try await requestModifier(try HTTPRequest(method: method, checking: target, headerFields: headerFields))
+                .removingDefaults(headerFields)
         }
             .tryMap { Sending(request: $0, urlRequest: try URLRequest(sending: $0, body: body)) }
             .flatMap { sending in
@@ -108,6 +113,26 @@ extension HTTPRequest {
     }
 }
 
+extension HTTPRequest {
+    // A modifier that turns another method into TRACE got the default fields as its seed, so for
+    // a TRACE each seeded field (name and value) still in the request is removed, once per time
+    // it was seeded, and every other field stays: one the modifier added, or a default's name it
+    // set to a value of its own, is the caller's choice. A field the modifier set to the very
+    // value it was seeded with can't be told apart from the default, so it is removed too.
+    // Removing every field with a default's name was rejected, as it would drop a value the caller
+    // chose; keeping the defaults was rejected, as it would echo a stored credential back.
+    fileprivate func removingDefaults(_ seeded: HTTPFields) -> HTTPRequest {
+        guard method == .trace, !seeded.isEmpty else { return self }
+        var request = self
+        for field in seeded {
+            if let index = request.headerFields.firstIndex(where: { $0.name == field.name && $0.value == field.value }) {
+                request.headerFields.remove(at: index)
+            }
+        }
+        return request
+    }
+}
+
 extension URL {
     // A URL without a scheme is a relative reference, resolved against the base as RFC 3986 §5.2
     // says, which Foundation's `URL(string:relativeTo:)` implements. One that can't be resolved,
@@ -156,6 +181,9 @@ extension URLRequest {
         // An empty authority (`https:///users`) names no host. Apple's URLRequest bridge refuses
         // it, but on Linux it builds a URL that a session would try to send.
         guard request.authority?.isEmpty != true else { throw .invalidRequest }
+        // RFC 9110 §9.3.8: a client MUST NOT send content in a TRACE. Content is the body's octets
+        // (§6.4), so an empty body is no content, and URLSession sends it as it sends `nil`.
+        guard request.method != .trace || body?.isEmpty != false else { throw .invalidRequest }
         guard var urlRequest = URLRequest(httpRequest: request) ?? URLRequest(connecting: request) else {
             throw .invalidRequest
         }
