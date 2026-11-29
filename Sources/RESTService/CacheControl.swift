@@ -1,0 +1,128 @@
+import HTTPTypes
+
+/// The value of a `Cache-Control` header field (RFC 9111 §5.2): a list of directives for the caches
+/// along a request's or a response's path, such as `max-age=60, must-revalidate`.
+///
+/// Read it from a response with ``HTTPTypes/HTTPFields/value(_:)``, and set it on a request with
+/// ``HTTPTypes/HTTPFields/setValue(_:)``:
+///
+/// ```swift
+/// let maxAge = try response.headerFields.value(CacheControl.self)?.maxAge
+/// request.headerFields.setValue(CacheControl([.noCache()]))
+/// ```
+///
+/// The value only reads and writes the directives; deciding what a cache does with them is left to
+/// the cache. ``directives`` keeps them in the order they were written, a directive given more than
+/// once included, so a cache can use the first occurrence or treat the response as stale, the two
+/// choices RFC 9111 §4.2.1 offers, and a value forwarded unchanged loses nothing. Equality compares
+/// the directives in order.
+public struct CacheControl: HTTPFieldValue {
+    /// The directives, in the order they were written.
+    public let directives: [Directive]
+
+    /// A `Cache-Control` value of `directives`, sent in order.
+    ///
+    /// - Parameter directives: The directives. An empty list sends an empty field value, which the
+    ///   list grammar allows.
+    public init(_ directives: [Directive]) {
+        self.directives = directives
+    }
+
+    /// The first `max-age` directive's number of seconds, or `nil` when there is none.
+    ///
+    /// The first, as RFC 9111 §4.2.1 has a cache use the first occurrence of a directive given more
+    /// than once. A `max-age` whose argument is not delta-seconds is an ``Directive/extension(_:)``
+    /// and isn't read here; §4.2.1 encourages a cache to treat such a response as stale.
+    ///
+    /// - Complexity: O(*k*), where *k* is the number of directives.
+    public var maxAge: UInt64? {
+        for case .maxAge(let seconds) in directives { return seconds }
+        return nil
+    }
+}
+
+extension CacheControl {
+    /// Parses a `Cache-Control` field value, `#cache-directive` (RFC 9111 §5.2).
+    ///
+    /// The list is read as RFC 9110 §5.6.1.2 has a recipient read one: directives separated by
+    /// commas, with optional spaces and tabs around each, and empty elements such as
+    /// `no-store, ,max-age=5,` skipped. A field on more than one line, joined with a comma, reads
+    /// as one list, and a value with no directives, such as an empty one, is the empty list. Each
+    /// directive is `token [ "=" ( token / quoted-string ) ]`, with no whitespace around the `=`:
+    ///
+    /// - A directive's name is compared case-insensitively (§5.2), so `Max-Age=5` is
+    ///   ``Directive/maxAge(_:)``.
+    /// - An argument is read in either form, as §5.2 has a recipient accept both, so
+    ///   `max-age="5"` is `max-age=5`. A quoted-string is read without its quotes, each
+    ///   quoted-pair read as the character after the backslash (RFC 9110 §5.6.4).
+    /// - Delta-seconds greater than 2147483648 (2^31) reads as 2^31, as RFC 9111 §1.2.2 has a
+    ///   recipient read a value too large to represent.
+    /// - A directive RFC 9111 doesn't define, or one it defines with an argument its definition
+    ///   doesn't allow, is kept as an ``Directive/extension(_:)`` (see ``Directive``).
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedCacheControl`` when `fieldValue` breaks the list grammar: a name or
+    ///   an argument that is not a token or a quoted-string, an `=` with nothing after it,
+    ///   whitespace around an `=`, an unterminated quoted-string, a backslash at its end or before
+    ///   a control character, or two directives with no comma between them.
+    /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
+    public init(_ fieldValue: String, context: Void = ()) throws(MalformedCacheControl) {
+        var scanner = FieldValueScanner(Array(fieldValue.utf8))
+        do {
+            self.init(try scanner.cacheDirectives())
+        } catch {
+            throw MalformedCacheControl()
+        }
+    }
+
+    /// The value as it is sent: the directives in order, separated by a comma and a space, the
+    /// form RFC 9110 §5.6.1.1 has a sender generate.
+    ///
+    /// Each directive is sent as ``Directive`` describes: its name in lowercase, delta-seconds in
+    /// the token form, and field names in a quoted-string.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of the result.
+    public var fieldValue: String {
+        directives.map(\.fieldValue).joined(separator: ", ")
+    }
+
+    /// `Cache-Control`.
+    public static var fieldName: HTTPField.Name { .cacheControl }
+}
+
+extension FieldValueScanner {
+    /// Reads `#cache-directive` in the recipient's list form (RFC 9110 §5.6.1.2) to the end of the
+    /// bytes, with OWS around it.
+    fileprivate mutating func cacheDirectives() throws(Mismatch) -> [CacheControl.Directive] {
+        var directives: [CacheControl.Directive] = []
+        while true {
+            skipOptionalWhitespace()
+            guard let next = peek else { break }
+            if next == .comma {
+                advance()
+                continue
+            }
+            let name = try token()
+            var argument: CacheControl.Directive.Argument?
+            if peek == .equals {
+                advance()
+                argument = peek == .quotationMark
+                    ? CacheControl.Directive.Argument(value: try quotedString(), isQuoted: true)
+                    : CacheControl.Directive.Argument(value: try token(), isQuoted: false)
+            }
+            directives.append(CacheControl.Directive(name: name, argument: argument))
+            skipOptionalWhitespace()
+            guard !isAtEnd else { break }
+            try expect(.comma)
+        }
+        return directives
+    }
+}
+
+extension UInt8 {
+    fileprivate static let quotationMark: UInt8 = 0x22
+    fileprivate static let comma: UInt8 = 0x2C
+    fileprivate static let equals: UInt8 = 0x3D
+}

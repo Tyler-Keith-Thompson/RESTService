@@ -1,0 +1,95 @@
+// Property tests of CacheControl: any list of directives, defined and extension, serializes and
+// parses back to itself, and parsing a value spelled from a naive model, with any case, either
+// argument form and any optional whitespace, gives the directives the model says.
+
+import HTTPTypes
+import PropertyBased
+import RESTService
+import RESTServiceTestSupport
+import Testing
+
+@Suite("CacheControl: properties")
+struct CacheControlPropertyTests {
+    /// Characters a token may hold, letters in both cases.
+    static let tokenCharacters: [Character] = Array("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    /// Characters an argument may hold: token characters, delimiters, the two a quoted-string
+    /// escapes, a space, a tab and obs-text.
+    static let argumentCharacters: [Character] = Array("aZ09-.+_\"\\ \t;=,/()<>?@[]{}:éß日")
+    /// Delta-seconds around the bounds that matter: zero, one, and either side of 2^31.
+    static let seconds: [UInt64] = [0, 1, 59, 2_147_483_647, 2_147_483_648]
+
+    @Test("Any list of directives serializes and parses back to the same directives, and serializes the same way again", .tags(.randomized))
+    func roundTrip() async {
+        let kind = Gen.int(in: 0 ... 14)
+        let index = Gen.int(in: 0 ... 99)
+        let token = Gen.int(in: 0 ... Self.tokenCharacters.count - 1).array(of: 1 ... 6)
+        let argument = Gen.int(in: 0 ... Self.argumentCharacters.count - 1).array(of: 0 ... 6)
+        let element = zip(kind, index, token, argument, Gen.bool)
+
+        await propertyCheck(count: 500, input: element.array(of: 0 ... 8)) { elements in
+            let directives = try elements.map { kind, index, token, argument, hasArgument in
+                try Self.directive(kind: kind, index: index, token: token, argument: argument, hasArgument: hasArgument)
+            }
+            let expected = CacheControl(directives)
+
+            let actual = try CacheControl(expected.fieldValue)
+
+            #expect(actual == expected)
+            #expect(actual.fieldValue == expected.fieldValue)
+        }
+    }
+
+    @Test("A directive spelled in any case, with its argument in either form and whitespace around it, parses to the directive", .tags(.randomized))
+    func anySpelling() async {
+        let names = ["max-age", "max-stale", "min-fresh", "s-maxage"]
+        let flips = Gen.bool.array(of: 16)
+
+        await propertyCheck(count: 500, input: Gen.int(in: 0 ... 3), Gen.int(in: 0 ... 4), flips, Gen.bool, Gen.int(in: 0 ... 3)) { nameIndex, secondsIndex, flips, quoted, whitespace in
+            let name = names[nameIndex]
+            let seconds = Self.seconds[secondsIndex]
+            let spelledName = String(name.enumerated().map { index, character in
+                flips[index % flips.count] ? Character(character.uppercased()) : character
+            })
+            let padding = ["", " ", "\t", " ,\t, "][whitespace]
+            let fieldValue = "\(padding)\(spelledName)=\(quoted ? "\"\(seconds)\"" : "\(seconds)")\(padding)"
+            let expected: CacheControl.Directive = switch name {
+            case "max-age": .maxAge(seconds)
+            case "max-stale": .maxStale(seconds)
+            case "min-fresh": .minFresh(seconds)
+            default: .sMaxAge(seconds)
+            }
+
+            let actual = try CacheControl(fieldValue)
+
+            #expect(actual.directives == [expected])
+        }
+    }
+
+    /// The directive `kind` picks, built from the other choices.
+    static func directive(kind: Int, index: Int, token: [Int], argument: [Int], hasArgument: Bool) throws -> CacheControl.Directive {
+        let seconds = Self.seconds[index % Self.seconds.count]
+        let tokenText = String(token.map { Self.tokenCharacters[$0] })
+        // Every token is a field name.
+        let fieldNames = (0 ..< index % 3).compactMap { HTTPField.Name("\(tokenText)\($0)") }
+        switch kind {
+        case 0: return .maxAge(seconds)
+        case 1: return .maxStale(hasArgument ? seconds : nil)
+        case 2: return .minFresh(seconds)
+        case 3: return .noCache(fieldNames: fieldNames)
+        case 4: return .noStore
+        case 5: return .noTransform
+        case 6: return .onlyIfCached
+        case 7: return .mustRevalidate
+        case 8: return .mustUnderstand
+        case 9: return .private(fieldNames: fieldNames)
+        case 10: return .proxyRevalidate
+        case 11: return .public
+        case 12: return .sMaxAge(seconds)
+        default:
+            // A prefix no defined directive has, so the extension never names one.
+            let name = "x-\(tokenText)"
+            let argumentText = hasArgument ? String(argument.map { Self.argumentCharacters[$0] }) : nil
+            return try .extension(CacheControl.Extension(name: name, argument: argumentText))
+        }
+    }
+}

@@ -57,7 +57,8 @@ extension RetryAfter {
         let bytes = Array(fieldValue.utf8).trimmingOptionalWhitespace
         guard let first = bytes.first else { throw MalformedRetryAfter() }
         if first.isASCIIDigit {
-            self = try .delaySeconds(Self.delaySeconds(bytes))
+            guard let seconds = UInt64(deltaSeconds: bytes) else { throw MalformedRetryAfter() }
+            self = .delaySeconds(seconds)
         } else {
             do {
                 self = try .httpDate(Date(httpDate: bytes, receivedAt: context))
@@ -96,12 +97,12 @@ extension RetryAfter {
     public func delay(after date: Date) -> Duration {
         switch self {
         case .delaySeconds(let seconds):
-            return .seconds(min(seconds, Self.maximumDelaySeconds))
+            return .seconds(min(seconds, .maximumDeltaSeconds))
         case .httpDate(let retryDate):
             let interval = retryDate.timeIntervalSince(date)
             // NaN fails the comparison too.
             guard interval > 0 else { return .zero }
-            let bounded = min(interval, TimeInterval(Self.maximumDelaySeconds))
+            let bounded = min(interval, TimeInterval(UInt64.maximumDeltaSeconds))
             let whole = bounded.rounded(.down)
             return .seconds(Int64(whole)) + .seconds(bounded - whole)
         }
@@ -111,27 +112,6 @@ extension RetryAfter {
 extension RetryAfter {
     /// `Retry-After`.
     public static var fieldName: HTTPField.Name { .retryAfter }
-}
-
-extension RetryAfter {
-    // RFC 9111 §1.2.2's 2^31 rather than `UInt64.max`: `ContinuousClock.sleep(for:)` traps ("Not
-    // enough bits to represent the passed value") on a Duration whose seconds don't fit an
-    // `Int64`, and deadline arithmetic near that bound has limits of its own, so a server's huge
-    // value would crash the sleep. 2^31 seconds is far inside both.
-    /// The longest wait a value gives, 2^31 seconds.
-    fileprivate static let maximumDelaySeconds: UInt64 = 1 << 31
-
-    /// Reads ASCII digits as a number, clamped to 2^31, or throws when one is not a digit.
-    fileprivate static func delaySeconds(_ bytes: ArraySlice<UInt8>) throws(MalformedRetryAfter) -> UInt64 {
-        var value: UInt64 = 0
-        for byte in bytes {
-            guard byte.isASCIIDigit else { throw MalformedRetryAfter() }
-            // Clamped after each digit, so the value stays far below where multiplying overflows.
-            // Every digit is still checked after it saturates, so `99…9x` stays malformed.
-            value = min(value * 10 + UInt64(byte - 0x30), maximumDelaySeconds)
-        }
-        return value
-    }
 }
 
 extension UInt8 {

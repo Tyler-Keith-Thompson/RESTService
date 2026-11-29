@@ -44,5 +44,6 @@ let package = Package(
         target("FuzzRetryAfter", ["RESTService"]),
         target("FuzzMediaType", ["RESTService"]),
         target("FuzzEntityTag", ["RESTService"]),
+        target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
     ]
 )

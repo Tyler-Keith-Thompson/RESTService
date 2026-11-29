@@ -51,14 +51,7 @@ extension MediaType.Parameter {
     ///
     /// A quoted value escapes only `"` and `\`, as RFC 9110 §5.6.4 has a sender do.
     var fieldValue: String {
-        guard !value.utf8.isToken else { return "\(name)=\(value)" }
-        var quoted = "\""
-        for character in value.unicodeScalars {
-            if character == "\"" || character == "\\" { quoted.unicodeScalars.append("\\") }
-            quoted.unicodeScalars.append(character)
-        }
-        quoted += "\""
-        return "\(name)=\(quoted)"
+        "\(name)=\(value.tokenOrQuotedString)"
     }
 
     /// The value as equality reads it: lowercased for `charset`, whose values RFC 9110 §8.3.2
@@ -66,10 +59,4 @@ extension MediaType.Parameter {
     fileprivate var comparableValue: String {
         name.asciiLowercased == "charset" ? value.asciiLowercased : value
     }
-}
-
-extension UInt8 {
-    /// Whether a quoted-string can carry the byte, escaped or not: a horizontal tab, a space, a
-    /// visible character or obs-text (RFC 9110 §5.6.4).
-    fileprivate var isQuotable: Bool { self == 0x09 || self == 0x20 || (0x21 ... 0x7E).contains(self) || self >= 0x80 }
 }

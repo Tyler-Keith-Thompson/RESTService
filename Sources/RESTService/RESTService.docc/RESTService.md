@@ -208,6 +208,27 @@ let work = client.post(url, body: payload) {
 let isJSON = try response.headerFields.value(MediaType.self)?.isJSON ?? false
 ```
 
+``CacheControl`` is the `Cache-Control` field of RFC 9111 §5.2: its ``CacheControl/directives`` in
+the order they were written, each a ``CacheControl/Directive``. A request directive of §5.2.1 or a
+response directive of §5.2.2 has a case of its own, with its number of seconds or its field names,
+and its name is read in any case. Any other directive is kept as a ``CacheControl/Extension`` with
+its name and argument, and so is a defined one whose argument its definition doesn't allow, such
+as `max-age=soon`, so a value forwarded or sent back loses nothing. An argument is read whether it
+is a token or a quoted-string, and a number of seconds past 2^31 reads as 2^31 (§1.2.2). A
+directive given twice is kept twice, and ``CacheControl/maxAge`` is the first `max-age`, as
+§4.2.1 has a cache use the first. The value only reads and writes the directives; what a cache
+does with them is up to the cache. A value that breaks the list grammar throws
+``MalformedCacheControl``.
+
+```swift
+let maxAge = try response.headerFields.value(CacheControl.self)?.maxAge
+let work = client.get(url) {
+    var request = $0
+    request.headerFields.setValue(CacheControl([.noCache(), .maxStale(30)]))
+    return request
+}
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -373,6 +394,10 @@ a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 - ``MediaType``
 - ``MediaType/Parameter``
 - ``MalformedMediaType``
+- ``CacheControl``
+- ``CacheControl/Directive``
+- ``CacheControl/Extension``
+- ``MalformedCacheControl``
 
 ### Conditional requests
 
