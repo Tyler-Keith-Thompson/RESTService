@@ -16,7 +16,8 @@ need: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:request
 the rest of the methods RFC 9110 names. For any other method, extension methods included, call
 ``RESTService/request(_:method:body:requestModifier:)``. The work a method returns sends nothing
 until it is executed, and every status comes back as a ``Response``. It throws only when no
-response arrives. The client sends its requests over the session
+response arrives: a ``RESTServiceError`` says why, and cancelled work throws `CancellationError`.
+The client sends its requests over the session
 ``DependencyInjection/Container/urlSession`` resolves to.
 
 ### Changing a request
@@ -39,6 +40,24 @@ built afresh. An expired token comes back as a 401 ``Response`` rather than an e
 refresh it and try again, throw an error of your own from a `tryMap` when the status is
 `.unauthorized`, refresh the token in a `tryCatch`, and `retry` on that error alone. The retry
 carries the new token.
+
+### When no response arrives
+
+A ``RESTServiceError`` is the reason a request gave no response.
+``RESTServiceError/transportFailed(_:)`` carries the session's `URLError`, whose `code` tells a
+timeout (`.timedOut`) from no network (`.notConnectedToInternet`), so a caller can retry the
+first and show the second. ``RESTServiceError/notHTTPResponse`` is an answer without a status, and
+``RESTServiceError/invalidRequest`` a request that can't be sent. An error the request modifier
+throws reaches the caller unchanged. Cancelling the task that runs the work throws
+`CancellationError`, which Afluent's `retry` doesn't retry.
+
+```swift
+do {
+    _ = try await client.get(url).execute()
+} catch RESTServiceError.transportFailed(let error) where error.code == .notConnectedToInternet {
+    // Offline: show it rather than retrying.
+}
+```
 
 ### Sessions for one service
 
@@ -81,6 +100,7 @@ The service's tests register a stubbed session on `Container.weatherSession`.
 
 - ``RESTService/RESTService``
 - ``Response``
+- ``RESTServiceError``
 
 ### Changing a request
 

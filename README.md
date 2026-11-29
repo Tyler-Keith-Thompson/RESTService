@@ -41,8 +41,9 @@ func profile(at url: URL, token: String) async throws -> Response {
 ```
 
 Nothing is sent until `execute()`, and every status, 404 and 500 included, comes back as a
-`Response`. The work throws only when no response arrives: the request failed, its URL was
-unusable, or your modifier threw. To send requests over a configured `URLSession`, build it
+`Response`. The work throws only when no response arrives: a `RESTServiceError` when the
+request failed, the answer wasn't HTTP or the URL was unusable, `CancellationError` when it was
+cancelled, or whatever your modifier threw. To send requests over a configured `URLSession`, build it
 once and register it: `let session = URLSession(configuration: configuration)`, then
 `Container.urlSession.register { session }`.
 

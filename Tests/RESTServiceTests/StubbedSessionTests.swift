@@ -75,6 +75,20 @@ struct StubbedSessionTests {
         #expect(actual == expected)
     }
 
+    @Test("A stub that responds without HTTP answers with a plain URLResponse carrying its body")
+    func notHTTPStub() async throws {
+        let url = try #require(URL(string: "https://example.com/file"))
+        let expectedBody = Data("contents".utf8)
+        let expectedURL: URL? = url
+        let sut = URLSession.stubbed(NetworkStub(url, respondWithoutHTTP: expectedBody))
+
+        let (actualBody, actual) = try await sut.data(from: url)
+
+        #expect(!(actual is HTTPURLResponse))
+        #expect(actual.url == expectedURL)
+        #expect(actualBody == expectedBody)
+    }
+
     @Test("A failing stub fails its request with its URLError's code, and the request is recorded")
     func failingStub() async throws {
         let url = try #require(URL(string: "https://example.com/users"))

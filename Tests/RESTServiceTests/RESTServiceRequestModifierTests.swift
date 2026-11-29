@@ -141,7 +141,7 @@ struct RESTServiceRequestModifierTests {
         }
     }
 
-    @Test("Without a retry, a transport failure reaches the caller as the session's URLError")
+    @Test("Without a retry, a transport failure reaches the caller as transportFailed with the session's URLError")
     func transportFailureReachesCaller() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
@@ -156,9 +156,10 @@ struct RESTServiceRequestModifierTests {
                 _ = try await sut.get(url).execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await get() }
+            let actual = await #expect(throws: RESTServiceError.self) { try await get() }
 
-            #expect(actual?.code == expectedCode)
+            let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+            #expect(actualCode == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }

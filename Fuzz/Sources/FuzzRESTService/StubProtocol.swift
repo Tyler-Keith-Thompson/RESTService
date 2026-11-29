@@ -10,11 +10,20 @@ import Synchronization
 /// The library's test support isn't a product, so the fuzzer carries this minimal stub. Inputs run
 /// one at a time, so one shared answer at a time is enough.
 final class StubProtocol: URLProtocol {
-    /// The status, header fields and body every request is answered with.
+    /// What every request is answered with: an HTTP response's status, header fields and body,
+    /// or, by `form`, the body alone in a plain URLResponse, or a transport failure.
     struct Answer: Sendable {
         var status: Int
         var headerFields: [String: String]
         var body: Data
+        var form: Form = .http
+    }
+
+    /// How a request is answered.
+    enum Form: Sendable, Equatable {
+        case http
+        case notHTTP
+        case failure(URLError.Code)
     }
 
     /// A request as it arrived, with its body read out of whichever form the session gave it in.
@@ -52,8 +61,18 @@ final class StubProtocol: URLProtocol {
             state.received.append(received)
             return state.answer
         }
-        guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headerFields) else {
-            client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+        let response: URLResponse
+        switch answer.form {
+        case .http:
+            guard let httpResponse = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headerFields) else {
+                client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            response = httpResponse
+        case .notHTTP:
+            response = URLResponse(url: url, mimeType: nil, expectedContentLength: answer.body.count, textEncodingName: nil)
+        case .failure(let code):
+            client.urlProtocol(self, didFailWithError: URLError(code))
             return
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

@@ -10,9 +10,11 @@ extension URLSession {
     /// Each request takes the first stub that matches it. When more than one stub matches, that
     /// first one is used up, so stubs for the same request answer in order and the last one
     /// answers every request after it. A stub made with `fail:` fails its request with that
-    /// error's code instead of answering. A request no stub matches fails with a
+    /// error's code instead of answering, and one made with `respondWithoutHTTP:` answers with a
+    /// plain `URLResponse`, which has no status. A request no stub matches fails with a
     /// `URLError` of code `resourceUnavailable` whose description names the request.
     /// Each session has its own stubs, so tests with sessions of their own run in parallel.
+    /// Making the process's first stubbed session directs its logs to ``RecordedLogs``.
     ///
     /// - Parameter stubs: The stubs that answer the session's requests, in order.
     /// - Returns: An ephemeral session whose requests go to `stubs`.
@@ -43,6 +45,7 @@ extension URLSession {
 
 extension URLSessionConfiguration {
     fileprivate static func stubbed(_ stubs: [NetworkStub]) -> URLSessionConfiguration {
+        RecordedLogs.install()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubRegistry.register(stubs)]
         return configuration

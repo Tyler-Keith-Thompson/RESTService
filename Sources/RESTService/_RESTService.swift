@@ -6,10 +6,13 @@ import FoundationNetworking
 #endif
 import HTTPTypes
 import HTTPTypesFoundation
+import Logging
 
 // The leading underscore keeps the conformer out of autocomplete, so callers reach for the
 // protocol and resolve it from `Container.RESTService`.
 struct _RESTService: RESTService {
+    private static let logger = Logger(label: "RESTService._RESTService")
+
     @ConstructorInjected(Container.urlSession) var urlSession: URLSession
 
     func request(
@@ -19,12 +22,27 @@ struct _RESTService: RESTService {
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<Response> {
         let urlSession = urlSession
+        // The method and host alone: a path, query or header fields may carry user data (an account
+        // ID, an email address), and swift-log has no redaction.
+        let requested: Logger.Metadata = ["method": "\(method.rawValue)", "host": "\(url.host ?? "")"]
         return DeferredTask { try await requestModifier(Request(body: body, httpRequest: try HTTPRequest(method: method, checking: url))) }
             .tryMap { try URLRequest(sending: $0) }
             .flatMap { request in
                 urlSession.deferredDataTask(for: request)
+                    .handleEvents(receiveOperation: { Self.logger.debug("Sending request", metadata: request.logMetadata) })
+                    .mapError { ($0 as? URLError)?.failure ?? $0 }
                     .tryMap { try Response(answering: request, body: $0.data, urlResponse: $0.response) }
             }
+            .handleEvents(
+                receiveError: { error in
+                    // An error the request modifier throws is the caller's own, so the caller
+                    // decides whether it is worth logging.
+                    guard let failure = error as? RESTServiceError else { return }
+                    Self.logger.error("Request failed", metadata: requested.merging(failure.logMetadata) { $1 })
+                },
+                // Cancellation is the caller's choice, not a failure.
+                receiveCancel: { Self.logger.debug("Request cancelled", metadata: requested) }
+            )
     }
 }
 
@@ -39,9 +57,9 @@ extension Container {
 extension HTTPRequest {
     // HTTPTypes traps on a URL without a scheme (and on Linux on one URLComponents can't read),
     // so the URL is checked here, where a caller gets an error instead.
-    fileprivate init(method: Method, checking url: URL) throws(URLError) {
+    fileprivate init(method: Method, checking url: URL) throws(RESTServiceError) {
         guard url.scheme != nil, URLComponents(url: url, resolvingAgainstBaseURL: true)?.string != nil else {
-            throw URLError(.badURL)
+            throw .invalidRequest
         }
         self.init(method: method, url: url)
     }
@@ -51,16 +69,21 @@ extension URLRequest {
     // A request modifier may remove the scheme, authority or path, which leaves no URL to send to,
     // or supply the authority a URL like `https:///users` lacked. HTTPTypes gives an OPTIONS
     // request for `*` no URL either, and URLSession has no way to send one.
-    fileprivate init(sending request: Request) throws(URLError) {
+    fileprivate init(sending request: Request) throws(RESTServiceError) {
         // HTTPTypesFoundation turns an extended CONNECT for "websocket" into a GET to a ws: or
         // wss: URL, which would send a method other than the one asked for, and a data task can't
         // carry any extended CONNECT's stream; so every one throws rather than being rewritten.
-        guard request.httpRequest.extendedConnectProtocol == nil else { throw URLError(.badURL) }
+        guard request.httpRequest.extendedConnectProtocol == nil else { throw .invalidRequest }
         guard var urlRequest = URLRequest(httpRequest: request.httpRequest) ?? URLRequest(connecting: request.httpRequest) else {
-            throw URLError(.badURL)
+            throw .invalidRequest
         }
         urlRequest.httpBody = request.body
         self = urlRequest
+    }
+
+    // The method and host that are sent, as `requested` metadata is for the request asked for.
+    fileprivate var logMetadata: Logger.Metadata {
+        ["method": "\(httpMethod ?? "")", "host": "\(url?.host ?? "")"]
     }
 
     // HTTPTypes gives a CONNECT request no URL, since RFC 9110 sends it to an authority alone,
@@ -82,10 +105,33 @@ extension Response {
     // Only an HTTP response has a status; any other URLResponse (a file: URL's, say) is no answer
     // to an HTTP request. A HEAD response has no content (RFC 9110 §9.3.2), so bytes a transport
     // delivers for one aren't its body.
-    fileprivate init(answering request: URLRequest, body: Data, urlResponse: URLResponse) throws(URLError) {
+    fileprivate init(answering request: URLRequest, body: Data, urlResponse: URLResponse) throws(RESTServiceError) {
         guard let httpResponse = (urlResponse as? HTTPURLResponse)?.httpResponse else {
-            throw URLError(.badServerResponse)
+            throw .notHTTPResponse
         }
         self.init(body: request.httpMethod == HTTPRequest.Method.head.rawValue ? Data() : body, httpResponse: httpResponse)
+    }
+}
+
+extension URLError {
+    // URLSession reports the cancellation of its task as URLError(.cancelled), which Afluent's
+    // `retry` would retry and `handleEvents` would report as a failure; so when the task running
+    // the work is cancelled, the caller gets the CancellationError cancellation means everywhere
+    // else. A URLError(.cancelled) the task didn't ask for (the session was invalidated) is a
+    // transport failure. A session throws only URLErrors, so other errors pass through.
+    fileprivate var failure: any Error {
+        code == .cancelled && Task.isCancelled ? CancellationError() : RESTServiceError.transportFailed(self)
+    }
+}
+
+extension RESTServiceError {
+    // The case, and a transport failure's code; the URLError's description is left out, as it
+    // names the URL, query included.
+    fileprivate var logMetadata: Logger.Metadata {
+        switch self {
+        case .transportFailed(let error): ["error": "transportFailed", "code": "\(error.code.rawValue)"]
+        case .notHTTPResponse: ["error": "notHTTPResponse"]
+        case .invalidRequest: ["error": "invalidRequest"]
+        }
     }
 }

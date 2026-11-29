@@ -25,6 +25,8 @@ let package = Package(
         .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.50"),
         .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.21"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
+        // Not API vocabulary: the fuzzer silences the client's logs.
+        .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
     ],
     targets: [
         // libFuzzer's driver, declared in a C header (it is defined by the runtime -sanitize=fuzzer links).
@@ -35,6 +37,7 @@ let package = Package(
             .product(name: "Afluent", package: "afluent"),
             .product(name: "DependencyInjection", package: "dependencyinjection"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
+            .product(name: "Logging", package: "swift-log"),
         ]),
     ]
 )

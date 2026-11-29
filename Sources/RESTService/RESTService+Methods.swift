@@ -175,8 +175,8 @@ extension RESTService {
     ///   - requestModifier: Runs on every execution, before the request is sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
-    ///   ``request(_:method:body:requestModifier:)`` does, including `URLError(.badURL)` when the
-    ///   modifier sets the path to `*`.
+    ///   ``request(_:method:body:requestModifier:)`` does, including
+    ///   ``RESTServiceError/invalidRequest`` when the modifier sets the path to `*`.
     public func options(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Response> {
         request(url, method: .options, body: nil, requestModifier: requestModifier)
     }

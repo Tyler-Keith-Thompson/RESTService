@@ -20,8 +20,8 @@ import Mockable
 /// and timeouts onto it with Afluent's operators.
 ///
 /// Cancellation is permanent for a unit of work. An execution cancelled while its request is in
-/// flight throws `URLError(.cancelled)`, and every later execution of the same work throws
-/// `CancellationError` without sending anything. A timeout cancels the work it wraps in the same
+/// flight throws `CancellationError`, and so does every later execution of the same work, without
+/// sending anything. A timeout cancels the work it wraps in the same
 /// way. So after a cancellation or a timeout, make the request again for fresh work. To retry
 /// requests that time out, build each attempt's work and its timeout inside the work being
 /// retried, so every retry gets fresh work:
@@ -36,8 +36,9 @@ import Mockable
 /// again, which throws `CancellationError` at once.
 ///
 /// Every status, 2xx or not, arrives as a ``Response``. The work throws only when no response
-/// arrives: a transport failure from the session (a `URLError`), a URL that can't form an HTTP
-/// request, or an error the request modifier throws.
+/// arrives: a ``RESTServiceError`` (a transport failure, an answer that isn't an HTTP response, or
+/// a request that can't be sent), `CancellationError` when it is cancelled, or an error the request
+/// modifier throws.
 ///
 /// To mock the client, stub ``request(_:method:body:requestModifier:)`` alone: the named methods
 /// call it, so a consumer's `get` or `post` reaches the stub.
@@ -90,19 +91,25 @@ public protocol RESTService: Sendable {
     ///   - body: The request's body, which `requestModifier` receives in the ``Request``; `nil`
     ///     for none. URLSession sends a `nil` body and an empty one alike. Content on a GET or HEAD
     ///     has no defined meaning (RFC 9110 §9.3.1, §9.3.2), and URLSession refuses a GET with a
-    ///     non-empty body: the work throws `URLError(.dataLengthExceedsMaximum)`.
+    ///     non-empty body: the work throws ``RESTServiceError/transportFailed(_:)`` with
+    ///     `URLError(.dataLengthExceedsMaximum)`.
     ///   - requestModifier: Runs on every execution, before the request is sent, given the
     ///     request built from `url`, `method` and `body`. It may change any of them; the method,
     ///     target, header fields and body it returns are the ones sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response, whatever its status. It throws `URLError(.badURL)` when `url` has no
-    ///   scheme, or when the request `requestModifier` returns has no scheme, host or path (so the
-    ///   modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is an extended
-    ///   CONNECT (one with `extendedConnectProtocol` set, such as a WebSocket handshake), none of
-    ///   which URLSession can send as a data task; whatever `requestModifier` throws; the session's `URLError` when the
-    ///   request fails, which is `URLError(.cancelled)` when the execution is cancelled while the
-    ///   request is in flight; `URLError(.badServerResponse)` when the answer is not an HTTP
-    ///   response; and `CancellationError` from every execution after a cancellation.
+    ///   gives the response, whatever its status. It throws:
+    ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme, or when the request
+    ///     `requestModifier` returns has no scheme, host or path (so the modifier may supply a host
+    ///     `url` lacks), is an OPTIONS request for `*`, or is an extended CONNECT (one with
+    ///     `extendedConnectProtocol` set, such as a WebSocket handshake), none of which URLSession
+    ///     can send as a data task;
+    ///   - whatever `requestModifier` throws, unchanged;
+    ///   - ``RESTServiceError/transportFailed(_:)`` with the session's `URLError` when the request
+    ///     fails, such as `URLError(.timedOut)` or `URLError(.notConnectedToInternet)`;
+    ///   - ``RESTServiceError/notHTTPResponse`` when the answer is not an HTTP response;
+    ///   - `CancellationError` when the execution is cancelled while it runs (unless
+    ///     `requestModifier` throws an error of its own first, which arrives unchanged), and from
+    ///     every execution after a cancellation.
     func request(
         _ url: URL,
         method: HTTPRequest.Method,

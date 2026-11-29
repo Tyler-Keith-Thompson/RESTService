@@ -348,11 +348,11 @@ struct RESTServiceMethodTests {
         }
     }
 
-    @Test("An OPTIONS request for * throws URLError badURL, and nothing is sent")
+    @Test("An OPTIONS request for * throws invalidRequest, and nothing is sent")
     func optionsAsterisk() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.urlSession.register { session }
@@ -367,20 +367,19 @@ struct RESTServiceMethodTests {
                 }.execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await optionsForServer() }
+            await #expect(throws: expected) { try await optionsForServer() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("A request modifier that removes the path throws URLError badURL, and nothing is sent", arguments: [
+    @Test("A request modifier that removes the path throws invalidRequest, and nothing is sent", arguments: [
         HTTPRequest.Method.get, .connect,
     ])
     func requestModifierRemovesPath(method: HTTPRequest.Method) async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.urlSession.register { session }
@@ -395,18 +394,17 @@ struct RESTServiceMethodTests {
                 }.execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await requestWithoutPath() }
+            await #expect(throws: expected) { try await requestWithoutPath() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("A CONNECT whose request modifier removes the authority throws URLError badURL, and nothing is sent")
+    @Test("A CONNECT whose request modifier removes the authority throws invalidRequest, and nothing is sent")
     func connectWithoutAuthority() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.urlSession.register { session }
@@ -421,20 +419,19 @@ struct RESTServiceMethodTests {
                 }.execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await connectWithoutAuthority() }
+            await #expect(throws: expected) { try await connectWithoutAuthority() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("A request modifier that removes the authority throws URLError badURL, and nothing is sent", arguments: [
+    @Test("A request modifier that removes the authority throws invalidRequest, and nothing is sent", arguments: [
         HTTPRequest.Method.post, .delete,
     ])
     func requestModifierRemovesAuthority(method: HTTPRequest.Method) async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.urlSession.register { session }
@@ -449,18 +446,17 @@ struct RESTServiceMethodTests {
                 }.execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await requestWithoutAuthority() }
+            await #expect(throws: expected) { try await requestWithoutAuthority() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("An extended CONNECT throws URLError badURL, and nothing is sent", arguments: ["websocket", "connect-udp"])
+    @Test("An extended CONNECT throws invalidRequest, and nothing is sent", arguments: ["websocket", "connect-udp"])
     func extendedConnect(extendedConnectProtocol: String) async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/chat"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed(
                 NetworkStub(url, method: .connect, respond: StubbedResponse()),
@@ -478,20 +474,19 @@ struct RESTServiceMethodTests {
                 }.execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await connectExtended() }
+            await #expect(throws: expected) { try await connectExtended() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("A URL without a scheme throws URLError badURL for every method, and nothing is sent", arguments: [
+    @Test("A URL without a scheme throws invalidRequest for every method, and nothing is sent", arguments: [
         HTTPRequest.Method.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect,
     ])
     func urlWithoutScheme(method: HTTPRequest.Method) async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "example.com/users"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.urlSession.register { session }
@@ -502,9 +497,8 @@ struct RESTServiceMethodTests {
                 _ = try await sut.request(url, method: method, body: Data("body".utf8)).execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await send() }
+            await #expect(throws: expected) { try await send() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }

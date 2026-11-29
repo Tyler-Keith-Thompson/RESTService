@@ -1,14 +1,17 @@
 // RESTService's requests against a model of what they send and what they give back. Each input
 // picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
 // credentials and characters that need escaping), a method (the nine RFC 9110 names and an
-// extension token), a body or none, a request modifier and the stub's answer. A modifier may be a
+// extension token), a body or none, a request modifier and the stub's answer: an HTTP response, a
+// plain URLResponse or a transport failure. A modifier may be a
 // chain of Request's addingValue and addingData, which is first checked step by step against a
 // model (the fields as an array where setting a name overwrites its first field and drops the
 // rest, the body as an optional), leaving each earlier request unchanged. The work must send
-// nothing before it is executed; a URL without a scheme must throw URLError(.badURL) before the
-// modifier runs; a throwing modifier's error must reach the caller; a request left without a
-// scheme or host after the modifier must throw URLError(.badURL); none of those sends anything.
-// Otherwise exactly one request reaches the session with the method asked for (or the modifier's),
+// nothing before it is executed; a URL without a scheme must throw RESTServiceError.invalidRequest
+// before the modifier runs; a throwing modifier's error must reach the caller; a request left
+// without a scheme or host after the modifier must throw invalidRequest; none of those sends
+// anything. Otherwise exactly one request reaches the session; a transport failure throws
+// transportFailed with its code (URLError(.cancelled) too, as no task is cancelled), and a plain
+// URLResponse throws notHTTPResponse. Answered with HTTP, the request has the method asked for (or the modifier's),
 // to the host, carrying the body and the modifier's fields, path and body (the chain's last data,
 // else the body asked for), and the response is the
 // stub's status, header fields and body, whatever the status, except that a HEAD's body is empty.
@@ -23,6 +26,7 @@ import FoundationNetworking
 #endif
 import FuzzSupport
 import HTTPTypes
+import Logging
 import RESTService
 import Synchronization
 
@@ -33,6 +37,8 @@ enum FuzzRESTService {
         configuration.protocolClasses = [StubProtocol.self]
         let session = URLSession(configuration: configuration)
         Container.urlSession.register { session }
+        // The client logs every failure, which most inputs are; printing them would slow the run.
+        LoggingSystem.bootstrap { _ in SwiftLogNoOpLogHandler() }
         runFuzzer(fuzz)
     }
 
@@ -46,6 +52,7 @@ enum FuzzRESTService {
     static let fuzzField = HTTPField.Name("X-Fuzz")!
     // Case variants of one name, so a chain replaces across them.
     static let chainNames: [HTTPField.Name] = [HTTPField.Name("X-Fuzz")!, HTTPField.Name("x-fuzz")!, HTTPField.Name("X-Fuzz-Two")!, .accept]
+    static let failureCodes: [URLError.Code] = [.timedOut, .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cancelled, .unknown]
     static let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, HTTPRequest.Method("PURGE")!]
 
     enum Modifier: CaseIterable {
@@ -79,7 +86,13 @@ enum FuzzRESTService {
             fields[name] = fieldValues[input.int(below: fieldValues.count)]
         }
         let body = Data((0 ..< input.int(in: 0 ... 16)).map { _ in UInt8(input.byte()) })
-        StubProtocol.reset(answering: StubProtocol.Answer(status: status, headerFields: fields, body: body))
+        // Half the inputs answer with HTTP, so most reach the response's checks.
+        let form: StubProtocol.Form = switch input.int(below: 4) {
+        case 0: .notHTTP
+        case 1: .failure(failureCodes[input.int(below: failureCodes.count)])
+        default: .http
+        }
+        StubProtocol.reset(answering: StubProtocol.Answer(status: status, headerFields: fields, body: body, form: form))
         let (expectedFields, expectedRequestBody) = checkChain(steps, body: requestBody)
 
         let work = Container.RESTService().request(url, method: method, body: requestBody) { request in
@@ -105,7 +118,7 @@ enum FuzzRESTService {
         // reaches the modifier, which may supply the host, so only the modified request decides.
         guard url.scheme != nil else {
             check(received.isEmpty, "\(url) sent \(received.count) requests")
-            check((outcome.failure as? URLError)?.code == .badURL, "\(url) gave \(outcome)")
+            check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url) gave \(outcome)")
             return
         }
         guard modifier != .fail else {
@@ -116,7 +129,19 @@ enum FuzzRESTService {
         let expectedHost = modifier == .setAuthority ? "example.org" : url.host ?? ""
         guard !expectedHost.isEmpty, modifier != .removeScheme, modifier != .removeAuthority else {
             check(received.isEmpty, "\(url) with \(modifier) sent \(received.count) requests")
-            check((outcome.failure as? URLError)?.code == .badURL, "\(url) with \(modifier) gave \(outcome)")
+            check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url) with \(modifier) gave \(outcome)")
+            return
+        }
+        switch form {
+        case .http: break
+        case .notHTTP:
+            check(received.count == 1, "\(url) sent \(received.count) requests")
+            check(outcome.failure as? RESTServiceError == .notHTTPResponse, "\(url) answered without HTTP gave \(outcome)")
+            return
+        case .failure(let code):
+            check(received.count == 1, "\(url) sent \(received.count) requests")
+            let actual: URLError.Code? = if case .transportFailed(let error) = outcome.failure as? RESTServiceError { error.code } else { nil }
+            check(actual == code, "\(url) failing with \(code) gave \(outcome)")
             return
         }
         guard case .success(let response) = outcome else {

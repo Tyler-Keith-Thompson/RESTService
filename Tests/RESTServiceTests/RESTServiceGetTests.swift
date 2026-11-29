@@ -52,11 +52,10 @@ struct RESTServiceGetTests {
         }
     }
 
-    @Test("Cancelling an execution while its request is in flight throws URLError cancelled, and the request is sent once")
+    @Test("Cancelling an execution while its request is in flight throws CancellationError, and the request is sent once")
     func cancelledInFlight() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
-            let expectedCode = URLError.Code.cancelled
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
@@ -71,8 +70,7 @@ struct RESTServiceGetTests {
             func awaitExecution() async throws {
                 _ = try await execution.value
             }
-            let actual = await #expect(throws: URLError.self) { try await awaitExecution() }
-            #expect(actual?.code == expectedCode)
+            await #expect(throws: CancellationError.self) { try await awaitExecution() }
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
@@ -204,7 +202,7 @@ struct RESTServiceGetTests {
         }
     }
 
-    @Test("A request no stub answers throws the session's URLError to the caller")
+    @Test("A request no stub answers throws transportFailed with the session's URLError")
     func transportFailure() async throws {
         try await withTestContainer {
             let stubbedURL = try #require(URL(string: "https://example.com/users"))
@@ -219,9 +217,10 @@ struct RESTServiceGetTests {
                 _ = try await sut.get(unstubbedURL).execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await getUnstubbed() }
+            let actual = await #expect(throws: RESTServiceError.self) { try await getUnstubbed() }
 
-            #expect(actual?.code == expectedCode)
+            let actualCode: URLError.Code? = if case .transportFailed(let error) = actual { error.code } else { nil }
+            #expect(actualCode == expectedCode)
         }
     }
 
@@ -268,7 +267,7 @@ struct RESTServiceGetTests {
     }
 
     // Found by FuzzRESTService: a URL with a scheme but no host reaches the modifier, so the
-    // modifier's error, not URLError(.badURL), is what the caller sees.
+    // modifier's error, not RESTServiceError.invalidRequest, is what the caller sees.
     @Test("For a URL with a scheme but no host, the request modifier's error reaches the caller", arguments: [
         "https://",
         "localhost:8080",
@@ -293,11 +292,11 @@ struct RESTServiceGetTests {
         }
     }
 
-    @Test("A request modifier that removes the scheme throws URLError badURL, and nothing is sent")
+    @Test("A request modifier that removes the scheme throws invalidRequest, and nothing is sent")
     func requestModifierRemovesURL() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.urlSession.register { session }
@@ -312,14 +311,13 @@ struct RESTServiceGetTests {
                 }.execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await getWithoutScheme() }
+            await #expect(throws: expected) { try await getWithoutScheme() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("A URL without a scheme or host throws URLError badURL, and nothing is sent", arguments: [
+    @Test("A URL without a scheme or host throws invalidRequest, and nothing is sent", arguments: [
         "/users",
         "example.com/users",
         "mailto:someone@example.com",
@@ -327,7 +325,7 @@ struct RESTServiceGetTests {
     func urlWithoutSchemeOrHost(urlString: String) async throws {
         try await withTestContainer {
             let url = try #require(URL(string: urlString))
-            let expectedCode = URLError.Code.badURL
+            let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.urlSession.register { session }
@@ -338,9 +336,8 @@ struct RESTServiceGetTests {
                 _ = try await sut.get(url).execute()
             }
 
-            let actual = await #expect(throws: URLError.self) { try await get() }
+            await #expect(throws: expected) { try await get() }
 
-            #expect(actual?.code == expectedCode)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
