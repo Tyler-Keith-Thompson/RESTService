@@ -66,8 +66,9 @@ func profile(at url: URL, from client: any RESTService) async throws -> Data {
 Each retry runs the work again, so the request modifier builds a fresh request, with a token read
 afresh. The waits run on ``DependencyInjection/Container/RESTServiceClock``, which the operator
 resolves when it is applied. A `Retry-After` date is measured from the response's `Date` field,
-the server's own clock, or from ``DependencyInjection/Container/RESTServiceNow`` when the
-response has none that parses.
+the server's own clock, or from when the response arrived when it has none that parses. RFC 9110
+§6.6.1 has an origin server with a clock send `Date` in every 4xx response, a 429 included, and
+lets a 503 leave it out.
 
 ### The fallback strategy
 
@@ -138,6 +139,7 @@ giving up, log nothing of their own: the client already logged the last 429 or 5
 
 ### Testing
 
-A test registers a `TestClock` on ``DependencyInjection/Container/RESTServiceClock`` and a fixed
-date on ``DependencyInjection/Container/RESTServiceNow``, then advances the clock past the wait.
+A test registers a `TestClock` on ``DependencyInjection/Container/RESTServiceClock``, then
+advances the clock past the wait. A test of a `Retry-After` date gives the stubbed response a
+`Date` field too, so the wait is the time between the two.
 <doc:TestingCodeThatUsesTheClient> shows how.

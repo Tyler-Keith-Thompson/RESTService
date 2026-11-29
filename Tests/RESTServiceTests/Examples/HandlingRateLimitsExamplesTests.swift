@@ -91,7 +91,6 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await profile(at: url, from: client)
@@ -112,7 +111,6 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(TestClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
@@ -138,7 +136,6 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await placeOrder(Data("{}".utf8), key: key, at: url, with: client)
@@ -162,7 +159,6 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await profile(at: url, from: client)

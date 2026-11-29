@@ -143,7 +143,6 @@ struct PagesTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))

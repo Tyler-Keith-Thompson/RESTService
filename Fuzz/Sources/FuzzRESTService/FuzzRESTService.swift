@@ -51,7 +51,6 @@ enum FuzzRESTService {
         // client logs every failure, which most inputs are, and printing them would slow the run.
         Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
         Container.RESTServiceClock.register { AnyClock(recordingClock) }
-        Container.RESTServiceNow.register { now }
         runFuzzer(fuzz)
     }
 

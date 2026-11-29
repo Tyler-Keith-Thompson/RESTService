@@ -1,13 +1,13 @@
 // respondToRateLimiting against the naive model RespondToRateLimitingPropertyTests walks, extended
 // with the waits. Each input picks a run of answers (2xx, 304, 404, 500, and 429s and 503s with no
-// Retry-After, a malformed one, 0, small and huge delay-seconds, and HTTP-dates past, ahead and
-// measured from a Date field), a method, whether non-idempotent methods are retried, the retry
+// Retry-After, a malformed one, 0, small and huge delay-seconds, and HTTP-dates past and ahead of
+// a Date field, or far past or far future without one), a method, whether non-idempotent methods are retried, the retry
 // count, the fallback's attempt limit and a maximum wait. The session answers in order and
 // repeats its last answer; the clock records each sleep and returns at once.
 //
 // The model walks the answers: a 429 or 503 to an idempotent method (or any, opted in) while
 // retries remain is waited out and sent again. Its wait is the Retry-After (delay-seconds capped
-// at 2^31, a date measured from the Date field or else the current date), ending the retries
+// at 2^31, a date measured from the Date field), ending the retries
 // when longer than the maximum wait; a Retry-After of no wait retries with no sleep the first
 // time and takes the fallback after; without a readable Retry-After it takes the fallback, the
 // k-th backoff sleeping 2^(k-1) seconds, or ending the retries once k reaches the attempt limit.
@@ -26,13 +26,15 @@ import RESTService
 import Synchronization
 
 extension FuzzRESTService {
-    /// When every input's responses arrive, `Fri, 15 Jan 2027 08:00:00 GMT`.
-    static let now = Date(timeIntervalSince1970: 1_800_000_000)
     /// The clock the operator waits on, registered once and reset for each input.
     static let recordingClock = RecordingClock()
 
-    /// An answer the session can give, and the wait its Retry-After asks for measured from `now`:
-    /// `nil` when it has none that reads.
+    /// An answer the session can give, and the wait its Retry-After asks for: `nil` when it has
+    /// none that reads.
+    // A Retry-After date is measured from the answer's Date field, so the model knows the wait.
+    // Without one it is measured from when the response arrived, the real date, so the answers
+    // without one ask for a date far enough past or ahead that the real date can't change the
+    // wait: none, or the 2^31-second bound.
     struct RateLimitAnswer: Sendable {
         var status: Int
         var headerFields: [String: String] = [:]
@@ -51,10 +53,10 @@ extension FuzzRESTService {
         RateLimitAnswer(status: 429, headerFields: ["Retry-After": "3"], retryAfter: .seconds(3)),
         RateLimitAnswer(status: 429, headerFields: ["Retry-After": "120"], retryAfter: .seconds(120)),
         RateLimitAnswer(status: 429, headerFields: ["Retry-After": "99999999999999999999"], retryAfter: .seconds(2_147_483_648)),
-        RateLimitAnswer(status: 429, headerFields: ["Retry-After": "Fri, 15 Jan 2027 08:00:05 GMT"], retryAfter: .seconds(5)),
-        RateLimitAnswer(status: 429, headerFields: ["Retry-After": "Thu, 14 Jan 2027 08:00:00 GMT"], retryAfter: .zero),
+        RateLimitAnswer(status: 429, headerFields: ["Date": "Fri, 15 Jan 2027 08:00:00 GMT", "Retry-After": "Fri, 15 Jan 2027 08:00:05 GMT"], retryAfter: .seconds(5)),
+        RateLimitAnswer(status: 429, headerFields: ["Date": "Fri, 15 Jan 2027 08:00:00 GMT", "Retry-After": "Thu, 14 Jan 2027 08:00:00 GMT"], retryAfter: .zero),
+        RateLimitAnswer(status: 429, headerFields: ["Retry-After": "Sun, 06 Nov 1994 08:49:37 GMT"], retryAfter: .zero),
         RateLimitAnswer(status: 429, headerFields: ["Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"], retryAfter: .seconds(2_147_483_648)),
-        // Measured from the Date field, ten seconds before the date asked for, not from `now`.
         RateLimitAnswer(status: 429, headerFields: ["Date": "Fri, 15 Jan 2027 08:00:00 GMT", "Retry-After": "Fri, 15 Jan 2027 08:00:10 GMT"], retryAfter: .seconds(10)),
         RateLimitAnswer(status: 503),
         RateLimitAnswer(status: 503, headerFields: ["Retry-After": "0"], retryAfter: .zero),

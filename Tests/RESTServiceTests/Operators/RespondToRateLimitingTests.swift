@@ -10,7 +10,6 @@ import HTTPTypes
 import Logging
 import RESTService
 import RESTServiceTestSupport
-import Synchronization
 import Testing
 
 @Suite("RESTService: responding to rate limiting", .timeLimit(.minutes(1)))
@@ -28,7 +27,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -62,7 +60,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse(body: Data("never".utf8)))
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -115,7 +112,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -145,7 +141,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -181,7 +176,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -203,9 +197,8 @@ struct RespondToRateLimitingTests {
     func measuresRetryAfterDateFromDateField() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
-            // The server's Date is 1_800_000_000, Fri, 15 Jan 2027 08:00:00 GMT, ten seconds before
-            // the date asked for. The client's clock is 500 seconds ahead, so measured from it the
-            // date would be past.
+            // The server's Date is ten seconds before the date asked for. Measured from when the
+            // response arrived, the real date, the wait would be some other length.
             let headerFields: HTTPFields = [.date: "Fri, 15 Jan 2027 08:00:00 GMT", .retryAfter: "Fri, 15 Jan 2027 08:00:10 GMT"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -216,7 +209,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_500) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -234,16 +226,21 @@ struct RespondToRateLimitingTests {
         }
     }
 
-    @Test("Without a Date field that parses, a Retry-After date is measured from the current date", arguments: [
+    @Test("Without a Date field that parses, a Retry-After date long past, measured from when the response arrived, is sent again at once", arguments: [
         nil as String?, "yesterday",
     ])
-    func measuresRetryAfterDateFromNow(dateField: String?) async throws {
+    func pastRetryAfterDateWithoutDateFieldRetriesAtOnce(dateField: String?) async throws {
+        actor Finished {
+            var isFinished = false
+
+            func finish() { isFinished = true }
+        }
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
-            // 1_800_000_000 is Fri, 15 Jan 2027 08:00:00 GMT, ten seconds before the date asked for.
-            var headerFields: HTTPFields = [.retryAfter: "Fri, 15 Jan 2027 08:00:10 GMT"]
+            // Decades before any date the test runs on, so the real date it is measured from
+            // can't make it a wait.
+            var headerFields: HTTPFields = [.retryAfter: "Sun, 06 Nov 1994 08:49:37 GMT"]
             headerFields[.date] = dateField
-            let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(
@@ -252,20 +249,96 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
-            let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
-            try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
+            let finished = Finished()
+            let work = sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) })
+            let execution = Task {
+                do {
+                    let output = try await work.execute()
+                    await finished.finish()
+                    return output
+                } catch {
+                    await finished.finish()
+                    throw error
+                }
+            }
+            // Whichever comes first: the work finishing, or a sleep it would wait in.
+            @Sendable func isSettled() async -> Bool {
+                guard await !finished.isFinished else { return true }
+                return await (try? clock.checkSuspension()) == nil
+            }
+            try await wait(until: await isSettled(), timeout: .seconds(30))
 
-            await clock.advance(by: .seconds(9))
-            let actualBeforeWait = session.receivedRequests.count
-            await clock.advance(by: .seconds(1))
+            let actualSuspended = await (try? clock.checkSuspension()) == nil
+            // Past the fallback's wait, so a sleep the work is in ends and a failure here doesn't
+            // also hang the test.
+            await clock.advance(by: .seconds(3_600))
             let actual = try await execution.value
 
-            #expect(actualBeforeWait == expectedBeforeWait)
+            #expect(!actualSuspended)
             #expect(actual.response.status == expectedStatus)
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("Without a Date field that parses, a Retry-After date far ahead, measured from when the response arrived, past maximumWait throws at once", arguments: [
+        nil as String?, "yesterday",
+    ])
+    func futureRetryAfterDateWithoutDateFieldExceedsMaximumWait(dateField: String?) async throws {
+        actor Finished {
+            var isFinished = false
+
+            func finish() { isFinished = true }
+        }
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://example.com/users"))
+            // Centuries after any date the test runs on, so measured from the real date it is
+            // always longer than the maximum wait.
+            let expectedRetryAfter: String = "Fri, 31 Dec 9999 23:59:59 GMT"
+            var headerFields: HTTPFields = [.retryAfter: expectedRetryAfter]
+            headerFields[.date] = dateField
+            let expectedSent: Int = 1
+            let session = URLSession.stubbed(
+                NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable, headerFields: headerFields)),
+                NetworkStub(url, respond: StubbedResponse())
+            )
+            let clock = TestClock()
+            Container.RESTServiceClock.register { AnyClock(clock) }
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            let finished = Finished()
+            let work = sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }, maximumWait: .seconds(60))
+            let execution = Task {
+                do {
+                    let output = try await work.execute()
+                    await finished.finish()
+                    return output
+                } catch {
+                    await finished.finish()
+                    throw error
+                }
+            }
+            // Whichever comes first: the work finishing, or a sleep it would wait in.
+            @Sendable func isSettled() async -> Bool {
+                guard await !finished.isFinished else { return true }
+                return await (try? clock.checkSuspension()) == nil
+            }
+            try await wait(until: await isSettled(), timeout: .seconds(30))
+
+            let actualSuspended = await (try? clock.checkSuspension()) == nil
+            // Past the maximum wait, so a sleep the work is in ends and a failure here doesn't
+            // also hang the test.
+            await clock.advance(by: .seconds(3_600))
+            func awaitExecution() async throws {
+                _ = try await execution.value
+            }
+            let error = await #expect(throws: HTTPServerError.self) { try await awaitExecution() }
+
+            #expect(!actualSuspended)
+            #expect(error?.response?.headerFields[.retryAfter] == expectedRetryAfter)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
@@ -279,15 +352,16 @@ struct RespondToRateLimitingTests {
         }
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
+            // The server's Date is a day after the date asked for.
+            let headerFields: HTTPFields = [.date: "Fri, 15 Jan 2027 08:00:00 GMT", .retryAfter: retryAfter]
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(
-                NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: retryAfter])),
+                NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: headerFields)),
                 NetworkStub(url, respond: StubbedResponse())
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -338,7 +412,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -375,7 +448,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -425,7 +497,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -447,7 +518,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -472,7 +542,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -493,7 +562,6 @@ struct RespondToRateLimitingTests {
             let url = try #require(URL(string: "https://example.com/users"))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "1"])))
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -519,7 +587,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, method: method, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -544,7 +611,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, method: method, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -572,7 +638,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, method: .post, respond: StubbedResponse(status: .created))
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -597,7 +662,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -625,7 +689,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -648,7 +711,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -686,7 +748,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -718,7 +779,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -749,7 +809,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -787,7 +846,6 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -802,36 +860,6 @@ struct RespondToRateLimitingTests {
         }
     }
 
-    @Test("The current date is read only for a 429 or 503, once per answer", arguments: [
-        (HTTPResponse.Status.ok, 0), (.notFound, 0), (.internalServerError, 0), (.tooManyRequests, 1), (.serviceUnavailable, 1),
-    ])
-    func readsNowOnlyForThrottledStatus(status: HTTPResponse.Status, expected: Int) async throws {
-        final class Reads: Sendable {
-            let count = Mutex(0)
-        }
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
-            let session = URLSession.stubbed(
-                NetworkStub(url, respond: StubbedResponse(status: status, headerFields: [.retryAfter: "1"])),
-                NetworkStub(url, respond: StubbedResponse())
-            )
-            let reads = Reads()
-            Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register {
-                reads.count.withLock { $0 += 1 }
-                return Date(timeIntervalSince1970: 1_800_000_000)
-            }
-            Container.RESTService.useProduction()
-            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
-
-            _ = try? await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute()
-
-            let actual = reads.count.withLock { $0 }
-            #expect(actual == expected)
-        }
-    }
-
     @Test("Cancelled before an immediate retry, the work throws CancellationError and sends no other request")
     func cancelledBeforeImmediateRetry() async throws {
         try await withTestContainer {
@@ -842,18 +870,17 @@ struct RespondToRateLimitingTests {
                 NetworkStub(url, respond: StubbedResponse())
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            // The date is read as the 429 arrives, in the task running the work, so cancelling
-            // that task here cancels it between the answer and the immediate retry.
-            Container.RESTServiceNow.register {
-                withUnsafeCurrentTask { $0?.cancel() }
-                return Date(timeIntervalSince1970: 1_800_000_000)
-            }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
-                _ = try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute()
+                // The error is handled as the 429 arrives, in the task running the work, so
+                // cancelling that task here cancels it between the answer and the immediate retry.
+                _ = try await sut.get(url)
+                    .handleEvents(receiveError: { _ in withUnsafeCurrentTask { $0?.cancel() } })
+                    .respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) })
+                    .execute()
             }
 
             await #expect(throws: CancellationError.self) { try await execute() }
@@ -872,7 +899,6 @@ struct RespondToRateLimitingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))

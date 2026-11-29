@@ -181,7 +181,6 @@ struct RESTServiceLoggingTests {
             )
             let clock = TestClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
@@ -214,7 +213,6 @@ struct RESTServiceLoggingTests {
             let logs = RecordedLogs()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests)))
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))

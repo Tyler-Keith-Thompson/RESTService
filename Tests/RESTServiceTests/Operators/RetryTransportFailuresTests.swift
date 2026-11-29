@@ -620,7 +620,6 @@ struct RetryTransportFailuresTests {
                 NetworkStub(url, respond: StubbedResponse(body: expected))
             )
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))

@@ -503,5 +503,4 @@ Container.RESTServiceLogger.register {
 - ``DependencyInjection/Container/RESTService``
 - ``RESTServiceConfiguration``
 - ``DependencyInjection/Container/RESTServiceClock``
-- ``DependencyInjection/Container/RESTServiceNow``
 - ``DependencyInjection/Container/RESTServiceLogger``

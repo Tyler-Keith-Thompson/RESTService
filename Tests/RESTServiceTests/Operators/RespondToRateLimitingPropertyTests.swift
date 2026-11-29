@@ -41,7 +41,6 @@ struct RespondToRateLimitingPropertyTests {
         try await withTestContainer {
             let url = try #require(URL(string: "https://example.com/users"))
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 

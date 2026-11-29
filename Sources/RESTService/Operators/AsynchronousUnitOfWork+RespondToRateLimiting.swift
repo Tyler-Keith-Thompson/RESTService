@@ -19,10 +19,12 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// Before each retry it waits on ``DependencyInjection/Container/RESTServiceClock``:
     ///
     /// - the response's `Retry-After` (RFC 9110 §10.2.3), waited exactly, as jitter could retry
-    ///   sooner than the server asked. Delay-seconds counts from when the response arrived,
-    ///   read from ``DependencyInjection/Container/RESTServiceNow``. An HTTP-date counts from the
-    ///   response's `Date` field when it has one that parses, so the server's clock measures its
-    ///   own date (as RFC 9111 §4.2.1 measures `Expires`), and from that current date otherwise.
+    ///   sooner than the server asked. Delay-seconds counts from when the response arrived. An
+    ///   HTTP-date counts from the response's `Date` field when it has one that parses, so the
+    ///   server's clock measures its own date (as RFC 9111 §4.2.1 measures `Expires`), and from
+    ///   when the response arrived when it has none. RFC 9110 §6.6.1 has an origin server with a
+    ///   clock send `Date` in every 4xx response, a 429 included, and lets a 503 omit it; for a
+    ///   response without one, it has the recipient record when the response was received.
     /// - the next backoff of the strategy `fallback` builds, when the field is absent or
     ///   malformed, because a server that asks the client to slow down still asked, even if it
     ///   didn't say how long. When the strategy declines (its attempts are spent), the retries end.
@@ -94,9 +96,11 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
         }
         .flatMap { waits in
             self.mapError { error in
-                // The date is read as the response arrives, rather than when the wait starts, and
-                // only for a status that is waited out.
-                guard let throttled = Throttled(error, receivedAt: dependencies.now),
+                // When the response arrived is a fact read here, as its error status arrives, not a
+                // dependency: RFC 9110 §6.6.1 has a recipient record it for a response with no
+                // `Date` field. Tests pin the wait through the response's `Date` field, which an
+                // HTTP-date is measured from when it parses.
+                guard let throttled = Throttled(error, receivedAt: Date()),
                       retryingNonIdempotentMethods || throttled.isIdempotent else { return error }
                 return throttled
             }
@@ -128,13 +132,13 @@ private struct Throttled: Error {
 
     /// The error to wait out for `error`, or `nil` when it isn't a 429 or 503.
     ///
-    /// - Parameter receivedAt: The current date, called only for a 429 or 503 carrying a response.
-    init?(_ error: any Error, receivedAt: () -> Date) {
+    /// - Parameter receivedAt: When the response arrived.
+    init?(_ error: any Error, receivedAt: Date) {
         guard let answered = error as? any HTTPError,
               HTTPClientError.tooManyRequests ~= answered || HTTPServerError.serviceUnavailable ~= answered else { return nil }
         self.error = answered
         requestMethod = answered.request?.method
-        retryAfter = answered.response.flatMap { $0.retryAfterDelay(receivedAt: receivedAt()) }
+        retryAfter = answered.response.flatMap { $0.retryAfterDelay(receivedAt: receivedAt) }
     }
 
     /// Whether RFC 9110 §9.2.2 calls the request's method idempotent: PUT, DELETE, and the safe

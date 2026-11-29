@@ -170,7 +170,6 @@ struct TestingExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(clock) }
-            Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
             let expected = [Repository(name: "one", stargazersCount: 1)]
             let sut = Container.gitHubService()
             let listing = Task { try await sut.repositories(of: "rate-limited").reduce([], +) }

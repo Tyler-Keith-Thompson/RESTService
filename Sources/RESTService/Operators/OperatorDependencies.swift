@@ -1,6 +1,5 @@
 import Clocks
 import DependencyInjection
-import Foundation
 import Logging
 
 // One value every opt-in HTTP operator (responding to rate limiting, and the retrying, refreshing,
@@ -15,8 +14,6 @@ struct OperatorDependencies: Sendable {
     // Injected rather than a `private static let logger`, as the client's is: see
     // `Container.RESTService`.
     let logger: Logger
-    /// The container the operator was applied in, which ``now()`` resolves from later.
-    private let container: Container
 
     /// The dependencies resolved in the current container.
     ///
@@ -25,12 +22,5 @@ struct OperatorDependencies: Sendable {
     init() {
         clock = Container.RESTServiceClock()
         logger = Container.RESTServiceLogger()
-        container = Container.current
-    }
-
-    /// The current date, from ``DependencyInjection/Container/RESTServiceNow``, read when it is
-    /// called, such as when a response arrives.
-    func now() -> Date {
-        withContainer(container) { Container.RESTServiceNow() }
     }
 }

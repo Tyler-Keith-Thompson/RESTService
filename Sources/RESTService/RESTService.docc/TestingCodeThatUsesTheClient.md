@@ -162,8 +162,6 @@ container. Its other dependencies need registrations too:
   `LogHandler` that records lets a test read the records.
 - ``DependencyInjection/Container/RESTServiceClock``, which `respondToRateLimiting` resolves when it
   is applied. An `ImmediateClock` from swift-clocks finishes every wait at once.
-- ``DependencyInjection/Container/RESTServiceNow``, which `respondToRateLimiting` reads when a 429
-  or 503 arrives, so a test whose request may be answered with one registers a fixed date.
 
 Every one of them can opt into production with `useProduction()` instead.
 
@@ -203,10 +201,10 @@ after the registrations, and so is every object that resolves a dependency when 
 ### Waiting on a test clock
 
 A test of a wait registers a `TestClock` from swift-clocks on
-``DependencyInjection/Container/RESTServiceClock`` and a fixed date on
-``DependencyInjection/Container/RESTServiceNow``, starts the work in a task, waits until the
+``DependencyInjection/Container/RESTServiceClock``, starts the work in a task, waits until the
 clock holds a sleep, then advances it past the `Retry-After`. Nothing is sent again until it
-does. AfluentTesting's `wait(until:timeout:)` polls on the real clock, so it never waits on the
+does. A `Retry-After` date is measured from the stubbed response's `Date` field, so a test of one
+gives the response both, and the wait is the time between them. AfluentTesting's `wait(until:timeout:)` polls on the real clock, so it never waits on the
 test clock it checks; add Afluent's `AfluentTesting` product to the test target for it.
 
 ```swift
@@ -229,7 +227,6 @@ func waitsOutRetryAfter() async throws {
         Container.RESTService.useProduction()
         Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
         Container.RESTServiceClock.register { AnyClock(clock) }
-        Container.RESTServiceNow.register { Date(timeIntervalSince1970: 1_800_000_000) }
         let expected = [Repository(name: "one", stargazersCount: 1)]
         let sut = Container.gitHubService()
         let listing = Task { try await sut.repositories(of: "rate-limited").reduce([], +) }
