@@ -33,7 +33,10 @@ let targets: [Target] = [
     // Shared fixtures (data only) for every test target.
     .target(name: "RESTServiceTestSupport", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "Logging", package: "swift-log")], path: "Tests/RESTServiceTestSupport", exclude: bazelFiles),
 
-    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based")], exclude: bazelFiles),
+    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based")], exclude: ["BUILD.bazel", "Performance"]),
+
+    // Speed-reliant tests, split from the target of the same module (PERFORMANCE_TESTS in scripts/modules.py).
+    .testTarget(name: "RESTServicePerformanceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based")], path: "Tests/RESTServiceTests/Performance"),
 ]
 
 let package = Package(
