@@ -1,5 +1,6 @@
-// The one test that reads logs, as cancellation's rule is about them: it is not a failure, so it
-// is never logged as one. Its path is used by no other test, so the records it reads are its own.
+// The tests that read logs, as their rules are about them: cancellation is not a failure, so it
+// is never logged as one, and credentials are never logged at all. Each uses a host no other test
+// does, so the records it reads are its own.
 
 import Foundation
 #if canImport(FoundationNetworking)
@@ -36,6 +37,33 @@ struct RESTServiceLoggingTests {
             let actual = RecordedLogs.records(where: "host", is: host)
             #expect(actual.map(\.message) == expectedMessages)
             #expect(actual.map(\.level) == expectedLevels)
+        }
+    }
+
+    @Test("A request's Authorization value, and the 401 answering it, are never logged")
+    func credentialsAreNotLogged() async throws {
+        try await withTestContainer {
+            let host: String = "credentials.logging.example.com"
+            let url = try #require(URL(string: "https://\(host)/me"))
+            let token: String = "logged-token-must-not-appear"
+            let challenge: String = #"Bearer realm="logging", error="invalid_token""#
+            let stubbed = StubbedResponse(status: .unauthorized, headerFields: [.wwwAuthenticate: challenge])
+            let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
+            Container.RESTService.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            func get() async throws {
+                _ = try await sut.get(url) {
+                    var request = $0
+                    request.headerFields.setValue(Authorization(try .bearer(token)))
+                    return request
+                }.execute()
+            }
+            await #expect(throws: HTTPClientError.unauthorized) { try await get() }
+
+            let actual = RecordedLogs.records(where: "host", is: host)
+            #expect(!actual.isEmpty)
+            #expect(actual.allSatisfy { record in !"\(record.message) \(record.metadata)".contains(token) })
         }
     }
 }

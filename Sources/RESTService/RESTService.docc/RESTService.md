@@ -288,6 +288,43 @@ with the weak one (RFC 9110 §13.1.1 and §13.1.2), and lets an entity tag field
 field beside it (§13.2.2). Evaluating the conditions is the server's job, so the client only
 builds and reads them.
 
+#### Authentication
+
+``Authorization`` is the `Authorization` field of RFC 9110 §11.6.2, holding ``Credentials``: an
+authentication scheme, then a token68 or a list of ``AuthenticationParameter``s.
+``Credentials/bearer(_:)`` sends an OAuth 2.0 access token (RFC 6750 §2.1), and
+``Credentials/basic(userID:password:)`` a user-id and password, encoded as RFC 7617 §2 says: in
+UTF-8 and base64, with a colon in the user-id an error. ``Credentials/userPass`` decodes them
+again. Credentials print as their scheme alone, as in `Bearer <redacted>`, so a value that reaches
+a log doesn't leak its token or password, and the client never logs header fields.
+
+``WWWAuthenticate`` is the `WWW-Authenticate` field of §11.6.1: the ``Challenge``s a server
+accepts, in order. A 401 Unauthorized throws ``HTTPClientError/unauthorized`` carrying the
+response, so read the field from the error. A challenge's parameters are separated by commas, as
+the challenges are, and the grammar settles which is which: an element that starts `name=` is a
+parameter of the challenge before it, and any other starts a challenge. Schemes and parameter
+names are read in any case, values in either the token or the quoted-string form. A parameter
+given twice in one challenge, or a value that breaks the grammar, throws
+``MalformedAuthentication``. ``ProxyAuthorization`` and ``ProxyAuthenticate`` are the same fields
+for a proxy (§11.7), whose 407 throws ``HTTPClientError/proxyAuthenticationRequired``.
+
+Getting new credentials when a server refuses them is up to the caller. The client sends the
+credentials it is given and reports the challenges it gets back.
+
+```swift
+do {
+    return try await client.get(url) {
+        var request = $0
+        request.headerFields.setValue(Authorization(try .bearer(await tokens.current)))
+        return request
+    }.execute()
+} catch let error as HTTPClientError where error == .unauthorized {
+    let challenges = try error.response?.headerFields.value(WWWAuthenticate.self)?.challenges ?? []
+    let realm = challenges.first?.realm
+    throw SignInRequired(realm: realm)
+}
+```
+
 ### A service with its own configuration
 
 A service built on the client holds one, built in its initializer from the configuration its
@@ -439,6 +476,18 @@ a real one does, so `respondToRateLimiting` waits out its `Retry-After`.
 - ``IfModifiedSince``
 - ``IfUnmodifiedSince``
 - ``MalformedHTTPDate``
+
+### Authentication
+
+- ``Authorization``
+- ``ProxyAuthorization``
+- ``Credentials``
+- ``Credentials/UserPass``
+- ``WWWAuthenticate``
+- ``ProxyAuthenticate``
+- ``Challenge``
+- ``AuthenticationParameter``
+- ``MalformedAuthentication``
 
 ### Registrations
 
