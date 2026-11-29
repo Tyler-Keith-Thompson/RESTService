@@ -1,22 +1,29 @@
 import Foundation
+internal import Parsing
 
 // Shared by every field whose value is or holds an HTTP-date (Retry-After, Last-Modified,
 // If-Modified-Since, If-Unmodified-Since), so they read and write dates the same way.
 extension Date {
-    /// The instant an HTTP-date names, in any of its three forms (RFC 9110 §5.6.7).
+    /// The instant an HTTP-date names, in any of its three forms (RFC 9110 §5.6.7), with optional
+    /// whitespace around it.
     ///
     /// - Parameters:
-    ///   - bytes: The date, with no surrounding whitespace.
+    ///   - fieldValue: The date.
     ///   - receivedAt: When the date was received, for an RFC 850 date's century.
-    /// - Throws: ``MalformedHTTPDate`` when `bytes` is no HTTP-date, or names an instant outside
-    ///   the years 0000 through 9999.
-    /// - Complexity: O(*n*), where *n* is the number of bytes.
-    init(httpDate bytes: ArraySlice<UInt8>, receivedAt: Date) throws(MalformedHTTPDate) {
-        let seconds = try GregorianDateTime.secondsSince1970(
-            httpDate: bytes,
-            receivedAt: GregorianDateTime(secondsSince1970: receivedAt.wholeSecondsSince1970)
-        )
-        self.init(timeIntervalSince1970: TimeInterval(seconds))
+    /// - Throws: ``MalformedHTTPDate`` when `fieldValue` is no HTTP-date, or names an instant
+    ///   outside the years 0000 through 9999.
+    /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
+    init(httpDate fieldValue: String, receivedAt: Date) throws(MalformedHTTPDate) {
+        do {
+            self = try Parse {
+                OptionalWhitespace()
+                HTTPDate(receivedAt: receivedAt)
+                OptionalWhitespace()
+            }
+            .parse(fieldValue)
+        } catch {
+            throw MalformedHTTPDate()
+        }
     }
 
     /// The date an HTTP-date can carry: its fraction of a second dropped, and moved into
@@ -51,14 +58,5 @@ extension Date {
         guard seconds > Double(range.lowerBound) else { return range.lowerBound }
         guard seconds < Double(range.upperBound) else { return range.upperBound }
         return Int64(seconds)
-    }
-}
-
-extension [UInt8] {
-    /// The bytes without the spaces and horizontal tabs (RFC 9110's OWS) around them.
-    var trimmingOptionalWhitespace: ArraySlice<UInt8> {
-        let isWhitespace = { (byte: UInt8) in byte == 0x20 || byte == 0x09 }
-        guard let first = firstIndex(where: { !isWhitespace($0) }), let last = lastIndex(where: { !isWhitespace($0) }) else { return [] }
-        return self[first ... last]
     }
 }

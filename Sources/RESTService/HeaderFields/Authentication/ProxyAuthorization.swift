@@ -32,12 +32,7 @@ extension ProxyAuthorization {
     /// - Complexity: O(*n* + *k*), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
-        var scanner = FieldValueScanner(Array(fieldValue.utf8))
-        do {
-            self.init(try scanner.credentials())
-        } catch {
-            throw MalformedAuthentication()
-        }
+        self.init(try Credentials(parsing: fieldValue))
     }
 
     /// The value as it is sent, as ``Authorization/fieldValue`` is.

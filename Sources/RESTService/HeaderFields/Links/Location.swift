@@ -1,5 +1,6 @@
 import Foundation
 import HTTPTypes
+internal import Parsing
 
 /// The value of a `Location` header field (RFC 9110 §10.2.2): the resource a 201 (Created)
 /// response created, or the one a 3xx (Redirection) response redirects to.
@@ -60,7 +61,15 @@ extension Location {
     ///   scheme, or when it gives an `http` or `https` URL a userinfo.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` and `context`.
     public init(_ fieldValue: String, context: URL) throws(MalformedLocation) {
-        let reference = String(decoding: Array(fieldValue.utf8).trimmingOptionalWhitespace, as: UTF8.self)
+        // Location = URI-reference, with OWS around a field value (RFC 9110 §5.5). A space or tab
+        // inside the reference stops the reference, and the text after it fails the parse's end.
+        let referenceParser = Parse(input: Substring.UTF8View.self) {
+            OptionalWhitespace()
+            Prefix { (byte: UInt8) in byte != 0x20 && byte != 0x09 }
+            OptionalWhitespace()
+        }
+        guard let referenceBytes = try? referenceParser.parse(fieldValue) else { throw MalformedLocation() }
+        let reference = String(decoding: referenceBytes, as: UTF8.self)
         guard let url = URL(uriReference: reference, resolvedAgainst: context) else { throw MalformedLocation() }
         self.init(reference: reference, url: url)
     }

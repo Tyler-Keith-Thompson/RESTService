@@ -1,5 +1,6 @@
 import Foundation
 import HTTPTypes
+internal import Parsing
 
 /// The value of a `Retry-After` header field (RFC 9110 §10.2.3): how long a client ought to wait
 /// before its next request, as a number of seconds or as a date.
@@ -54,17 +55,21 @@ extension RetryAfter {
     ///   outside the years 0000 through 9999.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
     public init(_ fieldValue: String, context: Date) throws(MalformedRetryAfter) {
-        let bytes = Array(fieldValue.utf8).trimmingOptionalWhitespace
-        guard let first = bytes.first else { throw MalformedRetryAfter() }
-        if first.isASCIIDigit {
-            guard let seconds = UInt64(deltaSeconds: bytes) else { throw MalformedRetryAfter() }
-            self = .delaySeconds(seconds)
-        } else {
-            do {
-                self = try .httpDate(Date(httpDate: bytes, receivedAt: context))
-            } catch {
-                throw MalformedRetryAfter()
+        do {
+            self = try Parse {
+                OptionalWhitespace()
+                // Retry-After = HTTP-date / delay-seconds (RFC 9110 §10.2.3). An HTTP-date starts
+                // with a letter and delay-seconds with a digit, so at most one alternative reads
+                // past the first byte.
+                OneOf {
+                    DeltaSeconds().map(RetryAfter.delaySeconds)
+                    HTTPDate(receivedAt: context).map(RetryAfter.httpDate)
+                }
+                OptionalWhitespace()
             }
+            .parse(fieldValue)
+        } catch {
+            throw MalformedRetryAfter()
         }
     }
 
@@ -112,8 +117,4 @@ extension RetryAfter {
 extension RetryAfter {
     /// `Retry-After`.
     public static var fieldName: HTTPField.Name { .retryAfter }
-}
-
-extension UInt8 {
-    fileprivate var isASCIIDigit: Bool { (0x30 ... 0x39).contains(self) }
 }

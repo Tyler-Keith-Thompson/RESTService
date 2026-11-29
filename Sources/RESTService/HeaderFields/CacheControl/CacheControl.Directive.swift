@@ -1,4 +1,5 @@
 import HTTPTypes
+internal import Parsing
 
 extension CacheControl {
     /// A cache directive (RFC 9111 §5.2): one of the request directives of §5.2.1, one of the
@@ -158,7 +159,7 @@ extension CacheControl.Directive.Argument {
     /// The argument read as delta-seconds (RFC 9111 §1.2.2), clamped to 2^31, or `nil` when it is
     /// not one.
     fileprivate var deltaSeconds: UInt64? {
-        UInt64(deltaSeconds: value.utf8)
+        try? DeltaSeconds().parse(value)
     }
 }
 
@@ -170,30 +171,9 @@ extension CacheControl.Directive.Argument? {
     /// around each comma and empty elements skipped, inside the argument's quotes or as one token.
     fileprivate var fieldNames: [HTTPField.Name]? {
         guard let argument = self else { return [] }
-        var scanner = FieldValueScanner(Array(argument.value.utf8))
-        return try? scanner.fieldNames()
-    }
-}
-
-extension FieldValueScanner {
-    /// Reads `#field-name` (RFC 9110 §5.1, §5.6.1.2) to the end of the bytes, with OWS around it.
-    fileprivate mutating func fieldNames() throws(Mismatch) -> [HTTPField.Name] {
-        var fieldNames: [HTTPField.Name] = []
-        while true {
-            skipOptionalWhitespace()
-            guard let next = peek else { break }
-            if next == .comma {
-                advance()
-                continue
-            }
-            // A field-name is a token, and HTTPField.Name accepts every token.
-            guard let fieldName = HTTPField.Name(try token()) else { throw Mismatch() }
-            fieldNames.append(fieldName)
-            skipOptionalWhitespace()
-            guard !isAtEnd else { break }
-            try expect(.comma)
-        }
-        return fieldNames
+        // #field-name (RFC 9110 §5.1, §5.6.1.2). A field-name is a token, and HTTPField.Name
+        // accepts every token.
+        return try? CommaSeparatedList { Token().compactMap { HTTPField.Name($0) } }.parse(argument.value)
     }
 }
 
@@ -203,8 +183,4 @@ extension [HTTPField.Name] {
     fileprivate func qualifying(_ directive: String) -> String {
         isEmpty ? directive : "\(directive)=\(map(\.rawName).joined(separator: ", ").quotedString)"
     }
-}
-
-extension UInt8 {
-    fileprivate static let comma: UInt8 = 0x2C
 }

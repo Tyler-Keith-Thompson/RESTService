@@ -1,3 +1,5 @@
+internal import Parsing
+
 /// What follows an auth-scheme in a challenge or in credentials (RFC 9110 §11.2): a single
 /// token68, or a list of auth-params, which is empty for a scheme sent alone.
 ///
@@ -47,26 +49,45 @@ enum AuthenticationInformation: Hashable, Sendable {
     }
 }
 
-extension String.UTF8View {
-    /// Whether the text is a token68 (RFC 9110 §11.2): one or more letters, digits, `-`, `.`,
-    /// `_`, `~`, `+` or `/`, then any number of `=`. RFC 6750 §2.1's b64token is the same rule.
-    var isToken68: Bool {
-        guard let first, first.isToken68Character else { return false }
-        let padding = reversed().prefix { $0 == .equals }.count
-        return dropLast(padding).allSatisfy(\.isToken68Character)
-    }
+/// What follows an auth-scheme up to the end of its first list element, and whether the
+/// auth-params that follow it belong to it, as they do unless it is a token68 or the scheme had no
+/// space after it.
+struct InformationStart {
+    let information: AuthenticationInformation
+    let takesParameters: Bool
 }
 
-extension UInt8 {
-    fileprivate static let equals: UInt8 = 0x3D
-
-    /// Whether a token68 can hold the byte before its padding: a letter, a digit, or one of
-    /// `-._~+/` (RFC 9110 §11.2).
-    var isToken68Character: Bool {
-        switch self {
-        case 0x30 ... 0x39, 0x41 ... 0x5A, 0x61 ... 0x7A: true
-        case 0x2B, 0x2D, 0x2E, 0x2F, 0x5F, 0x7E: true
-        default: false
+extension InformationStart {
+    /// Reads what follows an auth-scheme up to the end of its first list element: nothing, when no
+    /// space follows the scheme; a token68, when one runs to the element's end; or else the first
+    /// auth-param, if the element holds one.
+    static func parser() -> some Parser<Substring.UTF8View, InformationStart> {
+        // auth-scheme [ 1*SP ( token68 / #auth-param ) ] (RFC 9110 §11.3, §11.4). The first
+        // alternative needs a space and the second reads nothing, so they never overlap.
+        OneOf {
+            Parse {
+                // 1*SP: the separator is spaces only, unlike OWS.
+                Skip { Prefix(1...) { (byte: UInt8) in byte == 0x20 } }
+                // A token68 and an auth-param never both fit an element, as an auth-param's `=`
+                // is followed by a value and a token68's `=` only by more `=` or the element's
+                // end. The token68 is tried first and gives way at its first byte past the
+                // element, so the bytes it read are read again at most once.
+                OneOf {
+                    Parse { (token68: String) in InformationStart(information: .token68(token68), takesParameters: false) } with: {
+                        Token68()
+                        Peek {
+                            OptionalWhitespace()
+                            OneOf {
+                                End<Substring.UTF8View>()
+                                ",".utf8
+                            }
+                        }
+                    }
+                    Optionally { AuthenticationParameter.parser() }
+                        .map { InformationStart(information: .parameters($0.map { [$0] } ?? []), takesParameters: true) }
+                }
+            }
+            Always<Substring.UTF8View, InformationStart>(InformationStart(information: .parameters([]), takesParameters: false))
         }
     }
 }

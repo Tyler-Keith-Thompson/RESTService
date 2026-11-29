@@ -1,4 +1,5 @@
 import HTTPTypes
+internal import Parsing
 
 /// An entity tag (RFC 9110 §8.8.3): an opaque validator a server sends in a response's `ETag`
 /// field, strong by default or marked weak with `W/`, such as `"xyzzy"` or `W/"xyzzy"`.
@@ -94,12 +95,16 @@ extension EntityTag {
     /// - Throws: ``MalformedEntityTag`` when `fieldValue` is not one entity tag.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedEntityTag) {
-        var scanner = Scanner(Array(fieldValue.utf8))
-        scanner.skipOptionalWhitespace()
-        let entityTag = try scanner.entityTag()
-        scanner.skipOptionalWhitespace()
-        guard scanner.isAtEnd else { throw MalformedEntityTag() }
-        self = entityTag
+        do {
+            self = try Parse {
+                OptionalWhitespace()
+                Self.parser()
+                OptionalWhitespace()
+            }
+            .parse(fieldValue)
+        } catch {
+            throw MalformedEntityTag()
+        }
     }
 
     /// The tag as it is sent: the opaque tag in double quotes, after `W/` when it is weak.
@@ -138,28 +143,20 @@ extension [EntityTag] {
     /// - Throws: ``MalformedEntityTag`` when an element is not an entity tag, two elements have no
     ///   comma between them, or `*` appears with anything but whitespace.
     static func entityTagsOrAny(_ fieldValue: String) throws(MalformedEntityTag) -> [EntityTag]? {
-        var scanner = EntityTag.Scanner([UInt8](fieldValue.utf8))
-        scanner.skipOptionalWhitespace()
-        if scanner.peek == .asterisk {
-            scanner.advance()
-            scanner.skipOptionalWhitespace()
-            guard scanner.isAtEnd else { throw MalformedEntityTag() }
-            return nil
-        }
-        var entityTags: [EntityTag] = []
-        while true {
-            scanner.skipOptionalWhitespace()
-            guard let next = scanner.peek else { break }
-            if next == .comma {
-                scanner.advance()
-                continue
+        do {
+            return try Parse {
+                OptionalWhitespace()
+                // `*` is no entity-tag's first byte, so at most one alternative reads past it.
+                OneOf {
+                    Parse(input: Substring.UTF8View.self, [EntityTag]?.none) { "*".utf8 }
+                    CommaSeparatedList { EntityTag.parser() }.map(Optional.some)
+                }
+                OptionalWhitespace()
             }
-            try entityTags.append(scanner.entityTag())
-            scanner.skipOptionalWhitespace()
-            guard !scanner.isAtEnd else { break }
-            try scanner.expect(.comma)
+            .parse(fieldValue)
+        } catch {
+            throw MalformedEntityTag()
         }
-        return entityTags
     }
 
     /// The tags as a list field value, each followed by a comma and a space but the last, the
@@ -170,64 +167,25 @@ extension [EntityTag] {
 }
 
 extension EntityTag {
-    /// Reads entity tags from a field value's bytes, front to back.
-    fileprivate struct Scanner {
-        let bytes: [UInt8]
-        var position = 0
-
-        init(_ bytes: [UInt8]) {
-            self.bytes = bytes
-        }
-
-        var isAtEnd: Bool { position == bytes.count }
-
-        var peek: UInt8? { isAtEnd ? nil : bytes[position] }
-
-        mutating func advance() { position += 1 }
-
-        /// Skips spaces and horizontal tabs (OWS, RFC 9110 §5.6.3).
-        mutating func skipOptionalWhitespace() {
-            while let byte = peek, byte == .space || byte == .horizontalTab { advance() }
-        }
-
-        /// Consumes `byte`, or throws when the next byte is anything else.
-        mutating func expect(_ byte: UInt8) throws(MalformedEntityTag) {
-            guard peek == byte else { throw MalformedEntityTag() }
-            advance()
-        }
-
-        /// Reads an entity-tag: `W/` or nothing, then a double quote, etagc up to the next double
-        /// quote, and that quote.
-        mutating func entityTag() throws(MalformedEntityTag) -> EntityTag {
-            let isWeak = peek == .capitalW
-            if isWeak {
-                advance()
-                try expect(.slash)
-            }
-            try expect(.quotationMark)
-            let start = position
-            while let byte = peek, byte != .quotationMark {
-                guard byte.isEntityTagCharacter else { throw MalformedEntityTag() }
-                advance()
-            }
-            let end = position
-            try expect(.quotationMark)
+    /// Reads an entity-tag: `W/` or nothing, then a double quote, etagc up to the next double
+    /// quote, and that quote.
+    fileprivate static func parser() -> some Parser<Substring.UTF8View, EntityTag> {
+        // entity-tag = [ weak ] opaque-tag, weak = %s"W/", opaque-tag = DQUOTE *etagc DQUOTE
+        // (RFC 9110 §8.8.3). There is no quoted-pair: a backslash is an etagc like any other.
+        Parse { (isWeak: Bool, opaqueTag: Substring.UTF8View) in
             // The bytes came from a String and only whole ASCII bytes delimit them, so they are
             // still UTF-8.
-            return EntityTag(uncheckedOpaqueTag: String(decoding: bytes[start ..< end], as: UTF8.self), isWeak: isWeak)
+            EntityTag(uncheckedOpaqueTag: String(decoding: opaqueTag, as: UTF8.self), isWeak: isWeak)
+        } with: {
+            Optionally { "W/".utf8 }.map { $0 != nil }
+            "\"".utf8
+            Prefix { (byte: UInt8) in byte.isEntityTagCharacter }
+            "\"".utf8
         }
     }
 }
 
 extension UInt8 {
-    fileprivate static let horizontalTab: UInt8 = 0x09
-    fileprivate static let space: UInt8 = 0x20
-    fileprivate static let quotationMark: UInt8 = 0x22
-    fileprivate static let asterisk: UInt8 = 0x2A
-    fileprivate static let comma: UInt8 = 0x2C
-    fileprivate static let slash: UInt8 = 0x2F
-    fileprivate static let capitalW: UInt8 = 0x57
-
     /// Whether the byte is etagc: `!`, any visible ASCII character from `#` on, or obs-text
     /// (RFC 9110 §8.8.3).
     fileprivate var isEntityTagCharacter: Bool {

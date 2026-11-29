@@ -1,4 +1,5 @@
 import Foundation
+internal import Parsing
 
 /// One link-value of a `Link` header field (RFC 8288 §3): a target, the relation types that link
 /// the context to it, the context when an `anchor` changes it, and the target's attributes.
@@ -87,12 +88,17 @@ extension String {
     /// The text of an RFC 8187 §3.2 ext-value, `charset "'" [ language ] "'" value-chars`, decoded,
     /// or `nil` when its charset is not UTF-8 or it doesn't follow the grammar.
     fileprivate var decodedExtendedValue: String? {
-        let parts = utf8.split(separator: UInt8(ascii: "'"), maxSplits: 2, omittingEmptySubsequences: false)
-        guard parts.count == 3,
-              String(decoding: parts[0], as: UTF8.self).asciiLowercased == "utf-8",
-              parts[1].allSatisfy({ $0.isLanguageTagCharacter }) else { return nil }
-        let value = parts[2]
-        guard value.allSatisfy({ $0.isAttributeCharacter || $0 == UInt8(ascii: "%") }) else { return nil }
+        // value-chars = *( pct-encoded / attr-char ) (§3.2.1); a malformed pct-encoded is left to
+        // the decoding below.
+        let extendedValue = Parse(input: Substring.UTF8View.self) {
+            Prefix { (byte: UInt8) in byte != UInt8(ascii: "'") }
+            "'".utf8
+            Skip { Prefix { (byte: UInt8) in byte.isLanguageTagCharacter } }
+            "'".utf8
+            Prefix { (byte: UInt8) in byte.isAttributeCharacter || byte == UInt8(ascii: "%") }
+        }
+        guard let (charset, value) = try? extendedValue.parse(self),
+              String(decoding: charset, as: UTF8.self).asciiLowercased == "utf-8" else { return nil }
         // Foundation's decoding gives `nil` for a `%` without two hexadecimal digits after it and
         // for octets that aren't UTF-8. RFC 8187 leaves non-decodable octets to the recipient, and
         // falling back to `title` beats replacement characters in a label.

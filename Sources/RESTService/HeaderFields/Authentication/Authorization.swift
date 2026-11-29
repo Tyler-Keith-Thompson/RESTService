@@ -59,12 +59,7 @@ extension Authorization {
     /// - Complexity: O(*n* + *k*), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
-        var scanner = FieldValueScanner(Array(fieldValue.utf8))
-        do {
-            self.init(try scanner.credentials())
-        } catch {
-            throw MalformedAuthentication()
-        }
+        self.init(try Credentials(parsing: fieldValue))
     }
 
     /// The value as it is sent: the scheme, then a space and the token68, or a space and the

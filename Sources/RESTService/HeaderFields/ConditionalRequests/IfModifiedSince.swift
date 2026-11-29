@@ -59,7 +59,7 @@ extension IfModifiedSince {
     ///   outside the years 0000 through 9999.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
     public init(_ fieldValue: String, context: Date) throws(MalformedHTTPDate) {
-        date = try Date(httpDate: Array(fieldValue.utf8).trimmingOptionalWhitespace, receivedAt: context)
+        date = try Date(httpDate: fieldValue, receivedAt: context)
     }
 
     /// The value as it is sent: ``date`` as an IMF-fixdate, the form RFC 9110 §5.6.7 has a sender

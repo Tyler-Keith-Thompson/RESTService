@@ -1,5 +1,6 @@
 import Foundation
 import HTTPTypes
+internal import Parsing
 
 /// The value of a `Link` header field (RFC 8288 §3): typed links from the response's resource to
 /// others, such as the pages of a paginated collection.
@@ -99,12 +100,13 @@ extension WebLinks {
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue`, plus the resolution of each
     ///   reference.
     public init(_ fieldValue: String, context: URL) throws(MalformedWebLink) {
-        var scanner = FieldValueScanner(Array(fieldValue.utf8))
+        let linkValues: [LinkValue]
         do {
-            self.init(try scanner.links(resolvingAgainst: context))
+            linkValues = try Self.parser().parse(fieldValue)
         } catch {
             throw MalformedWebLink()
         }
+        self.init(try linkValues.map { linkValue throws(MalformedWebLink) in try WebLink(linkValue, resolvingAgainst: context) })
     }
 
     /// The value as it is sent: the link-values in order, separated by a comma and a space, the
@@ -127,62 +129,75 @@ extension WebLinks {
     }
 }
 
-extension FieldValueScanner {
-    /// Reads `#link-value` in the recipient's list form (RFC 9110 §5.6.1.2) to the end of the
-    /// bytes, with OWS around it.
-    fileprivate mutating func links(resolvingAgainst base: URL) throws(Mismatch) -> [WebLink] {
-        var links: [WebLink] = []
-        while true {
-            skipOptionalWhitespace()
-            guard let next = peek else { break }
-            if next == .comma {
-                advance()
-                continue
-            }
-            try links.append(link(resolvingAgainst: base))
-            skipOptionalWhitespace()
-            guard !isAtEnd else { break }
-            try expect(.comma)
-        }
-        return links
+extension WebLinks {
+    /// A link-value as the grammar reads it: the reference between `<` and `>`, and each
+    /// link-param's name and value, a missing value read as the empty string.
+    fileprivate struct LinkValue {
+        let targetReference: String
+        let parameters: [(name: String, value: String)]
     }
 
-    /// Reads one link-value, `"<" URI-Reference ">" *( OWS ";" OWS link-param )`.
-    private mutating func link(resolvingAgainst base: URL) throws(Mismatch) -> WebLink {
-        try expect(.lessThan)
-        let start = position
-        while let byte = peek, byte != .greaterThan { advance() }
-        // The bytes came from a String and only an ASCII byte ends them, so they are still UTF-8.
-        let targetReference = String(decoding: bytes[start ..< position], as: UTF8.self)
-        try expect(.greaterThan)
-        guard let target = URL(uriReference: targetReference, resolvedAgainst: base) else { throw Mismatch() }
+    /// Reads `#link-value` in the recipient's list form (RFC 9110 §5.6.1.2), with OWS around it.
+    ///
+    /// Only the syntax is read here; what the parameters mean is checked once the whole value has
+    /// parsed, so no meaning is undone by backtracking.
+    fileprivate static func parser() -> some Parser<Substring.UTF8View, [LinkValue]> {
+        // Link = #link-value, link-value = "<" URI-Reference ">" *( OWS ";" OWS link-param )
+        // (RFC 8288 §3).
+        CommaSeparatedList {
+            Parse { (targetReference: Substring.UTF8View, parameters: [(String, String)]) in
+                // The bytes came from a String and only an ASCII byte ends them, so they are
+                // still UTF-8.
+                LinkValue(targetReference: String(decoding: targetReference, as: UTF8.self), parameters: parameters)
+            } with: {
+                "<".utf8
+                // The reference runs to the first `>`; its own grammar is checked when it
+                // resolves.
+                Prefix { (byte: UInt8) in byte != 0x3E }
+                ">".utf8
+                Many {
+                    OptionalWhitespace()
+                    ";".utf8
+                    OptionalWhitespace()
+                    // link-param = token BWS [ "=" BWS ( token / quoted-string ) ] (RFC 8288 §3).
+                    Token()
+                    OptionalWhitespace()
+                    Optionally {
+                        "=".utf8
+                        OptionalWhitespace()
+                        // A quoted-string starts with `"`, which no token holds, so at most one
+                        // alternative reads past the first byte.
+                        OneOf {
+                            QuotedString()
+                            Token()
+                        }
+                    }
+                    .map { $0 ?? "" }
+                }
+            }
+        }
+    }
+}
 
+extension WebLink {
+    /// The link `linkValue` describes, its references resolved against `base`.
+    ///
+    /// - Throws: ``MalformedWebLink`` when a reference doesn't resolve, `rel` is missing or
+    ///   malformed, or `anchor` doesn't resolve.
+    fileprivate init(_ linkValue: WebLinks.LinkValue, resolvingAgainst base: URL) throws(MalformedWebLink) {
+        guard let target = URL(uriReference: linkValue.targetReference, resolvedAgainst: base) else { throw MalformedWebLink() }
         var relationTypes: [WebLink.RelationType]?
         var anchorReference: String?
         var anchor: URL?
         var targetAttributes: [WebLink.TargetAttribute] = []
-        while true {
-            skipOptionalWhitespace()
-            guard peek == .semicolon else { break }
-            advance()
-            skipOptionalWhitespace()
-            let name = try token()
-            // BWS, which RFC 9110 §5.6.3 defines as OWS. Without an `=`, the whitespace read
-            // is the OWS before the next `;` or `,`.
-            skipOptionalWhitespace()
-            var value = ""
-            if peek == .equals {
-                advance()
-                skipOptionalWhitespace()
-                value = peek == .quotationMark ? try quotedString() : try token()
-            }
+        for (name, value) in linkValue.parameters {
             switch name.asciiLowercased {
             case "rel":
                 guard relationTypes == nil else { continue }
                 relationTypes = try value.relationTypes
             case "anchor":
                 guard anchorReference == nil else { continue }
-                guard let resolved = URL(uriReference: value, resolvedAgainst: base) else { throw Mismatch() }
+                guard let resolved = URL(uriReference: value, resolvedAgainst: base) else { throw MalformedWebLink() }
                 anchorReference = value
                 anchor = resolved
             case let singleton where WebLink.TargetAttribute.singletonNames.contains(singleton):
@@ -192,9 +207,9 @@ extension FieldValueScanner {
                 targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value))
             }
         }
-        guard let relationTypes else { throw Mismatch() }
-        return WebLink(
-            targetReference: targetReference,
+        guard let relationTypes else { throw MalformedWebLink() }
+        self.init(
+            targetReference: linkValue.targetReference,
             target: target,
             relationTypes: relationTypes,
             anchorReference: anchorReference,
@@ -213,28 +228,19 @@ extension String {
     /// The value of a `rel` parameter read as `relation-type *( 1*SP relation-type )`
     /// (RFC 8288 §3.3).
     fileprivate var relationTypes: [WebLink.RelationType] {
-        get throws(FieldValueScanner.Mismatch) {
-            guard utf8.first != .space, utf8.last != .space else { throw FieldValueScanner.Mismatch() }
-            var relationTypes: [WebLink.RelationType] = []
-            for name in utf8.split(separator: .space) {
-                do {
-                    relationTypes.append(try WebLink.RelationType(String(decoding: name, as: UTF8.self)))
-                } catch {
-                    throw FieldValueScanner.Mismatch()
+        get throws(MalformedWebLink) {
+            let names: [Substring.UTF8View]
+            do {
+                names = try Many(1...) {
+                    Prefix(1...) { (byte: UInt8) in byte != 0x20 }
+                } separator: {
+                    Prefix(1...) { (byte: UInt8) in byte == 0x20 }
                 }
+                .parse(self)
+            } catch {
+                throw MalformedWebLink()
             }
-            guard !relationTypes.isEmpty else { throw FieldValueScanner.Mismatch() }
-            return relationTypes
+            return try names.map { name throws(MalformedWebLink) in try WebLink.RelationType(String(decoding: name, as: UTF8.self)) }
         }
     }
-}
-
-extension UInt8 {
-    fileprivate static let space: UInt8 = 0x20
-    fileprivate static let quotationMark: UInt8 = 0x22
-    fileprivate static let comma: UInt8 = 0x2C
-    fileprivate static let semicolon: UInt8 = 0x3B
-    fileprivate static let lessThan: UInt8 = 0x3C
-    fileprivate static let equals: UInt8 = 0x3D
-    fileprivate static let greaterThan: UInt8 = 0x3E
 }

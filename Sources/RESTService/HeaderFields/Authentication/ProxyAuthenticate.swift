@@ -32,12 +32,7 @@ extension ProxyAuthenticate {
     /// - Complexity: O(*n* + *k*), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
-        var scanner = FieldValueScanner(Array(fieldValue.utf8))
-        do {
-            self.init(try scanner.challenges())
-        } catch {
-            throw MalformedAuthentication()
-        }
+        self.init(try [Challenge](parsing: fieldValue))
     }
 
     /// The value as it is sent, as ``WWWAuthenticate/fieldValue`` is.

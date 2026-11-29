@@ -1,4 +1,5 @@
 import Foundation
+internal import Parsing
 
 /// A client's credentials (RFC 9110 §11.4): an authentication scheme, then a token68 or a list of
 /// auth-params, as an ``Authorization`` or ``ProxyAuthorization`` field sends them.
@@ -185,5 +186,54 @@ extension String.UTF8View {
     /// Whether the text holds a CTL (RFC 5234 Appendix B.1): a byte below 0x20, or 0x7F.
     fileprivate var containsControlCharacter: Bool {
         contains { $0 < 0x20 || $0 == 0x7F }
+    }
+}
+
+extension Credentials {
+    /// Parses `credentials` (RFC 9110 §11.4), `auth-scheme [ 1*SP ( token68 / #auth-param ) ]`,
+    /// with OWS around it.
+    ///
+    /// The `#auth-param` list is read in the recipient's form (§5.6.1.2), so empty elements are
+    /// skipped; a token68, or a scheme with no space after it, takes no list.
+    ///
+    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar or names a
+    ///   parameter twice.
+    init(parsing fieldValue: String) throws(MalformedAuthentication) {
+        let credentials: Credentials
+        do {
+            credentials = try Self.parser().parse(fieldValue)
+        } catch {
+            throw MalformedAuthentication()
+        }
+        guard credentials.information.parameters.hasDistinctNames else { throw MalformedAuthentication() }
+        self = credentials
+    }
+
+    /// Reads credentials with OWS around them, without checking that the parameters' names are
+    /// distinct.
+    private static func parser() -> some Parser<Substring.UTF8View, Credentials> {
+        Parse { (scheme: String, information: AuthenticationInformation) in
+            Credentials(uncheckedScheme: scheme, information: information)
+        } with: {
+            OptionalWhitespace()
+            Token()
+            InformationStart.parser().flatMap { start in
+                if start.takesParameters {
+                    // The rest of the #auth-param list the first element began.
+                    Many(into: start.information.parameters) { (parameters: inout [AuthenticationParameter], parameter: AuthenticationParameter?) in
+                        if let parameter { parameters.append(parameter) }
+                    } element: {
+                        OptionalWhitespace()
+                        ",".utf8
+                        OptionalWhitespace()
+                        Optionally { AuthenticationParameter.parser() }
+                    }
+                    .map { AuthenticationInformation.parameters($0) }
+                } else {
+                    Always<Substring.UTF8View, AuthenticationInformation>(start.information)
+                }
+            }
+            OptionalWhitespace()
+        }
     }
 }

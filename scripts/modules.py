@@ -54,6 +54,9 @@ PACKAGES = [
     ("swift-log", "https://github.com/apple/swift-log", "1.17.2"),
     # The clock rate-limit retries wait on (`AnyClock`), and the `TestClock` tests advance.
     ("swift-clocks", "https://github.com/pointfreeco/swift-clocks", "1.1.0"),
+    # Header field grammars (RFC 9110 §5.6 and the fields built on it) as composable parsers. A
+    # 0.x package, so patch releases only.
+    ("swift-parsing", "https://github.com/pointfreeco/swift-parsing", "minor:0.15.3"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -132,7 +135,7 @@ MOCKING = "mockable/Mockable"
 MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.",
-     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging"]),
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging", "swift-parsing/Parsing"]),
 ]
 
 # Modules only iOS builds: SwiftUI views and what they draw with. Bazel builds them for the

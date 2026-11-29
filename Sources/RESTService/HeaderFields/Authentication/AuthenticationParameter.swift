@@ -1,3 +1,5 @@
+internal import Parsing
+
 /// An authentication parameter, an auth-param (RFC 9110 §11.2): a name and its value, such as
 /// `realm="example"` in a challenge.
 ///
@@ -65,5 +67,25 @@ extension [AuthenticationParameter] {
     func value(named name: String) -> String? {
         let name = name.asciiLowercased
         return first { $0.name.asciiLowercased == name }?.value
+    }
+}
+
+extension AuthenticationParameter {
+    /// Reads an auth-param, a quoted-string value without its quotes and each quoted-pair read as
+    /// the byte after the backslash.
+    static func parser() -> some Parser<Substring.UTF8View, AuthenticationParameter> {
+        // auth-param = token BWS "=" BWS ( token / quoted-string ) (RFC 9110 §11.2). A
+        // quoted-string starts with `"`, which no token holds, so at most one alternative reads
+        // past the first byte.
+        Parse { (name: String, value: String) in AuthenticationParameter(uncheckedName: name, value: value) } with: {
+            Token()
+            OptionalWhitespace()
+            "=".utf8
+            OptionalWhitespace()
+            OneOf {
+                QuotedString()
+                Token()
+            }
+        }
     }
 }

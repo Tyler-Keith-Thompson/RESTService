@@ -1,4 +1,5 @@
 import HTTPTypes
+internal import Parsing
 
 /// The value of a `Content-Type` header field (RFC 9110 §8.3): a media type, its type and
 /// subtype, and the parameters after them, such as `application/json; charset=utf-8`.
@@ -112,10 +113,9 @@ extension MediaType {
     /// - Complexity: O(*n* + *k*²), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedMediaType) {
-        var scanner = FieldValueScanner(Array(fieldValue.utf8))
         let mediaType: MediaType
         do {
-            mediaType = try scanner.mediaType()
+            mediaType = try Self.parser().parse(fieldValue)
         } catch {
             throw MalformedMediaType()
         }
@@ -166,35 +166,44 @@ extension [MediaType.Parameter] {
     }
 }
 
-extension FieldValueScanner {
-    /// Reads `type "/" subtype parameters`, with OWS around it, to the end of the bytes, without
-    /// checking that the parameters' names are distinct.
-    fileprivate mutating func mediaType() throws(Mismatch) -> MediaType {
-        skipOptionalWhitespace()
-        let type = try token()
-        try expect(.slash)
-        let subtype = try token()
-        var parameters: [MediaType.Parameter] = []
-        while true {
-            skipOptionalWhitespace()
-            guard !isAtEnd else { break }
-            try expect(.semicolon)
-            skipOptionalWhitespace()
-            guard let next = peek, next != .semicolon else { continue }
-            let name = try token()
-            try expect(.equals)
-            let value = peek == .quotationMark ? try quotedString() : try token()
-            parameters.append(MediaType.Parameter(uncheckedName: name, value: value))
+extension MediaType {
+    /// Reads `type "/" subtype parameters`, with OWS around it, without checking that the
+    /// parameters' names are distinct.
+    fileprivate static func parser() -> some Parser<Substring.UTF8View, MediaType> {
+        // media-type = type "/" subtype parameters (RFC 9110 §8.3.1), and
+        // parameters = *( OWS ";" OWS [ parameter ] ) (§5.6.6).
+        Parse { (type: String, subtype: String, parameters: [Parameter?]) in
+            MediaType(uncheckedType: type, subtype: subtype, parameters: parameters.compactMap(\.self))
+        } with: {
+            OptionalWhitespace()
+            Token()
+            "/".utf8
+            Token()
+            Many {
+                OptionalWhitespace()
+                ";".utf8
+                OptionalWhitespace()
+                Optionally { Parameter.parser() }
+            }
+            OptionalWhitespace()
         }
-        return MediaType(uncheckedType: type, subtype: subtype, parameters: parameters)
     }
 }
 
-extension UInt8 {
-    fileprivate static let quotationMark: UInt8 = 0x22
-    fileprivate static let slash: UInt8 = 0x2F
-    fileprivate static let semicolon: UInt8 = 0x3B
-    fileprivate static let equals: UInt8 = 0x3D
+extension MediaType.Parameter {
+    /// Reads a parameter, `parameter-name "=" parameter-value`, with no whitespace around the `=`.
+    fileprivate static func parser() -> some Parser<Substring.UTF8View, MediaType.Parameter> {
+        // parameter-value = ( token / quoted-string ) (RFC 9110 §5.6.6). A quoted-string starts
+        // with `"`, which no token holds, so at most one alternative reads past the first byte.
+        Parse { (name: String, value: String) in MediaType.Parameter(uncheckedName: name, value: value) } with: {
+            Token()
+            "=".utf8
+            OneOf {
+                QuotedString()
+                Token()
+            }
+        }
+    }
 }
 
 extension String {

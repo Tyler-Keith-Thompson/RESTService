@@ -1,4 +1,5 @@
 import HTTPTypes
+internal import Parsing
 
 /// The value of a `Cache-Control` header field (RFC 9111 §5.2): a list of directives for the caches
 /// along a request's or a response's path, such as `max-age=60, must-revalidate`.
@@ -69,9 +70,8 @@ extension CacheControl {
     ///   a control character, or two directives with no comma between them.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` in UTF-8.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedCacheControl) {
-        var scanner = FieldValueScanner(Array(fieldValue.utf8))
         do {
-            self.init(try scanner.cacheDirectives())
+            self.init(try Self.parser().parse(fieldValue))
         } catch {
             throw MalformedCacheControl()
         }
@@ -92,37 +92,25 @@ extension CacheControl {
     public static var fieldName: HTTPField.Name { .cacheControl }
 }
 
-extension FieldValueScanner {
-    /// Reads `#cache-directive` in the recipient's list form (RFC 9110 §5.6.1.2) to the end of the
-    /// bytes, with OWS around it.
-    fileprivate mutating func cacheDirectives() throws(Mismatch) -> [CacheControl.Directive] {
-        var directives: [CacheControl.Directive] = []
-        while true {
-            skipOptionalWhitespace()
-            guard let next = peek else { break }
-            if next == .comma {
-                advance()
-                continue
+extension CacheControl {
+    /// Reads `#cache-directive` in the recipient's list form (RFC 9110 §5.6.1.2), with OWS around
+    /// it.
+    fileprivate static func parser() -> some Parser<Substring.UTF8View, [Directive]> {
+        // Cache-Control = #cache-directive, and
+        // cache-directive = token [ "=" ( token / quoted-string ) ] (RFC 9111 §5.2).
+        CommaSeparatedList {
+            Parse { (name: String, argument: Directive.Argument?) in Directive(name: name, argument: argument) } with: {
+                Token()
+                Optionally {
+                    "=".utf8
+                    // A quoted-string starts with `"`, which no token holds, so at most one
+                    // alternative reads past the first byte.
+                    OneOf {
+                        QuotedString().map { Directive.Argument(value: $0, isQuoted: true) }
+                        Token().map { Directive.Argument(value: $0, isQuoted: false) }
+                    }
+                }
             }
-            let name = try token()
-            var argument: CacheControl.Directive.Argument?
-            if peek == .equals {
-                advance()
-                argument = peek == .quotationMark
-                    ? CacheControl.Directive.Argument(value: try quotedString(), isQuoted: true)
-                    : CacheControl.Directive.Argument(value: try token(), isQuoted: false)
-            }
-            directives.append(CacheControl.Directive(name: name, argument: argument))
-            skipOptionalWhitespace()
-            guard !isAtEnd else { break }
-            try expect(.comma)
         }
-        return directives
     }
-}
-
-extension UInt8 {
-    fileprivate static let quotationMark: UInt8 = 0x22
-    fileprivate static let comma: UInt8 = 0x2C
-    fileprivate static let equals: UInt8 = 0x3D
 }

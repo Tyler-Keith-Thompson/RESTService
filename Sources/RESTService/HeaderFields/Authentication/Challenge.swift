@@ -1,3 +1,5 @@
+internal import Parsing
+
 /// An authentication challenge (RFC 9110 §11.3): an authentication scheme, then a token68 or a
 /// list of auth-params, as a ``WWWAuthenticate`` or ``ProxyAuthenticate`` field sends it, such as
 /// `Bearer realm="example", error="invalid_token"`.
@@ -113,5 +115,86 @@ extension [Challenge] {
     /// §5.6.1.1 has a sender generate; empty for none.
     var listFieldValue: String {
         map(\.fieldValue).joined(separator: ", ")
+    }
+}
+
+extension [Challenge] {
+    /// Parses `#challenge` (RFC 9110 §11.6.1) in the recipient's list form (§5.6.1.2), with OWS
+    /// around it.
+    ///
+    /// A challenge's own `#auth-param` list uses commas too, so a comma may end a parameter or a
+    /// challenge. The grammar decides which, reading one list element at a time: an element that
+    /// is `token BWS "="` is a parameter of the challenge before it, and any other element starts a
+    /// challenge, as an auth-scheme is a token followed by a space, a comma or the end. A parameter
+    /// whose challenge takes none (a token68, or a scheme with no space after it) breaks the
+    /// grammar, and so does one before the first challenge.
+    ///
+    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar or a challenge
+    ///   names a parameter twice.
+    init(parsing fieldValue: String) throws(MalformedAuthentication) {
+        let elements: [ChallengeListElement]
+        do {
+            elements = try ChallengeListElement.listParser().parse(fieldValue)
+        } catch {
+            throw MalformedAuthentication()
+        }
+        var challenges: [Challenge] = []
+        // The challenge being read: its scheme, what it holds so far, and whether a parameter may
+        // still join it.
+        var scheme: String?
+        var token68: String?
+        var parameters: [AuthenticationParameter] = []
+        var takesParameters = false
+        func finish() throws(MalformedAuthentication) {
+            guard let scheme else { return }
+            guard parameters.hasDistinctNames else { throw MalformedAuthentication() }
+            challenges.append(Challenge(uncheckedScheme: scheme, information: token68.map { .token68($0) } ?? .parameters(parameters)))
+        }
+        for element in elements {
+            switch element {
+            case .parameter(let parameter):
+                guard takesParameters else { throw MalformedAuthentication() }
+                parameters.append(parameter)
+            case .challenge(let newScheme, let start):
+                try finish()
+                scheme = newScheme
+                token68 = start.information.token68
+                parameters = start.information.parameters
+                takesParameters = start.takesParameters
+            }
+        }
+        try finish()
+        self = challenges
+    }
+}
+
+/// An element of a `#challenge` list: an auth-param of the challenge before it, or the start of a
+/// challenge.
+private enum ChallengeListElement {
+    case parameter(AuthenticationParameter)
+    case challenge(scheme: String, start: InformationStart)
+
+    /// Reads the list's elements, empty ones skipped, with OWS around the list.
+    static func listParser() -> some Parser<Substring.UTF8View, [ChallengeListElement]> {
+        CommaSeparatedList {
+            OneOf {
+                // An element that starts `token BWS "="` is an auth-param. Should the rest of it
+                // fail to read, reading it as a challenge fails too: its scheme would be followed
+                // by an `=` where the list needs a comma or the end.
+                Parse {
+                    Peek {
+                        Token()
+                        OptionalWhitespace()
+                        "=".utf8
+                    }
+                    AuthenticationParameter.parser()
+                }
+                .map(ChallengeListElement.parameter)
+                Parse { (scheme: String, start: InformationStart) in ChallengeListElement.challenge(scheme: scheme, start: start) } with: {
+                    Token()
+                    InformationStart.parser()
+                }
+            }
+        }
     }
 }
