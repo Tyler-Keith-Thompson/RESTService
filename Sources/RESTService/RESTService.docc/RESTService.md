@@ -64,6 +64,21 @@ do {
 }
 ```
 
+### Waiting before a retry
+
+A 429 or 503 response often says how long to wait in its `Retry-After` field. ``RetryAfter``
+parses the field's value, whether it is a number of seconds or a date in any form RFC 9110 has a
+recipient accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration` counted from when the
+response arrived. A value that is neither throws ``MalformedRetryAfter``.
+
+```swift
+let response = try await client.get(url).execute()
+let receivedAt = Date()
+if response.httpResponse.status == .tooManyRequests, let value = response.httpResponse.headerFields[.retryAfter] {
+    try await clock.sleep(for: RetryAfter(value, receivedAt: receivedAt).delay(after: receivedAt))
+}
+```
+
 ### A service with its own configuration
 
 A service built on the client holds one, built in its initializer from the configuration its
@@ -157,6 +172,11 @@ and register a stubbed session on `Container.weatherSession`.
 - ``RESTService/put(_:body:)``
 - ``RESTService/patch(_:body:requestModifier:)``
 - ``RESTService/patch(_:body:)``
+
+### Header values
+
+- ``RetryAfter``
+- ``MalformedRetryAfter``
 
 ### Registrations
 

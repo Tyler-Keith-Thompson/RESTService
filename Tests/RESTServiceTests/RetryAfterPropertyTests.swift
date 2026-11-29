@@ -1,0 +1,107 @@
+// Property tests of RetryAfter: serializing then parsing gives back any value, and the forms it
+// writes and reads agree with a naive reference built from Foundation's Gregorian calendar in GMT.
+// The reference covers 1600 onward, as Foundation's calendar switches to the Julian calendar
+// before October 1582.
+
+import Foundation
+import PropertyBased
+import RESTService
+import RESTServiceTestSupport
+import Testing
+
+@Suite("RetryAfter: properties")
+struct RetryAfterPropertyTests {
+    @Test("Any delay-seconds serializes and parses back to itself", .tags(.randomized))
+    func delaySecondsRoundTrip() async {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+
+        await propertyCheck(count: 500, input: Gen.uint64()) { seconds in
+            let expected = RetryAfter.delaySeconds(seconds)
+
+            let actual = try? RetryAfter(expected.fieldValue, receivedAt: receivedAt)
+
+            #expect(actual == expected)
+        }
+    }
+
+    @Test("Delay-seconds parses as the reference reads its digits, and throws past UInt64.max", .tags(.randomized))
+    func delaySecondsMatchesReference() async {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let digits = Gen.int(in: 0 ... 9).array(of: 1 ... 24)
+
+        await propertyCheck(count: 500, input: digits) { digits in
+            let fieldValue = digits.map(String.init).joined()
+            let expected = UInt64(fieldValue).map(RetryAfter.delaySeconds)
+
+            let actual = try? RetryAfter(fieldValue, receivedAt: receivedAt)
+
+            #expect(actual == expected)
+        }
+    }
+
+    @Test("Any whole-second HTTP-date in the years 0000 through 9999 serializes and parses back to itself", .tags(.randomized))
+    func httpDateRoundTrip() async {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        // 0000-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
+        let seconds = Gen.int64(in: -62_167_219_200 ... 253_402_300_799)
+
+        await propertyCheck(count: 500, input: seconds) { seconds in
+            let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: TimeInterval(seconds)))
+
+            let actual = try? RetryAfter(expected.fieldValue, receivedAt: receivedAt)
+
+            #expect(actual == expected)
+        }
+    }
+
+    @Test("An HTTP-date serializes as the reference's IMF-fixdate, and its RFC 850 and asctime forms parse to it", .tags(.randomized))
+    func httpDateMatchesReference() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        let longDayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        // 1600-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
+        let seconds = Gen.int64(in: -11_676_096_000 ... 253_402_300_799)
+
+        func padded(_ value: Int, _ width: Int) -> String {
+            let digits = String(value)
+            return String(repeating: "0", count: max(0, width - digits.count)) + digits
+        }
+
+        await propertyCheck(count: 500, input: seconds) { seconds in
+            let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+            let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: date)
+            let (year, month, day) = (fields.year ?? 0, fields.month ?? 0, fields.day ?? 0)
+            let weekday = (fields.weekday ?? 0) - 1
+            let time = "\(padded(fields.hour ?? 0, 2)):\(padded(fields.minute ?? 0, 2)):\(padded(fields.second ?? 0, 2))"
+            let expectedFieldValue = "\(dayNames[weekday]), \(padded(day, 2)) \(monthNames[month - 1]) \(padded(year, 4)) \(time) GMT"
+            let rfc850 = "\(longDayNames[weekday]), \(padded(day, 2))-\(monthNames[month - 1])-\(padded(year % 100, 2)) \(time) GMT"
+            let asctime = "\(dayNames[weekday]) \(monthNames[month - 1]) \(day < 10 ? " \(day)" : "\(day)") \(time) \(padded(year, 4))"
+            let expected = RetryAfter.httpDate(date)
+
+            let actualFieldValue = expected.fieldValue
+            // Received at the date itself, the two-digit year is the date's own.
+            let actualFromRFC850 = try? RetryAfter(rfc850, receivedAt: date)
+            let actualFromAsctime = try? RetryAfter(asctime, receivedAt: date)
+
+            #expect(actualFieldValue == expectedFieldValue)
+            #expect(actualFromRFC850 == expected)
+            #expect(actualFromAsctime == expected)
+        }
+    }
+
+    @Test("An HTTP-date's delay is its whole seconds after the date, or zero", .tags(.randomized))
+    func httpDateDelay() async {
+        let seconds = Gen.int64(in: -62_167_219_200 ... 253_402_300_799)
+
+        await propertyCheck(count: 500, input: seconds, seconds) { retrySeconds, dateSeconds in
+            let expected = Duration.seconds(max(0, retrySeconds - dateSeconds))
+            let sut = RetryAfter.httpDate(Date(timeIntervalSince1970: TimeInterval(retrySeconds)))
+
+            let actual = sut.delay(after: Date(timeIntervalSince1970: TimeInterval(dateSeconds)))
+
+            #expect(actual == expected)
+        }
+    }
+}

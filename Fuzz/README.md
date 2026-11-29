@@ -6,6 +6,7 @@ module, in their own package so the library never links the fuzzer runtime.
 | Target | Checks against |
 |---|---|
 | `FuzzRESTService` | A model of a request with any method, body and configuration: nothing sent before `execute()`, a URL without a scheme resolved against the base URL as RFC 3986 does (and `invalidRequest` with no base or no host), the method and body sent, the modifier's error, fields and method, chains of `addingValue`, `addingData` and removals starting from the default header fields (none for another origin than the base URL's) against a model of fields and body after every step (and as sent), and the stub's status, header fields and body as the response (no body for a HEAD) |
+| `FuzzRetryAfter` | A model of `Retry-After` values: digits parse as `UInt64` reads them, a parsed value serializes and parses back to itself, and an HTTP-date built in any of its three forms from fields that may be out of range parses exactly when a naive reference (days counted from 0000-01-01, RFC 850's year found by walking back from 50 years after receipt) says it is valid, to the instant the reference counts |
 
 Each target reads its input as a sequence of small choices (`FuzzInput`): an operation and its
 arguments. Every byte string decodes, and a mutation of one byte changes one choice, so libFuzzer
