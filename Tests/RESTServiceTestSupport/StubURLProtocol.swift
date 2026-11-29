@@ -1,30 +1,21 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import HTTPTypes
 import HTTPTypesFoundation
 import Synchronization
 
-/// Answers a stubbed session's requests from the stubs registered for that session.
+/// Answers one stubbed session's requests from the stubs registered for it.
 ///
-/// URLSession creates protocol instances itself, from a class, so a session's stubs can't be handed
-/// to an instance. Each session instead carries a header naming its entry in `stubsBySession`, and
-/// the protocol looks its stubs up there.
-final class StubURLProtocol: URLProtocol {
-    static let sessionHeader = "X-RESTService-Stubbed-Session"
-
-    // Shared by every stubbed session, as URLSession reaches the protocol only through its class.
-    // Behind a Mutex rather than in an actor: URLProtocol's methods are synchronous, so they can't
-    // await an actor. Entries stay for the life of the test process, which is short, and a session's
-    // stubs are a few values.
-    private static let stubsBySession = Mutex<[String: [NetworkStub]]>([:])
-
-    static func register(_ stubs: [NetworkStub]) -> String {
-        let session = UUID().uuidString
-        stubsBySession.withLock { $0[session] = stubs }
-        return session
-    }
-
+/// URLSession creates protocol instances itself, from a class in its configuration, so a session's
+/// stubs can't be handed to an instance. Each session instead gets a class of its own,
+/// `StubURLProtocol<Key>` with a `Key` no other session has, and the class finds its stubs by its
+/// own identity. A header naming the session would be simpler, but Linux's Foundation adds a
+/// configuration's headers only after it has picked the protocol, so the protocol never sees it.
+final class StubURLProtocol<Key>: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool {
-        request.value(forHTTPHeaderField: sessionHeader) != nil
+        true
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -33,7 +24,7 @@ final class StubURLProtocol: URLProtocol {
 
     override func startLoading() {
         guard let client else { return }
-        guard let stub = Self.takeStub(for: request) else {
+        guard let stub = StubRegistry.takeStub(for: request, session: ObjectIdentifier(Self.self)) else {
             client.urlProtocol(self, didFailWithError: request.unstubbedError)
             return
         }
@@ -47,18 +38,56 @@ final class StubURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+}
 
-    private static func takeStub(for request: URLRequest) -> NetworkStub? {
-        guard let session = request.value(forHTTPHeaderField: sessionHeader) else { return nil }
-        return stubsBySession.withLock { stubsBySession in
-            let stubs = stubsBySession[session] ?? []
+/// The stubs of every stubbed session, by the session's protocol class.
+enum StubRegistry {
+    // Shared by every stubbed session, as URLSession reaches the protocol only through its class.
+    // Behind a Mutex rather than in an actor: URLProtocol's methods are synchronous, so they can't
+    // await an actor. Entries stay for the life of the test process, which is short, and a session's
+    // stubs are a few values.
+    private static let registry = Mutex<(next: UInt64, stubs: [ObjectIdentifier: [NetworkStub]])>((0, [:]))
+
+    /// Registers `stubs` under a protocol class no other session has, and returns that class.
+    static func register(_ stubs: [NetworkStub]) -> URLProtocol.Type {
+        registry.withLock { registry in
+            let protocolClass = SessionKey.protocolClass(for: registry.next)
+            registry.next += 1
+            registry.stubs[ObjectIdentifier(protocolClass)] = stubs
+            return protocolClass
+        }
+    }
+
+    /// The first stub of `session` that matches `request`, used up when a later one matches too.
+    static func takeStub(for request: URLRequest, session: ObjectIdentifier) -> NetworkStub? {
+        registry.withLock { registry in
+            let stubs = registry.stubs[session] ?? []
             let matching = stubs.indices.filter { stubs[$0].matches(request) }
             guard let first = matching.first else { return nil }
             if matching.count > 1 {
-                stubsBySession[session]?.remove(at: first)
+                registry.stubs[session]?.remove(at: first)
             }
             return stubs[first]
         }
+    }
+}
+
+/// Types that spell a number in binary, one generic layer per bit, so each number names a distinct
+/// `StubURLProtocol<Key>`: Swift can't declare a class at run time, but it can instantiate a
+/// generic one with a new argument.
+private enum SessionKey {
+    enum End {}
+    enum Zero<Rest> {}
+    enum One<Rest> {}
+
+    static func protocolClass(for number: UInt64) -> URLProtocol.Type {
+        func protocolClass<Rest>(_: Rest.Type, remaining: UInt64) -> URLProtocol.Type {
+            guard remaining > 0 else { return StubURLProtocol<Rest>.self }
+            return remaining & 1 == 0
+                ? protocolClass(Zero<Rest>.self, remaining: remaining >> 1)
+                : protocolClass(One<Rest>.self, remaining: remaining >> 1)
+        }
+        return protocolClass(End.self, remaining: number)
     }
 }
 

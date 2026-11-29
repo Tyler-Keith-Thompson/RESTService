@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 extension URLSession {
     /// A session that answers every request from `stubs` and makes no real request.
@@ -19,8 +22,7 @@ extension URLSession {
 extension URLSessionConfiguration {
     fileprivate static func stubbed(_ stubs: [NetworkStub]) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        configuration.httpAdditionalHeaders = [StubURLProtocol.sessionHeader: StubURLProtocol.register(stubs)]
+        configuration.protocolClasses = [StubRegistry.register(stubs)]
         return configuration
     }
 }
