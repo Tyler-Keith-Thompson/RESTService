@@ -196,6 +196,77 @@ credentials, in one. When a request modifier turns another method into TRACE, th
 still returns unchanged are removed, and the fields it set itself are sent. A TRACE can't carry a
 body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing.
 
+### Caching
+
+RESTService leaves HTTP caching (RFC 9111) to the session's `URLCache`, so each service sets up
+its own caching in its session's configuration. The configuration's `urlCache` is the cache. A
+default configuration's is the shared cache, an ephemeral one's is a private cache in memory, as
+the GitHub session above has, and `nil` turns caching off. Its `requestCachePolicy` says when the
+cache answers a request. RESTService builds each `URLRequest` with the default policy, so the
+configuration's policy applies to every request the service sends. This session keeps up to
+20 MB of responses in memory, and HTTP's caching rules decide when one answers a request:
+
+```swift
+extension Container {
+    /// The session forecast requests go over, keeping their responses in memory.
+    static let forecastSession = Factory(scope: .cached) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 0, diskPath: nil)
+        configuration.requestCachePolicy = .useProtocolCachePolicy
+        return URLSession(configuration: configuration)
+    }
+}
+```
+
+With `.useProtocolCachePolicy`, the default, the cache answers with a stored response that is
+still fresh and revalidates one that is stale or must be revalidated. To revalidate, a cache
+sends the stored response's `ETag` in `If-None-Match` and its `Last-Modified` in
+`If-Modified-Since` (RFC 9111 §4.3.1). A 304 Not Modified tells the cache to use its stored
+response as if it were the content of a 200 (RFC 9110 §15.4.5), so the caller gets the stored 200
+and its body, not the 304. The response's `Cache-Control` decides whether it is stored and for
+how long. A response with `no-store` isn't stored (RFC 9111 §5.2.2.5), and one with `Vary`
+answers a later request only when the request header fields it names match (RFC 9111 §4.1).
+
+On Linux, swift-corelibs-foundation's `URLSession` stores no HTTP response in its cache. Every
+request goes to the server, nothing is revalidated, and the configuration's policy changes
+nothing.
+
+A request modifier can make a request conditional itself, setting ``IfNoneMatch`` to the entity
+tags of the copies the service keeps. Only a 4xx or 5xx throws, so RESTService returns a 304 as
+the response. Its data is empty, as a 304 has no content (RFC 9110 §15.4.5):
+
+```swift
+/// The body at `url`, or `nil` when the copy tagged `storedTag` is still current.
+func bodyIfChanged(at url: URL, from client: any RESTService, storedTag: EntityTag) async throws -> Data? {
+    let (data, response) = try await client.get(url) {
+        var request = $0
+        request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
+        return request
+    }.execute()
+    return response.status == .notModified ? nil : data
+}
+```
+
+The 304 reaches the caller only when the session's cache doesn't answer the request first.
+Apple's documentation doesn't say how `URLCache` treats conditional fields a request sets itself.
+On macOS, a request for a URL the cache holds a response for comes back as that stored 200 in
+place of the server's 304. A service that keeps its own copies should turn the session's cache
+off, so each 304 comes back as the server sent it:
+
+```swift
+extension Container {
+    /// The session for requests that carry their own validators, so each 304 reaches the caller.
+    static let revalidatingSession = Factory(scope: .cached) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }
+}
+```
+
+With `.reloadIgnoringLocalCacheData`, every request is loaded from the server and no stored
+response answers it. Setting `urlCache` to `nil` turns caching off as well.
+
 ### Testing the service
 
 The service's tests resolve it through its factory with `Container.gitHubService.useProduction()`
