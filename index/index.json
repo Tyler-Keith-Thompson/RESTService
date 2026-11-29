@@ -1,1 +1,1 @@
-{"interfaceLanguages":{"swift":[{"path":"\/documentation","type":"module","title":"RESTService","children":[{"path":"\/documentation\/restservice","title":"RESTService","type":"module"}]}]},"includedArchiveIdentifiers":["RESTService"],"schemaVersion":{"major":0,"minor":1,"patch":2}}
+{"includedArchiveIdentifiers":["RESTService"],"schemaVersion":{"major":0,"patch":2,"minor":1},"interfaceLanguages":{"swift":[{"type":"module","children":[{"type":"module","title":"RESTService","path":"\/documentation\/restservice"}],"path":"\/documentation","title":"RESTService"}]}}
