@@ -42,6 +42,7 @@ its own configuration.
   with the service value (house rules: value types, no shared mutable state through globals).
 - N6. Wrapping a third-party HTTP client (Alamofire and the like). The house rule prefers
   Foundation and Apple's packages.
+- N7. WebSockets, and any other protocol a connection upgrades to away from HTTP (D8).
 
 ## Rules a request must fit
 - Every operation returns a lazy Afluent unit of work. Nothing runs until `execute()`, so callers
@@ -108,10 +109,14 @@ its own configuration.
   and `ContentEncoder`) is separate from the core (owner, REST-49: "Separate"). It lives in its own
   module, `RESTServiceContent`, which callers import when they want it. The core sends and returns
   bytes, and nothing in it depends on the content module.
+- D8. Anything you can do over REST is in scope (owner, REST-50). That covers streaming request
+  and response bodies, uploads and downloads of large bodies (from and to files, with progress),
+  and server-sent events, which are an HTTP response. Each works through the transport seam (D5),
+  so it works with both transports. Background sessions are a URLSession feature and belong to
+  the URLSession transport alone. WebSockets are a protocol upgraded away from HTTP, not REST,
+  so they're out of scope.
 
 ## Open questions
-- Beyond data tasks, are streaming, upload and download tasks, background sessions or WebSockets
-  in scope?
 - Auth: does RESTService own auth flows (token refresh, OAuth), or only typed `Authorization` and
   `WWW-Authenticate` headers?
 - Caching: does it implement RFC 9111 semantics itself (conditional requests, `ETag` revalidation),
