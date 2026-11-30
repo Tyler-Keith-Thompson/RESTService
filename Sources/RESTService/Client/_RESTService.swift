@@ -48,7 +48,7 @@ struct _RESTService: RESTService {
         // Sent in a data task of its own rather than through HTTPTypesFoundation's
         // `URLSession.data(for:)` and `upload(for:from:)`, which return the same pair: theirs
         // throw a private conversion error, where callers need `invalidRequest` and
-        // `notHTTPResponse`, they can't send a CONNECT, and a body would go as an upload task.
+        // `notHTTPResponse`, and a body would go as an upload task.
         // The task's delegate, not the session's, takes the fields the client generated off a
         // redirect to another origin, so the caller's session and its delegate stay theirs.
         return DeferredTask {
@@ -157,17 +157,20 @@ extension URLRequest {
     // or supply the authority a URL like `https:///users` lacked. HTTPTypes gives an OPTIONS
     // request for `*` no URL either, and URLSession has no way to send one.
     fileprivate init(sending request: HTTPRequest, body: Data?) throws(RESTServiceError) {
-        // HTTPTypesFoundation turns an extended CONNECT for "websocket" into a GET to a ws: or
-        // wss: URL, which would send a method other than the one asked for, and a data task can't
-        // carry any extended CONNECT's stream; so every one throws rather than being rewritten.
-        guard request.extendedConnectProtocol == nil else { throw .invalidRequest }
+        // RFC 9110 §9.3.6 gives CONNECT a request-target "consisting of only the host and port
+        // number of the tunnel destination", and RFC 9112 §3.2.3 says a client "MUST send only the
+        // host and port". URLSession sends every method to a URL's path, and a data task can't
+        // carry a tunnel, nor an extended CONNECT's stream (HTTPTypesFoundation would rewrite a
+        // "websocket" one into a GET to a ws: URL). So every CONNECT throws. Sending one to the
+        // path, built as a GET with its method put back, was rejected: it breaks that MUST.
+        guard request.method != .connect else { throw .invalidRequest }
         // An empty authority (`https:///users`) names no host. Apple's URLRequest bridge refuses
         // it, but on Linux it builds a URL that a session would try to send.
         guard request.authority?.isEmpty != true else { throw .invalidRequest }
         // RFC 9110 §9.3.8: a client MUST NOT send content in a TRACE. Content is the body's octets
         // (§6.4), so an empty body is no content, and URLSession sends it as it sends `nil`.
         guard request.method != .trace || body?.isEmpty != false else { throw .invalidRequest }
-        guard var urlRequest = URLRequest(httpRequest: request) ?? URLRequest(connecting: request) else {
+        guard var urlRequest = URLRequest(httpRequest: request) else {
             throw .invalidRequest
         }
         urlRequest.httpBody = body
@@ -177,20 +180,6 @@ extension URLRequest {
     // The method and host that are sent, as `requested` metadata is for the request asked for.
     fileprivate var logMetadata: Logger.Metadata {
         ["method": "\(httpMethod ?? "")", "host": "\(url?.host ?? "")"]
-    }
-
-    // HTTPTypes gives a CONNECT request no URL, since RFC 9110 sends it to an authority alone,
-    // which URLSession can't do: on Apple platforms and Linux it sends any method to the URL's
-    // path. So a CONNECT is built as a GET would be, then given its method back, and the server
-    // sees CONNECT to the path. Throwing for CONNECT was rejected: a server that answers a CONNECT
-    // to a path gets one, and the method's limits are documented on `connect`.
-    fileprivate init?(connecting request: HTTPRequest) {
-        guard request.method == .connect else { return nil }
-        var addressed = request
-        addressed.method = .get
-        guard var urlRequest = URLRequest(httpRequest: addressed) else { return nil }
-        urlRequest.httpMethod = request.method.rawValue
-        self = urlRequest
     }
 }
 

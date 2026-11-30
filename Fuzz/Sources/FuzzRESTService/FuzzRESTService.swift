@@ -19,7 +19,8 @@
 // before the modifier runs; a throwing modifier's error must reach the caller; a request left
 // without a scheme or host after the modifier must throw invalidRequest, and so must a TRACE (asked
 // for, or made by the modifier) with a non-empty body, while an empty body is no content and is
-// sent; none of those sends anything. Otherwise exactly one request reaches the session; a transport failure throws
+// sent, and every CONNECT (RFC 9110 §9.3.6 sends one to an authority alone, which URLSession
+// can't); none of those sends anything. Otherwise exactly one request reaches the session; a transport failure throws
 // transportFailed with its code (URLError(.cancelled) too, as no task is cancelled), and a plain
 // URLResponse throws notHTTPResponse. Answered with HTTP, the request has the method asked for
 // (or the modifier's), to the host, carrying the modelled fields (and no field removed or never
@@ -199,6 +200,11 @@ enum FuzzRESTService {
         guard expectedMethod != .trace || (requestBody ?? Data()).isEmpty else {
             check(received.isEmpty, "\(url): a TRACE with a \(requestBody?.count ?? 0)-byte body sent \(received.count) requests")
             check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url): a TRACE with a body gave \(outcome)")
+            return
+        }
+        guard expectedMethod != .connect else {
+            check(received.isEmpty, "\(url): a CONNECT sent \(received.count) requests")
+            check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url): a CONNECT gave \(outcome)")
             return
         }
         switch form {

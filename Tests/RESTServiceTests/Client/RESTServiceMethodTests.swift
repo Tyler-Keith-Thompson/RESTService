@@ -211,47 +211,99 @@ struct RESTServiceMethodTests {
         }
     }
 
-    @Test("connect sends a CONNECT to the URL's authority and path")
+    @Test("connect throws invalidRequest, and nothing is sent, as a CONNECT goes to an authority alone")
     func connect() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
-            let expectedMethods: [HTTPRequest.Method] = [.connect]
-            let expectedAuthority: String = "proxy.example.com:8443"
-            let expectedPath: String = "/tunnel"
+            let expected: RESTServiceError = .invalidRequest
+            let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
-            _ = try await sut.connect(url).execute()
+            func connect() async throws {
+                _ = try await sut.connect(url).execute()
+            }
 
-            let actual = session.receivedRequests
-            #expect(actual.map(\.method) == expectedMethods)
-            #expect(actual.first?.authority == expectedAuthority)
-            #expect(actual.first?.path == expectedPath)
+            await #expect(throws: expected) { try await connect() }
+
+            #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
-    @Test("A CONNECT carries the request modifier's header fields")
-    func connectRequestModifierFields() async throws {
+    @Test("A request with the CONNECT method throws invalidRequest, and nothing is sent")
+    func requestWithConnectMethod() async throws {
         try await withTestContainer {
             let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
-            let proxyAuthorization = try #require(HTTPField.Name("Proxy-Authorization"))
-            let expectedProxyAuthorization: String = "Basic dXNlcjpwdw=="
+            let expected: RESTServiceError = .invalidRequest
+            let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
 
-            _ = try await sut.connect(url) {
-                var request = $0
-                request.headerFields[proxyAuthorization] = expectedProxyAuthorization
-                return request
-            }.execute()
+            func requestConnect() async throws {
+                _ = try await sut.request(url, method: .connect, body: nil).execute()
+            }
 
-            #expect(session.receivedRequests.first?.headerFields[proxyAuthorization] == expectedProxyAuthorization)
+            await #expect(throws: expected) { try await requestConnect() }
+
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("A request modifier that turns a GET into a CONNECT throws invalidRequest, and nothing is sent")
+    func requestModifierMakesConnect() async throws {
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
+            let expected: RESTServiceError = .invalidRequest
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed(
+                NetworkStub(url, method: .get, respond: StubbedResponse()),
+                NetworkStub(url, method: .connect, respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            func getMadeConnect() async throws {
+                _ = try await sut.get(url) { request in
+                    var request = request
+                    request.method = .connect
+                    return request
+                }.execute()
+            }
+
+            await #expect(throws: expected) { try await getMadeConnect() }
+
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    @Test("connect runs the request modifier, whose error arrives unchanged")
+    func connectRequestModifierError() async throws {
+        struct ModifierFailure: Error, Equatable {}
+        try await withTestContainer {
+            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
+            let expected = ModifierFailure()
+            let expectedSent: Int = 0
+            let session = URLSession.stubbed()
+            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            func connectFailingModifier() async throws {
+                _ = try await sut.connect(url) { _ in throw ModifierFailure() }.execute()
+            }
+
+            await #expect(throws: expected) { try await connectFailingModifier() }
+
+            #expect(session.receivedRequests.count == expectedSent)
         }
     }
 
@@ -402,7 +454,7 @@ struct RESTServiceMethodTests {
     }
 
     @Test("A request modifier that removes the path throws invalidRequest, and nothing is sent", arguments: [
-        HTTPRequest.Method.get, .connect,
+        HTTPRequest.Method.get, .delete,
     ])
     func requestModifierRemovesPath(method: HTTPRequest.Method) async throws {
         try await withTestContainer {
@@ -424,32 +476,6 @@ struct RESTServiceMethodTests {
             }
 
             await #expect(throws: expected) { try await requestWithoutPath() }
-
-            #expect(session.receivedRequests.count == expectedSent)
-        }
-    }
-
-    @Test("A CONNECT whose request modifier removes the authority throws invalidRequest, and nothing is sent")
-    func connectWithoutAuthority() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
-            let expected: RESTServiceError = .invalidRequest
-            let expectedSent: Int = 0
-            let session = URLSession.stubbed()
-            let configuration = RESTServiceConfiguration(session: session)
-            Container.RESTService.useProduction()
-            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(configuration)
-
-            func connectWithoutAuthority() async throws {
-                _ = try await sut.connect(url) { request in
-                    var request = request
-                    request.authority = nil
-                    return request
-                }.execute()
-            }
-
-            await #expect(throws: expected) { try await connectWithoutAuthority() }
 
             #expect(session.receivedRequests.count == expectedSent)
         }

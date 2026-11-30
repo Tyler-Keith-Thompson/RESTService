@@ -28,7 +28,7 @@ struct RESTServicePropertyTests {
         // a real socket refuses one, so this check keeps to requests a server could see. TRACE is
         // too, as a TRACE with content throws (RESTServiceTraceTests).
         let methods: [HTTPRequest.Method] = [
-            .get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, try #require(HTTPRequest.Method("PURGE")),
+            .get, .head, .post, .put, .patch, .delete, .options, .trace, try #require(HTTPRequest.Method("PURGE")),
         ]
         let method = Gen.int(in: 0 ... methods.count - 1)
         let requestBody = Gen.uint8().array(of: 0 ... 64).map { Data($0) }.optional()

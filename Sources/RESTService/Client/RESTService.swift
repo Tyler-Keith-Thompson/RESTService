@@ -94,9 +94,8 @@ public protocol RESTService: Sendable {
     ///
     /// A HEAD response has no content (RFC 9110 §9.3.2), so when the request sent is a HEAD, the
     /// response's body is empty even if the transport delivers bytes; its status and header
-    /// fields are kept. A CONNECT request is sent to the URL's path, as other methods are, rather
-    /// than to the authority alone as a proxy expects, and its response arrives like any other;
-    /// the work can't carry a tunnel.
+    /// fields are kept. A CONNECT is never sent: RFC 9110 §9.3.6 sends one to the tunnel's host
+    /// and port alone, which URLSession can't do, and the work can't carry a tunnel.
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to, absolute or relative to the configuration's base
@@ -120,10 +119,9 @@ public protocol RESTService: Sendable {
     ///     has a client treat one as its class's x00);
     ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
     ///     base URL, or when the request `requestModifier` returns has no scheme, host or path (so
-    ///     the modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is an
-    ///     extended CONNECT (one with `extendedConnectProtocol` set, such as a WebSocket
-    ///     handshake), none of which URLSession can send as a data task, or is a TRACE with a
-    ///     non-empty `body` (RFC 9110 §9.3.8);
+    ///     the modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is a
+    ///     CONNECT (RFC 9110 §9.3.6), extended or not, none of which URLSession can send as a data
+    ///     task, or is a TRACE with a non-empty `body` (RFC 9110 §9.3.8);
     ///   - whatever `requestModifier` throws, unchanged;
     ///   - ``RESTServiceError/transportFailed(_:request:)`` with the session's `URLError` when the request
     ///     fails, such as `URLError(.timedOut)` or `URLError(.notConnectedToInternet)`;

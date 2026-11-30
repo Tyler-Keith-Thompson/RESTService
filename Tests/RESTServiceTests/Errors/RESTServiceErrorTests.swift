@@ -196,7 +196,7 @@ struct RESTServiceErrorTests {
             .internationalRoamingOff, .dataNotAllowed, .unknown,
         ]
         let methods: [HTTPRequest.Method] = [
-            .get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, try #require(HTTPRequest.Method("PURGE")),
+            .get, .head, .post, .put, .patch, .delete, .options, .trace, try #require(HTTPRequest.Method("PURGE")),
         ]
         let code = Gen.int(in: 0 ... codes.count - 1)
         let method = Gen.int(in: 0 ... methods.count - 1)

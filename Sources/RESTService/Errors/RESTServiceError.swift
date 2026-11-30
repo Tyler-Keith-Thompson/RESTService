@@ -30,7 +30,7 @@ public enum RESTServiceError: Error, Hashable, Sendable {
     /// The answer was not an HTTP response, so it has no status.
     case notHTTPResponse
     /// The request can't be sent: its URL has no scheme, or the request the request modifier
-    /// returns has no scheme, host or path, is an OPTIONS request for `*`, is an extended
-    /// CONNECT, or is a TRACE with a non-empty body (RFC 9110 §9.3.8).
+    /// returns has no scheme, host or path, is an OPTIONS request for `*`, is a CONNECT
+    /// (RFC 9110 §9.3.6), or is a TRACE with a non-empty body (RFC 9110 §9.3.8).
     case invalidRequest
 }

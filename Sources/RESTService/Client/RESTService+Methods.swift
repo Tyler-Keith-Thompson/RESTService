@@ -220,32 +220,33 @@ extension RESTService {
         trace(url, requestModifier: { $0 })
     }
 
-    /// A CONNECT request to `url`, changed by `requestModifier` before it is sent.
+    /// A CONNECT request to `url`, which is never sent.
     ///
-    /// The request is sent to the URL's path, as other methods are, rather than to the authority
-    /// alone as a proxy expects, and the work can't carry a tunnel; the response arrives like any
-    /// other.
+    /// RFC 9110 §9.3.6 gives CONNECT a request-target "consisting of only the host and port number
+    /// of the tunnel destination", and RFC 9112 §3.2.3 says a client "MUST send only the host and
+    /// port". URLSession sends every method to a URL's path and can't send that form, and the
+    /// work can't carry a tunnel. So rather than send a CONNECT that breaks the RFC, the work
+    /// throws ``RESTServiceError/invalidRequest`` on every execution, after `requestModifier`
+    /// runs, and sends nothing.
     ///
     /// - Parameters:
-    ///   - url: The URL to send the request to.
-    ///   - requestModifier: Runs on every execution, before the request is sent.
-    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response, whatever its status. It throws as
-    ///   ``request(_:method:body:requestModifier:)`` does.
+    ///   - url: The tunnel's URL.
+    ///   - requestModifier: Runs on every execution; whatever it throws arrives unchanged.
+    /// - Returns: Work that throws ``RESTServiceError/invalidRequest`` each time it is executed,
+    ///   unless `requestModifier` throws first, or `CancellationError` once it is cancelled.
     public func connect(_ url: URL, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .connect, body: nil, requestModifier: requestModifier)
     }
 
-    /// A CONNECT request to `url`, sent unchanged.
+    /// A CONNECT request to `url`, which is never sent.
     ///
-    /// The request is sent to the URL's path, as other methods are, rather than to the authority
-    /// alone as a proxy expects, and the work can't carry a tunnel; the response arrives like any
-    /// other.
+    /// URLSession can't send a CONNECT's request-target, the tunnel's host and port alone
+    /// (RFC 9110 §9.3.6), so the work throws ``RESTServiceError/invalidRequest`` as
+    /// ``connect(_:requestModifier:)`` explains.
     ///
-    /// - Parameter url: The URL to send the request to.
-    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response, whatever its status. It throws as
-    ///   ``request(_:method:body:requestModifier:)`` does.
+    /// - Parameter url: The tunnel's URL.
+    /// - Returns: Work that throws ``RESTServiceError/invalidRequest`` each time it is executed,
+    ///   or `CancellationError` once it is cancelled.
     public func connect(_ url: URL) -> any AsynchronousUnitOfWork<Output> {
         connect(url, requestModifier: { $0 })
     }
