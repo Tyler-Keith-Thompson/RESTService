@@ -99,10 +99,13 @@ its own configuration.
   `RESTServiceAsyncHTTPClient` each implement it, register a DI factory and re-export the core.
   Only the AsyncHTTPClient module depends on AsyncHTTPClient and swift-nio. Transport failures
   reach callers as a transport-neutral error, not `URLError`.
+- D6. Networking is supported and tested on Linux, not only built there (owner, REST-48: "Of
+  course it should be tested"). Every suite runs on Linux CI and under the Linux SwiftPM test, and
+  a gap in swift-corelibs-foundation (URLCache storing nothing, say) is documented and tested
+  rather than skipped. The template's minimums stand: macOS 15, iOS 18, tvOS 18, watchOS 11,
+  visionOS 2.
 
 ## Open questions
-- Platforms: should networking be supported (and tested) on Linux through FoundationNetworking, or
-  only built there? Do the template's minimums (iOS 18, macOS 15) stand?
 - Is Codable (JSON encoding and decoding of bodies) part of the core, or a separate module or
   operator set?
 - Beyond data tasks, are streaming, upload and download tasks, background sessions or WebSockets
