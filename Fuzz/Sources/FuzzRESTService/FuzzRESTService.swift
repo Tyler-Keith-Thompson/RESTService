@@ -228,6 +228,10 @@ enum FuzzRESTService {
             check(received.count == expectedSent, "\(url) sent \(received.count) requests, modelled \(expectedSent)")
             let actual: URLError.Code? = if case .transportFailed(let error, _) = outcome.failure as? RESTServiceError { error.code } else { nil }
             check(actual == code, "\(url) failing with \(code) gave \(outcome)")
+            // The description gives the code and the method alone, never the URL's path or query.
+            let expectedDescription = "RESTServiceError.transportFailed(\(code.rawValue), \(expectedMethod.rawValue))"
+            let description = outcome.failure.map { "\($0)" } ?? ""
+            check(description == expectedDescription, "\(url) failing with \(code) is described as \(description)")
             return
         }
         // A 4xx or 5xx throws its class's error carrying the response and body, which are checked

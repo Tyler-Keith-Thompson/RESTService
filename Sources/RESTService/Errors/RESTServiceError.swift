@@ -39,3 +39,25 @@ public enum RESTServiceError: Error, Hashable, Sendable {
     /// URL's path and can't send that form, and the work can't carry a tunnel.
     case invalidRequest
 }
+
+extension RESTServiceError: CustomStringConvertible {
+    // The case, the URLError's code and the method alone, as HTTPError's description: the
+    // URLError's `userInfo` holds the failing URL, and the request its path, query and header
+    // fields, any of which may hold user data (an account ID, an email address, a token), and an
+    // error is often logged or shown with `"\(error)"`. The code as its raw value, the number
+    // Foundation's URL Loading System error codes list.
+    /// The error's case, with a transport failure's `URLError` code and the request's method,
+    /// such as `RESTServiceError.transportFailed(-1001, GET)`; a failure without a request has no
+    /// method.
+    public var description: String {
+        switch self {
+        case .transportFailed(let failure, let request):
+            let details = ["\(failure.code.rawValue)"] + (request.map { [$0.method.rawValue] } ?? [])
+            return "\(Self.self).transportFailed(\(details.joined(separator: ", ")))"
+        case .notHTTPResponse:
+            return "\(Self.self).notHTTPResponse"
+        case .invalidRequest:
+            return "\(Self.self).invalidRequest"
+        }
+    }
+}
