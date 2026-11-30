@@ -18,7 +18,7 @@ extension URLSession {
     /// - Parameter stubs: The stubs that answer the session's requests, in order.
     /// - Returns: An ephemeral session whose requests go to `stubs`.
     public static func stubbed(_ stubs: NetworkStub...) -> URLSession {
-        URLSession(configuration: .stubbed(stubs))
+        stubbed(stubs)
     }
 
     /// A session that answers every request from `stubs`, an array built at run time, as the
@@ -27,7 +27,23 @@ extension URLSession {
     /// - Parameter stubs: The stubs that answer the session's requests, in order.
     /// - Returns: An ephemeral session whose requests go to `stubs`.
     public static func stubbed(_ stubs: [NetworkStub]) -> URLSession {
-        URLSession(configuration: .stubbed(stubs))
+        stubbed(stubs, delegate: nil)
+    }
+
+    /// A session that answers every request from `stubs`, as `stubbed(_:)` does, and whose
+    /// delegate is `delegate`.
+    ///
+    /// - Parameters:
+    ///   - stubs: The stubs that answer the session's requests, in order.
+    ///   - delegate: The session's delegate.
+    /// - Returns: An ephemeral session whose requests go to `stubs`.
+    public static func stubbed(_ stubs: [NetworkStub], delegate: (any URLSessionDelegate)?) -> URLSession {
+        let configuration = URLSessionConfiguration.stubbed(stubs)
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        if let protocolClass = configuration.protocolClasses?.first {
+            StubRegistry.attach(session, to: ObjectIdentifier(protocolClass))
+        }
+        return session
     }
 
     /// The requests a session from ``stubbed(_:)`` has received, oldest first, whether a stub

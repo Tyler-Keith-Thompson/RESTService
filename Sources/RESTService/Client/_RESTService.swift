@@ -45,17 +45,19 @@ struct _RESTService: RESTService {
         // every retry starts from them again, and so the modifier can replace or remove one.
         // Merging them in after the modifier was rejected: no modifier could then remove one.
         //
-        // Sent through Afluent's `deferredDataTask` rather than HTTPTypesFoundation's
+        // Sent in a data task of its own rather than through HTTPTypesFoundation's
         // `URLSession.data(for:)` and `upload(for:from:)`, which return the same pair: theirs
         // throw a private conversion error, where callers need `invalidRequest` and
         // `notHTTPResponse`, they can't send a CONNECT, and a body would go as an upload task.
+        // The task's delegate, not the session's, takes the fields the client generated off a
+        // redirect to another origin, so the caller's session and its delegate stay theirs.
         return DeferredTask {
             try await requestModifier(try HTTPRequest(method: method, checking: target, headerFields: headerFields))
                 .removingDefaults(headerFields)
         }
             .tryMap { Sending(request: $0, urlRequest: try URLRequest(sending: $0, body: body)) }
             .flatMap { sending in
-                urlSession.deferredDataTask(for: sending.urlRequest)
+                urlSession.deferredDataTask(for: sending.urlRequest, taskDelegate: RedirectDelegate(sending: sending.request))
                     .handleEvents(receiveOperation: { logger.debug("Sending request", metadata: sending.urlRequest.logMetadata) })
                     .mapError { ($0 as? URLError)?.failure(sending: sending.request) ?? $0 }
                     .tryMap { try sending.request.answer(data: $0.data, urlResponse: $0.response) }
@@ -145,28 +147,8 @@ extension HTTPRequest {
 }
 
 extension URL {
-    // RFC 6454 origins: scheme and host compared case-insensitively, and a missing port taken as
-    // the scheme's default, so `https://api.example.com:443` is the origin of
-    // `https://api.example.com`.
     fileprivate func hasSameOrigin(as other: URL) -> Bool {
         Origin(self) == Origin(other)
-    }
-}
-
-private struct Origin: Equatable {
-    var scheme: String?
-    var host: String?
-    var port: Int?
-
-    init(_ url: URL) {
-        scheme = url.scheme?.lowercased()
-        host = url.host?.lowercased()
-        let defaultPort: Int? = switch scheme {
-        case "http": 80
-        case "https": 443
-        default: nil
-        }
-        port = url.port ?? defaultPort
     }
 }
 

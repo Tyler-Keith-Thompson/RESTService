@@ -1,0 +1,27 @@
+import Foundation
+
+/// A URL's origin as RFC 6454 §4 computes it: its scheme and host, lowercased, and its port, where
+/// a missing port is the scheme's default (80 for http, 443 for https).
+///
+/// So `https://api.example.com:443` and `HTTPS://API.example.com` have the origin of
+/// `https://api.example.com`, while another scheme, host or port is another origin.
+struct Origin: Equatable {
+    /// The URL's scheme, lowercased; `nil` for none.
+    var scheme: String?
+    /// The URL's host, lowercased; `nil` for none.
+    var host: String?
+    /// The URL's port, or its scheme's default when it names none; `nil` for neither.
+    var port: Int?
+
+    /// The origin of `url`.
+    init(_ url: URL) {
+        scheme = url.scheme?.lowercased()
+        host = url.host?.lowercased()
+        let defaultPort: Int? = switch scheme {
+        case "http": 80
+        case "https": 443
+        default: nil
+        }
+        port = url.port ?? defaultPort
+    }
+}

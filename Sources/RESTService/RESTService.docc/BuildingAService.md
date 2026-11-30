@@ -192,6 +192,16 @@ even when a `Link` field points elsewhere. Without a base URL, every request get
 modifier receives the default header fields in the `HTTPRequest`, so it can replace one by
 setting a field with the same name, or remove one.
 
+The session follows redirects itself, and RFC 9110 §15.4 says a client doing so should remove
+"Resource-specific header fields, including (but not limited to) Referer, Origin, Authorization,
+and Cookie". A redirect to an origin other than that of the URL that answered with it loses every
+field the request was sent with, the defaults and the modifier's alike, and any `Authorization`,
+`Proxy-Authorization` or `Cookie`. Only the fields that describe a resent body, such as
+`Content-Type`, stay. The session then adds its own fields, and on Apple platforms the cookies
+its cookie storage holds for the new URL. A redirect within the origin keeps what the session
+keeps: on Apple platforms URLSession drops `Authorization` from every redirect, and on Linux it
+keeps every field. ``RESTServiceConfiguration/headerFields`` lists exactly what crosses.
+
 A TRACE never gets the default header fields, because its response echoes the request, and
 RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored
 credentials, in one. When a request modifier turns another method into TRACE, the defaults it

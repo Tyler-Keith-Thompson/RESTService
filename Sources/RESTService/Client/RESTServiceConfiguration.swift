@@ -48,6 +48,26 @@ public struct RESTServiceConfiguration: Sendable, Hashable {
     ///
     /// The request modifier receives them in the `HTTPRequest`, so a field it sets with the same
     /// name replaces the default, and one it removes isn't sent.
+    ///
+    /// The session follows redirects itself. RFC 9110 §15.4 says a client following one SHOULD
+    /// remove "Resource-specific header fields, including (but not limited to) Referer, Origin,
+    /// Authorization, and Cookie", and should consider removing the fields the caller added "where
+    /// there are security implications". So a redirect to an origin other than that of the URL
+    /// that answered with it loses every field the request was sent with (the defaults and the
+    /// request modifier's alike) and any `Authorization`, `Proxy-Authorization` or `Cookie`,
+    /// whatever set it. The fields that describe the content a 307 or 308 resends stay:
+    /// `Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Location`,
+    /// `Content-Length`, `Digest` and `Last-Modified`. The session then adds the fields it adds to
+    /// any request, such as `User-Agent` and `Accept-Encoding`, and on Apple platforms the cookies
+    /// its `httpCookieStorage` holds for the new URL, unless its configuration sets
+    /// `httpShouldSetCookies` to `false`. A removed field stays removed through later redirects,
+    /// even one back to the base's origin.
+    ///
+    /// A redirect within the origin keeps what the session keeps. On Apple platforms that is every
+    /// field but `Authorization` and `Proxy-Authorization`, which URLSession removes from every
+    /// redirect. On Linux it is every field, though swift-corelibs-foundation resends a 307 or 308
+    /// without its content. Either way, the session's own delegate still decides whether a
+    /// redirect is followed, and receives the request with the fields removed.
     public var headerFields: HTTPFields
     /// The session requests are sent over.
     public var session: URLSession

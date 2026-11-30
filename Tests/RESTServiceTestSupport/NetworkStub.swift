@@ -54,6 +54,33 @@ public struct NetworkStub: Sendable {
         self.init(url, method: method, answer: .failure(error), heldBy: gate)
     }
 
+    /// A stub that answers `method` requests for `url` with a redirect, a `status` response whose
+    /// `Location` is `location`, once `gate` opens, and has the session follow it.
+    ///
+    /// The redirected request carries every header field of the one redirected, as
+    /// swift-corelibs-foundation builds it, so whatever a task delegate removes is all that is
+    /// removed. Its method and body change as URLSession changes them: a 303, or a 301 or 302
+    /// answering a POST, makes a GET without a body; any other status keeps both. A stub for the
+    /// redirected request answers it, and a session or task delegate that refuses the redirect
+    /// gets the redirect as the answer.
+    ///
+    /// - Parameters:
+    ///   - url: The URL a request must have to match, compared exactly.
+    ///   - method: The method a request must have to match; GET by default.
+    ///   - status: The redirect's status; 307 Temporary Redirect by default.
+    ///   - location: The URL the request is redirected to.
+    ///   - gate: The gate a matching request waits at before it is redirected; none by default,
+    ///     so the request is redirected at once.
+    public init(
+        _ url: URL,
+        method: HTTPRequest.Method = .get,
+        redirect status: HTTPResponse.Status = .temporaryRedirect,
+        to location: URL,
+        heldBy gate: ResponseGate? = nil
+    ) {
+        self.init(url, method: method, answer: .redirect(status, location), heldBy: gate)
+    }
+
     private init(_ url: URL, method: HTTPRequest.Method, answer: Answer, heldBy gate: ResponseGate?) {
         self.method = method
         self.url = url
@@ -71,5 +98,7 @@ extension NetworkStub {
         case notHTTP(Data)
         /// A transport failure with this error's code.
         case failure(URLError)
+        /// A redirect with this status to this URL, which the session follows.
+        case redirect(HTTPResponse.Status, URL)
     }
 }

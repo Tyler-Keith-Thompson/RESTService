@@ -29,6 +29,14 @@ final class StubURLProtocol<Key>: URLProtocol {
 
     override func startLoading() {
         guard let client else { return }
+        load(request, client: client)
+    }
+
+    override func stopLoading() {
+        held.withLock { $0?.cancel() }
+    }
+
+    fileprivate func load(_ request: URLRequest, client: any URLProtocolClient) {
         guard let stub = StubRegistry.receive(request, session: ObjectIdentifier(Self.self)) else {
             client.urlProtocol(self, didFailWithError: request.unstubbedError)
             return
@@ -53,10 +61,6 @@ final class StubURLProtocol<Key>: URLProtocol {
             }
         }
     }
-
-    override func stopLoading() {
-        held.withLock { $0?.cancel() }
-    }
 }
 
 extension StubURLProtocol {
@@ -76,11 +80,57 @@ extension StubURLProtocol {
         case .failure(let error):
             client.urlProtocol(self, didFailWithError: error)
             return
+        case .redirect(let status, let location):
+            guard let redirect = HTTPURLResponse(httpResponse: HTTPResponse(status: status, headerFields: [.location: location.absoluteString]), url: stub.url) else {
+                client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            self.redirect(client, with: redirect, to: request.redirected(to: location, status: status))
+            return
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: body)
         client.urlProtocolDidFinishLoading(self)
     }
+}
+
+extension StubURLProtocol {
+    #if canImport(Darwin)
+    // Apple's URLSession follows a redirect a protocol reports: it asks the task's delegate, then
+    // loads the request the delegate returns in a new protocol instance. If the delegate refuses,
+    // the redirect is the answer, so it is delivered too, as a protocol that loaded it would.
+    fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
+        client.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: response)
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: Data())
+        client.urlProtocolDidFinishLoading(self)
+    }
+    #else
+    // swift-corelibs-foundation 6.4.3 traps when a protocol reports a redirect
+    // (URLSessionTask.swift:1402-1403: "doesn't currently handle redirects directly"); its own
+    // HTTP protocol follows one within the task instead. So this one does what that protocol
+    // does (HTTPURLProtocol.swift:472-501, 704-714): it asks `task.delegate` (the task's own,
+    // else the session's), and loads the request the delegate returns as it is, or the request
+    // unchanged when there is no delegate; a refused redirect is the answer.
+    fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
+        guard let task, let delegate = task.delegate, let session = StubRegistry.session(ObjectIdentifier(Self.self)) else {
+            load(redirected, client: client)
+            return
+        }
+        // The delegate answers on any thread; URLSession accepts a protocol's answer from any
+        // thread, as `startLoading` notes for gated stubs.
+        nonisolated(unsafe) let unsafeSelf = self
+        delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) { followed in
+            guard let followed else {
+                client.urlProtocol(unsafeSelf, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client.urlProtocol(unsafeSelf, didLoad: Data())
+                client.urlProtocolDidFinishLoading(unsafeSelf)
+                return
+            }
+            unsafeSelf.load(followed, client: client)
+        }
+    }
+    #endif
 }
 
 /// The stubs of every stubbed session, and the requests each has received, by the session's
@@ -90,6 +140,9 @@ enum StubRegistry {
     /// first.
     private struct Session {
         var stubs: [NetworkStub]
+        // The session, once made, held weakly so the registry doesn't keep it alive; Linux's
+        // redirects need it to ask the delegate.
+        weak var session: URLSession?
         var receivedRequests: [HTTPRequest] = []
         // Beside the requests rather than in a value holding both, so `receivedRequests` stays a
         // list of HTTPRequest that tests read directly (`.map(\.method)`). Each body is appended
@@ -111,6 +164,18 @@ enum StubRegistry {
             registry.sessions[ObjectIdentifier(protocolClass)] = Session(stubs: stubs)
             return protocolClass
         }
+    }
+
+    /// Records `session` as the session whose protocol class has identity `protocolClass`.
+    static func attach(_ session: URLSession, to protocolClass: ObjectIdentifier) {
+        registry.withLock { registry in
+            registry.sessions[protocolClass]?.session = session
+        }
+    }
+
+    /// The session whose protocol class has identity `protocolClass`, while it exists.
+    static func session(_ protocolClass: ObjectIdentifier) -> URLSession? {
+        registry.withLock { $0.sessions[protocolClass]?.session }
     }
 
     /// Records `request` as received by `session`, and returns the first of the session's stubs
@@ -176,6 +241,24 @@ extension NetworkStub {
 }
 
 extension URLRequest {
+    // The request a redirect makes of this one: every header field kept, as
+    // swift-corelibs-foundation keeps them (HTTPURLProtocol.swift:552-575), and the method and
+    // body changed as both platforms change them for these statuses.
+    fileprivate func redirected(to location: URL, status: HTTPResponse.Status) -> URLRequest {
+        var request = self
+        request.url = location
+        if status.code == 303 && httpMethod != "HEAD" || [301, 302].contains(status.code) && httpMethod == "POST" {
+            request.httpMethod = "GET"
+            request.httpBody = nil
+            request.httpBodyStream = nil
+        } else if let body = httpBodyStream.map({ _ in sentBody }) {
+            // Apple's URLSession hands a protocol the body as a stream, which reading it uses up.
+            request.httpBodyStream = nil
+            request.httpBody = body
+        }
+        return request
+    }
+
     // Apple's URLSession hands a protocol the body as a stream, Linux's as `httpBody`; neither
     // hands over anything for an empty body, so an absent body reads as an empty one.
     fileprivate var sentBody: Data {
