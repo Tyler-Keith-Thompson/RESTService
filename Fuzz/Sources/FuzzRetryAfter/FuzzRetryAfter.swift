@@ -2,7 +2,7 @@
 // strung together from the grammar's pieces (digits, day and month names, GMT in two cases, the
 // separators, other whitespace and stray characters), an HTTP-date in one of its three forms built
 // from fields that may each be out of range (a year past 9999, month names that don't exist, day
-// 0 or 32, hour 24, minute and second 60 and 61, the wrong weekday) and received at a chosen
+// 0 or 32, hour 24, minute and second 60 and 61), perhaps under another weekday's name, and received at a chosen
 // instant, or such a date with one byte inserted, replaced or removed.
 //
 // For any value, whatever it is: a value that is digits alone (around spaces and tabs) parses as
@@ -11,9 +11,10 @@
 // spaces and tabs throws; a parsed date is a whole second in the years 0000 through 9999; and
 // serializing a parsed value then parsing that gives the same value back, its date as a 29-byte
 // IMF-fixdate. For a built date, it parses exactly when a naive reference says it is valid (the
-// month and day exist, the time is in range or 23:59:60, the weekday is the date's, and the year,
-// RFC 850's chosen by walking back from 50 years after receipt, is 0000 through 9999), and then
-// to the instant the reference counts day by day from 0000-01-01. delay(after:) never traps, is
+// month and day exist, the time is in range or 23:59:60, and the year, RFC 850's chosen by walking
+// back from 50 years after receipt, is 0000 through 9999; the day name may be any of the form's,
+// as RFC 9110 §5.6.7 has a recipient be robust), and then to the instant the reference counts day
+// by day from 0000-01-01, whichever day name it was written with. delay(after:) never traps, is
 // never negative and never longer than 2^31 seconds, from the receipt date or any other. Nothing
 // may trap.
 
@@ -102,7 +103,7 @@ enum FuzzRetryAfter {
         let form = input.int(below: 3)
         let lastTwoDigits = fields.year % 100
         if form == 1 { fields.year = fields.naiveYear(endingIn: lastTwoDigits, received: received) }
-        // Mostly the real weekday, else any.
+        // Mostly the real weekday, else any; both parse to the same instant.
         let wrongWeekday = input.int(below: 4) == 0 ? input.int(below: 7) : nil
         let weekday = wrongWeekday ?? fields.naiveWeekday
         let time = "\(padded(fields.hour, 2)):\(padded(fields.minute, 2)):\(padded(fields.second, 2))"
@@ -116,7 +117,6 @@ enum FuzzRetryAfter {
         let isValid = (1 ... 12).contains(fields.month)
             && (1 ... fields.naiveDaysInMonth).contains(fields.day)
             && fields.hour <= 23 && fields.minute <= 59 && (fields.second <= 59 || isLeapSecond)
-            && weekday == fields.naiveWeekday
             && (0 ... 9999).contains(fields.year)
         guard isValid else { return (fieldValue, nil) }
         var folded = fields

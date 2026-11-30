@@ -494,6 +494,46 @@ struct RESTServiceConfigurationTests {
         }
     }
 
+    @Test("A relative path with a query of its own drops the base URL's query for it")
+    func referenceQueryReplacesBaseQuery() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/items?page=2"))
+            let url = try #require(URL(string: "users?q=1"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/users?q=1"))
+            let expectedTargets: [String] = ["https://api.example.com/v1/users?q=1"]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedTargets)
+        }
+    }
+
+    @Test("A fragment-only reference keeps the base URL's path and query, and its fragment isn't sent")
+    func fragmentOnlyKeepsBaseQuery() async throws {
+        try await withTestContainer {
+            let baseURL = try #require(URL(string: "https://api.example.com/v1/items?page=2"))
+            let url = try #require(URL(string: "#section"))
+            let expected = try #require(URL(string: "https://api.example.com/v1/items?page=2"))
+            let expectedTargets: [String] = ["https://api.example.com/v1/items?page=2"]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedTargets)
+        }
+    }
+
     @Test("A relative path starting with ../ climbs out of the base URL's directory")
     func dotDotClimbsOutOfBase() async throws {
         try await withTestContainer {

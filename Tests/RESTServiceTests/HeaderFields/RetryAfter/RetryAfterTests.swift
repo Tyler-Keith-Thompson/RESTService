@@ -119,6 +119,44 @@ struct RetryAfterTests {
         #expect(actual == expected)
     }
 
+    @Test("A day name that isn't the date's weekday parses as the date, in each of the three forms", arguments: [
+        "Thu, 21 Oct 2015 07:28:00 GMT", "Thursday, 21-Oct-15 07:28:00 GMT", "Thu Oct 21 07:28:00 2015",
+        "Sun, 21 Oct 2015 07:28:00 GMT", "Sunday, 21-Oct-15 07:28:00 GMT", "Sat Oct 21 07:28:00 2015",
+    ])
+    func wrongWeekday(fieldValue: String) throws {
+        let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: 1_445_412_480))
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
+
+        #expect(actual == expected)
+    }
+
+    @Test("A date parsed with the wrong day name serializes with the date's weekday")
+    func wrongWeekdaySerializesRightWeekday() throws {
+        let expected = "Wed, 21 Oct 2015 07:28:00 GMT"
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let sut = try RetryAfter("Mon, 21 Oct 2015 07:28:00 GMT", context: receivedAt)
+
+        let actual = sut.fieldValue
+
+        #expect(actual == expected)
+    }
+
+    @Test("Any four-digit year parses, before 1900 included, as RFC 9110 §5.6.7 has year = 4DIGIT", arguments: [
+        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-62_167_219_200)), ("Sat Jan  1 00:00:00 0000", -62_167_219_200),
+        ("Sun, 31 Dec 1899 23:59:59 GMT", -2_208_988_801), ("Sun Dec 31 23:59:59 1899", -2_208_988_801),
+        ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799), ("Fri Dec 31 23:59:59 9999", 253_402_300_799),
+    ])
+    func fourDigitYears(fieldValue: String, secondsSince1970: TimeInterval) throws {
+        let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: secondsSince1970))
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
+
+        #expect(actual == expected)
+    }
+
     @Test("Days, hours, minutes and seconds parse at both ends of their ranges", arguments: [
         ("Thu, 01 Oct 2015 00:00:00 GMT", TimeInterval(1_443_657_600)), ("Sat, 31 Oct 2015 23:59:59 GMT", 1_446_335_999),
         ("Thu, 30 Apr 2015 00:00:00 GMT", 1_430_352_000), ("Thu, 29 Feb 2024 00:00:00 GMT", 1_709_164_800),
@@ -197,10 +235,10 @@ struct RetryAfterTests {
         "+120", "-120", "-0", "1.5", "120.", "0x10", "0b1", "1e3", "12a", "1 20", "120 seconds", "١٢٠", "１２０",
         // Whitespace that isn't OWS.
         "120\n", "\r\n120", "Wed, 21 Oct 2015 07:28:00 GMT\n",
-        // Wrong day names: another day's, the long form in an IMF-fixdate, the short in an RFC 850 date, lowercase.
-        "Thu, 21 Oct 2015 07:28:00 GMT", "Wednesday, 21 Oct 2015 07:28:00 GMT", "Wed, 21-Oct-15 07:28:00 GMT",
+        // Wrong day names: the long form in an IMF-fixdate or asctime, the short in an RFC 850 date, lowercase, capitals, no name.
+        "Wednesday, 21 Oct 2015 07:28:00 GMT", "Wed, 21-Oct-15 07:28:00 GMT", "Wednesday Oct 21 07:28:00 2015",
         "wed, 21 Oct 2015 07:28:00 GMT", "WED, 21 Oct 2015 07:28:00 GMT", "Wen, 21 Oct 2015 07:28:00 GMT",
-        "Thursday, 21-Oct-15 07:28:00 GMT", "Thu Oct 21 07:28:00 2015",
+        "Wensday, 21-Oct-15 07:28:00 GMT", "wednesday, 21-Oct-15 07:28:00 GMT",
         // Wrong month names.
         "Wed, 21 Okt 2015 07:28:00 GMT", "Wed, 21 oct 2015 07:28:00 GMT", "Wed, 21 OCT 2015 07:28:00 GMT",
         "Wed, 21 October 2015 07:28:00 GMT", "Wednesday, 21-Okt-15 07:28:00 GMT", "Wed Okt 21 07:28:00 2015",

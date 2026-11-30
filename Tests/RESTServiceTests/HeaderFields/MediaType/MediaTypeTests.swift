@@ -254,6 +254,18 @@ struct MediaTypeTests {
         #expect(throws: MalformedMediaType()) { try sut.value(MediaType.self) }
     }
 
+    @Test("A Content-Type that appears to be a list throws MalformedMediaType, whether its lines agree or not", arguments: [
+        ["text/plain, application/json"], ["application/json", "application/json"], ["text/plain; charset=utf-8", "text/plain"], ["text/plain", ""],
+    ])
+    func listLikeField(lines: [String]) {
+        var sut = HTTPFields()
+        for line in lines {
+            sut.append(HTTPField(name: .contentType, value: line))
+        }
+
+        #expect(throws: MalformedMediaType()) { try sut.value(MediaType.self) }
+    }
+
     // MARK: Equality
 
     @Test("RFC 9110 §8.3.1's four spellings of HTML in UTF-8 are equal, and hash alike", arguments: [

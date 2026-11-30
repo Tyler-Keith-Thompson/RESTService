@@ -21,6 +21,39 @@ struct HTTPDateFieldTests {
         #expect(actualIfUnmodifiedSince.date == expected)
     }
 
+    @Test("A day name that isn't the date's weekday parses as the date", arguments: [
+        "Mon, 06 Nov 1994 08:49:37 GMT", "Monday, 06-Nov-94 08:49:37 GMT", "Mon Nov  6 08:49:37 1994",
+    ])
+    func wrongWeekday(fieldValue: String) throws {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let expected = Date(timeIntervalSince1970: 784_111_777)
+
+        let actualLastModified = try LastModified(fieldValue, context: receivedAt)
+        let actualIfModifiedSince = try IfModifiedSince(fieldValue, context: receivedAt)
+        let actualIfUnmodifiedSince = try IfUnmodifiedSince(fieldValue, context: receivedAt)
+
+        #expect(actualLastModified.date == expected)
+        #expect(actualIfModifiedSince.date == expected)
+        #expect(actualIfUnmodifiedSince.date == expected)
+    }
+
+    @Test("Any four-digit year parses, 0000, 1899 and 9999 included", arguments: [
+        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-62_167_219_200)), ("Sun, 31 Dec 1899 23:59:59 GMT", -2_208_988_801),
+        ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799),
+    ])
+    func fourDigitYears(fieldValue: String, secondsSince1970: TimeInterval) throws {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let expected = Date(timeIntervalSince1970: secondsSince1970)
+
+        let actualLastModified = try LastModified(fieldValue, context: receivedAt)
+        let actualIfModifiedSince = try IfModifiedSince(fieldValue, context: receivedAt)
+        let actualIfUnmodifiedSince = try IfUnmodifiedSince(fieldValue, context: receivedAt)
+
+        #expect(actualLastModified.date == expected)
+        #expect(actualIfModifiedSince.date == expected)
+        #expect(actualIfUnmodifiedSince.date == expected)
+    }
+
     @Test("An RFC 850 year more than 50 years after receipt is the most recent past year with those digits")
     func rfc850Century() throws {
         // Received 2026-11-29; 77 is 1977, and 75 is 2075.
@@ -36,8 +69,8 @@ struct HTTPDateFieldTests {
     }
 
     @Test("A value that is no HTTP-date throws MalformedHTTPDate", arguments: [
-        "", "120", "sun, 06 Nov 1994 08:49:37 GMT", "Mon, 06 Nov 1994 08:49:37 GMT", "Sun, 06 Nov 1994 08:49:37 UTC", "Sun, 06 Nov 1994 24:00:00 GMT",
-        "Sun,  06 Nov 1994 08:49:37 GMT", "Thu, 29 Feb 2001 00:00:00 GMT",
+        "", "120", "sun, 06 Nov 1994 08:49:37 GMT", "Sun, 06 Nov 1994 08:49:37 UTC", "Sun, 06 Nov 1994 24:00:00 GMT",
+        "Sun,  06 Nov 1994 08:49:37 GMT", "Thu, 29 Feb 2001 00:00:00 GMT", "Sunday, 06 Nov 1994 08:49:37 GMT", "Son, 06 Nov 1994 08:49:37 GMT",
     ])
     func malformed(fieldValue: String) {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)

@@ -182,8 +182,10 @@ func signIn(token: String) throws {
 A URL without a scheme resolves against the base URL as RFC 3986 describes, so with
 `https://api.github.com/`, `URL(string: "rate_limit")` goes to `https://api.github.com/rate_limit`.
 A base that doesn't end in a slash loses its last path segment: `https://api.example.com/v2` with
-`forecast` gives `https://api.example.com/forecast`. The base's own query is dropped. A URL with
-a scheme ignores the base.
+`forecast` gives `https://api.example.com/forecast`. A reference with a path drops the base's
+query and keeps only its own. A reference with no path keeps the base's path and, unless it
+brings a query of its own, the base's query: `#section` targets the base URL itself, query
+included. The fragment is never sent. A URL with a scheme ignores the base.
 
 The default header fields go only to the base URL's origin: its scheme, host and port, with a
 missing port read as the scheme's default. A request to any other server, through an absolute URL

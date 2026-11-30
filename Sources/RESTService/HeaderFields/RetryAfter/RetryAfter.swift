@@ -5,8 +5,8 @@ internal import Parsing
 /// The value of a `Retry-After` header field (RFC 9110 §10.2.3): how long a client ought to wait
 /// before its next request, as a number of seconds or as a date.
 ///
-/// Read it from a response with ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``, parse a field value of your
-/// own with ``init(_:context:)``, and turn either into a wait with ``delay(after:)``:
+/// Read it from a response with ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``, parse a field
+/// value of your own with ``init(_:context:)``, and turn either into a wait with ``delay(after:)``:
 ///
 /// ```swift
 /// if let retryAfter = try response.retryAfter(receivedAt: receivedAt) {
@@ -35,8 +35,11 @@ extension RetryAfter {
     ///   point or other base.
     /// - Day and month names are case-sensitive, as is `GMT`, and the separators are the ones
     ///   the form has, single spaces included.
-    /// - The day name must be the date's weekday, and the day must exist in its month: February
-    ///   29 only in a leap year.
+    /// - The day name must be one of the form's names, but needn't be the date's weekday: the
+    ///   instant is read from the date, as RFC 9110 §5.6.7 encourages recipients "to be robust in
+    ///   parsing timestamps".
+    /// - The day must exist in its month: February 29 only in a leap year.
+    /// - A four-digit year is any of 0000 through 9999, as the grammar's `year = 4DIGIT` allows.
     /// - Hours run 00 through 23, minutes and seconds 00 through 59. A leap second, 23:59:60, is
     ///   accepted and read as the next day's 00:00:00.
     /// - An RFC 850 date's two-digit year is the latest year with those last two digits that puts

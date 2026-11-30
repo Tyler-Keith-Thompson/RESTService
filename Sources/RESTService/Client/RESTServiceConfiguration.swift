@@ -26,14 +26,18 @@ import HTTPTypes
 public struct RESTServiceConfiguration: Sendable, Hashable {
     /// The URL a request's URL resolves against when it has no scheme; `nil` for none.
     ///
-    /// A URL without a scheme is a relative reference, resolved as RFC 3986 §5.2 describes, so
-    /// the base's last path segment is replaced unless the base ends in a slash: with
+    /// A URL without a scheme is a relative reference, resolved as RFC 3986 §5.2 describes, so the
+    /// base's last path segment is replaced unless the base ends in a slash: with
     /// `https://api.example.com/v1`, `users` resolves to `https://api.example.com/users`, while
     /// with `https://api.example.com/v1/` it resolves to `https://api.example.com/v1/users`. A
-    /// reference that starts with a slash replaces the base's whole path, and its query, if any,
-    /// is kept. The base's own query is dropped. A URL with a scheme is sent as it is, whatever
-    /// the base. `host:port/path` without a scheme reads `host` as the scheme, so write
-    /// `//host:port/path` or a full URL to name another host.
+    /// reference that starts with a slash replaces the base's whole path. A reference with a path
+    /// takes its own query, or none, so the base's query is dropped. A reference with no path keeps
+    /// the base's path, and keeps the base's query too unless it has a query of its own: `?q=1`
+    /// replaces the base's query, while a fragment-only reference such as `#section` targets the
+    /// base URL with its query. A fragment is never sent, as RFC 9110 §7.1 has the target URI
+    /// exclude it. A URL with a scheme is sent as it is, whatever the base. `host:port/path`
+    /// without a scheme reads `host` as the scheme, so write `//host:port/path` or a full URL to
+    /// name another host.
     public var baseURL: URL?
     /// The header fields a request starts with.
     ///

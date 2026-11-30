@@ -28,6 +28,54 @@ struct HTTPFieldValueTests {
         var fieldValue: String { tokens.joined(separator: ", ") }
     }
 
+    /// The text a `Set-Cookie` field reaches its type with, as it is.
+    struct SetCookieText: HTTPFieldValue {
+        static var fieldName: HTTPField.Name { .setCookie }
+
+        var fieldValue: String
+
+        init(_ fieldValue: String, context: Void) {
+            self.fieldValue = fieldValue
+        }
+    }
+
+    /// The text a `Cookie` field reaches its type with, as it is.
+    struct CookieText: HTTPFieldValue {
+        static var fieldName: HTTPField.Name { .cookie }
+
+        var fieldValue: String
+
+        init(_ fieldValue: String, context: Void) {
+            self.fieldValue = fieldValue
+        }
+    }
+
+    @Test("Set-Cookie on two lines reaches its type joined with a comma and a space, though the lines are no list")
+    func setCookieOnTwoLines() {
+        let expected = SetCookieText("a=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT, b=2", context: ())
+        let expectedLines: [String] = ["a=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT", "b=2"]
+        var sut = HTTPFields()
+        sut.append(HTTPField(name: .setCookie, value: "a=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT"))
+        sut.append(HTTPField(name: .setCookie, value: "b=2"))
+
+        let actual = sut.value(SetCookieText.self)
+
+        #expect(actual == expected)
+        #expect(sut[values: .setCookie] == expectedLines)
+    }
+
+    @Test("Cookie on two lines reaches its type joined with a semicolon and a space")
+    func cookieOnTwoLines() {
+        let expected = CookieText("a=1; b=2", context: ())
+        var sut = HTTPFields()
+        sut.append(HTTPField(name: .cookie, value: "a=1"))
+        sut.append(HTTPField(name: .cookie, value: "b=2"))
+
+        let actual = sut.value(CookieText.self)
+
+        #expect(actual == expected)
+    }
+
     @Test("A present field parses with the context passed")
     func presentWithContext() throws {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)

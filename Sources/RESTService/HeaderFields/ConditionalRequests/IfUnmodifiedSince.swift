@@ -39,13 +39,14 @@ extension IfUnmodifiedSince {
     /// Parses an `If-Unmodified-Since` field value: an HTTP-date in any of the three
     /// forms RFC 9110 §5.6.7 has a recipient accept.
     ///
-    /// The forms are IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`), RFC 850
-    /// (`Sunday, 06-Nov-94 08:49:37 GMT`) and asctime (`Sun Nov  6 08:49:37 1994`). Spaces and tabs
-    /// around the value are ignored; inside it, the grammar is followed exactly: names and `GMT`
-    /// are case-sensitive, the day name must be the date's weekday, and the day must exist in its
-    /// month. A leap second, 23:59:60, reads as the next day's 00:00:00. An RFC 850 date's
-    /// two-digit year is the latest year with those last two digits that puts the date no more
-    /// than 50 years after `context`.
+    /// The forms are IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`), RFC 850 (`Sunday, 06-Nov-94
+    /// 08:49:37 GMT`) and asctime (`Sun Nov  6 08:49:37 1994`). Spaces and tabs around the value
+    /// are ignored; inside it, the grammar is followed exactly: names and `GMT` are case-sensitive,
+    /// and the day must exist in its month. The day name needn't be the date's weekday, as the
+    /// instant is read from the date, and a four-digit year is any of 0000 through 9999 (RFC 9110
+    /// §5.6.7's `year = 4DIGIT`). A leap second, 23:59:60, reads as the next day's 00:00:00. An RFC
+    /// 850 date's two-digit year is the latest year with those last two digits that puts the date
+    /// no more than 50 years after `context`.
     ///
     /// A field value with more than one date, such as a field on more than one line joined with a
     /// comma, throws, as RFC 9110 §13.1.4 has a server ignore one that appears to be a list.

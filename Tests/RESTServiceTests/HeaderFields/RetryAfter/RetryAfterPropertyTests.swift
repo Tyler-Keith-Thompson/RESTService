@@ -91,6 +91,46 @@ struct RetryAfterPropertyTests {
         }
     }
 
+    @Test("An HTTP-date in any form parses to the reference's instant whichever day name it has, and serializes with the date's own", .tags(.randomized))
+    func anyDayNameParsesAsTheDate() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        let longDayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        // 1600-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
+        let seconds = Gen.int64(in: -11_676_096_000 ... 253_402_300_799)
+        let dayName = Gen.int(in: 0 ... 6)
+
+        func padded(_ value: Int, _ width: Int) -> String {
+            let digits = String(value)
+            return String(repeating: "0", count: max(0, width - digits.count)) + digits
+        }
+
+        await propertyCheck(count: 500, input: seconds, dayName) { seconds, dayName in
+            let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+            let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: date)
+            let (year, month, day) = (fields.year ?? 0, fields.month ?? 0, fields.day ?? 0)
+            let weekday = (fields.weekday ?? 0) - 1
+            let time = "\(padded(fields.hour ?? 0, 2)):\(padded(fields.minute ?? 0, 2)):\(padded(fields.second ?? 0, 2))"
+            let imfFixdate = "\(dayNames[dayName]), \(padded(day, 2)) \(monthNames[month - 1]) \(padded(year, 4)) \(time) GMT"
+            let rfc850 = "\(longDayNames[dayName]), \(padded(day, 2))-\(monthNames[month - 1])-\(padded(year % 100, 2)) \(time) GMT"
+            let asctime = "\(dayNames[dayName]) \(monthNames[month - 1]) \(day < 10 ? " \(day)" : "\(day)") \(time) \(padded(year, 4))"
+            let expected = RetryAfter.httpDate(date)
+            let expectedFieldValue = "\(dayNames[weekday]), \(padded(day, 2)) \(monthNames[month - 1]) \(padded(year, 4)) \(time) GMT"
+
+            let actualFromIMFFixdate = try? RetryAfter(imfFixdate, context: date)
+            // Received at the date itself, the two-digit year is the date's own.
+            let actualFromRFC850 = try? RetryAfter(rfc850, context: date)
+            let actualFromAsctime = try? RetryAfter(asctime, context: date)
+
+            #expect(actualFromIMFFixdate == expected)
+            #expect(actualFromRFC850 == expected)
+            #expect(actualFromAsctime == expected)
+            #expect(actualFromIMFFixdate?.fieldValue == expectedFieldValue)
+        }
+    }
+
     @Test("An HTTP-date's delay is its whole seconds after the date, or zero, and at most 2^31 seconds", .tags(.randomized))
     func httpDateDelay() async {
         let seconds = Gen.int64(in: -62_167_219_200 ... 253_402_300_799)
