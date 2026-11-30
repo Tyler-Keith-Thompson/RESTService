@@ -121,10 +121,14 @@ its own configuration.
   `WWW-Authenticate` values, request modifiers to attach credentials, and 401 and 403 errors
   carrying the response and its challenges. Flows such as token refresh and OAuth live in a
   separate library built on top of it.
+- D10. Caching is left to `URLCache` where possible (owner, REST-52). RESTService doesn't
+  implement RFC 9111 storage or freshness itself while the transport has a cache. Where it has
+  none (AsyncHTTPClient, and swift-corelibs-foundation's `URLCache`, which stores nothing), the
+  typed validators and conditional-request fields (`ETag`, `If-None-Match`, `Last-Modified`,
+  `Cache-Control`) let a caller revalidate. A cache of RESTService's own for those transports
+  needs a caller who wants it and an item of its own.
 
 ## Open questions
-- Caching: does it implement RFC 9111 semantics itself (conditional requests, `ETag` revalidation),
-  or leave that to `URLCache`?
 - Module split: one `RESTService` module, or separate modules (HTTP vocabulary, client, test
   support) under the umbrella?
 - Should the concept's API shape (the `requestModifier` closure, `urlSession` as a settable
