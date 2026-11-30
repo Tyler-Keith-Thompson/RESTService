@@ -43,6 +43,7 @@ its own configuration.
 - N6. Wrapping a third-party HTTP client (Alamofire and the like). The house rule prefers
   Foundation and Apple's packages.
 - N7. WebSockets, and any other protocol a connection upgrades to away from HTTP (D8).
+- N8. Auth flows: token refresh, OAuth, sign-in, credential storage (D9).
 
 ## Rules a request must fit
 - Every operation returns a lazy Afluent unit of work. Nothing runs until `execute()`, so callers
@@ -115,10 +116,13 @@ its own configuration.
   so it works with both transports. Background sessions are a URLSession feature and belong to
   the URLSession transport alone. WebSockets are a protocol upgraded away from HTTP, not REST,
   so they're out of scope.
+- D9. Auth is a separate concern (owner, REST-51: "It just exposes the ability for something else
+  to deal with it"). RESTService gives an auth layer what it needs: typed `Authorization` and
+  `WWW-Authenticate` values, request modifiers to attach credentials, and 401 and 403 errors
+  carrying the response and its challenges. Flows such as token refresh and OAuth live in a
+  separate library built on top of it.
 
 ## Open questions
-- Auth: does RESTService own auth flows (token refresh, OAuth), or only typed `Authorization` and
-  `WWW-Authenticate` headers?
 - Caching: does it implement RFC 9111 semantics itself (conditional requests, `ETag` revalidation),
   or leave that to `URLCache`?
 - Module split: one `RESTService` module, or separate modules (HTTP vocabulary, client, test
