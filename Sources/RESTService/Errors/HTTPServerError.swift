@@ -9,8 +9,8 @@ import HTTPTypes
 /// failed to fulfill a request that may be valid.
 ///
 /// A ``RESTService/RESTService`` request throws one for every 5xx, carrying the request sent, the
-/// response and its body, a code HTTPTypes doesn't name included. Match a status with its
-/// constant:
+/// response, its body and the URL it came from, a code HTTPTypes doesn't name included. Match a
+/// status with its constant:
 ///
 /// ```swift
 /// do {
@@ -28,9 +28,15 @@ public struct HTTPServerError: HTTPError {
     public let response: HTTPResponse?
     /// The response's body; `nil` for a constant.
     public let data: Data?
+    /// The URL the response came from, after any redirects; `nil` for a constant.
+    ///
+    /// RFC 3986 §5.1.3 makes it the response's base URI, the context for its relative references,
+    /// such as a problem's ``ProblemDetails/type``, which ``HTTPError/problemDetails()`` resolves
+    /// against it.
+    public let url: URL?
 
-    /// The error for `response` to `request`, with its body, as a request answered with a 5xx
-    /// throws it.
+    /// The error for `response` to `request`, with its body and the URL it came from, as a
+    /// request answered with a 5xx throws it.
     ///
     /// A ``RESTService/RESTService`` request makes these itself. Make one to throw from a mock of
     /// it, so the caller sees what a real answer carries:
@@ -39,7 +45,8 @@ public struct HTTPServerError: HTTPError {
     /// let error = try HTTPServerError(
     ///     request: HTTPRequest(method: .get, url: url),
     ///     response: HTTPResponse(status: .serviceUnavailable),
-    ///     data: Data()
+    ///     data: Data(),
+    ///     url: url
     /// )
     /// ```
     ///
@@ -47,13 +54,16 @@ public struct HTTPServerError: HTTPError {
     ///   - request: The request that was answered, as it was sent.
     ///   - response: The response, whose status is 500 through 599.
     ///   - data: The response's body.
+    ///   - url: The URL the response came from: the one a redirect ended at, or the request's
+    ///     URL when it wasn't redirected (RFC 3986 §5.1.3).
     /// - Throws: ``NotServerErrorStatus`` when `response`'s status is not 500 through 599.
-    public init(request: HTTPRequest, response: HTTPResponse, data: Data) throws(NotServerErrorStatus) {
+    public init(request: HTTPRequest, response: HTTPResponse, data: Data, url: URL) throws(NotServerErrorStatus) {
         guard response.status.kind == .serverError else { throw NotServerErrorStatus() }
         status = response.status
         self.request = request
         self.response = response
         self.data = data
+        self.url = url
     }
 
     /// The constant for `status`, carrying nothing.
@@ -62,6 +72,7 @@ public struct HTTPServerError: HTTPError {
         request = nil
         response = nil
         data = nil
+        url = nil
     }
 
     /// Whether the two have the same status, whatever they carry.

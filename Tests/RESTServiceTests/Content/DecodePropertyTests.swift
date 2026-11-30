@@ -11,6 +11,7 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("decode(type:decoder:): properties", .timeLimit(.minutes(1)))
 struct DecodePropertyTests {
@@ -51,7 +52,7 @@ struct DecodePropertyTests {
             let response = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: fields)
             let data = Data(body.json.utf8)
             let expected = Self.reference(code: code, contentType: hasContentType ? fieldValue : nil, body: body)
-            let sut = DeferredTask { (data: data, response: response) }
+            let sut = DeferredTask { RESTServiceResponse(data: data, response: response, url: #URL("https://api.example.com/resource")) }
 
             let actual: Outcome
             do {

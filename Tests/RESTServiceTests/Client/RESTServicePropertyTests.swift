@@ -59,17 +59,20 @@ struct RESTServicePropertyTests {
                 let configuration = RESTServiceConfiguration(session: session)
                 let sut = Container.RESTService(configuration)
 
-                // A 4xx or 5xx arrives in its class's error, carrying the response and its body.
+                // A 4xx or 5xx arrives in its class's error, carrying the response, its body and URL.
                 let actualData: Data?
                 let actualResponse: HTTPResponse?
+                let actualURL: URL?
                 do {
-                    (actualData, actualResponse) = try await sut.request(url, method: method, body: requestBody).execute()
+                    let output = try await sut.request(url, method: method, body: requestBody).execute()
+                    (actualData, actualResponse, actualURL) = (output.data, output.response, output.url)
                 } catch let error as any HTTPError {
-                    (actualData, actualResponse) = (error.data, error.response)
+                    (actualData, actualResponse, actualURL) = (error.data, error.response, error.url)
                 }
 
                 #expect(actualData == expectedData)
                 #expect(actualResponse == expectedResponse)
+                #expect(actualURL == url)
                 #expect(session.receivedRequests.map(\.method) == expectedMethods)
                 #expect(session.receivedBodies == expectedBodies)
             }

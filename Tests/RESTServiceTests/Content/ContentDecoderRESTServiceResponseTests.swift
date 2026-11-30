@@ -2,9 +2,10 @@ import Foundation
 import HTTPTypes
 import RESTService
 import Testing
+import URLMacro
 
 @Suite("ContentDecoder.decode(_:from:)")
-struct ContentDecoderOutputTests {
+struct ContentDecoderRESTServiceResponseTests {
     struct Account: Codable, Equatable, Sendable {
         let id: Int
         let name: String
@@ -25,7 +26,7 @@ struct ContentDecoderOutputTests {
     func decodesJSON() throws {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
         let expected = Account(id: 1, name: "Ada")
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = try sut.decode(Account.self, from: output)
@@ -36,7 +37,7 @@ struct ContentDecoderOutputTests {
     @Test("A 204 throws noContent, whatever its Content-Type and body")
     func noContentStatusThrows() {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .noContent, headerFields: [.contentType: "application/json"]))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .noContent, headerFields: [.contentType: "application/json"]), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(Account.self, from: output) }
@@ -49,7 +50,7 @@ struct ContentDecoderOutputTests {
 
     @Test("Zero-length content throws noContent")
     func emptyContentThrows() {
-        let output: RESTService.Output = (data: Data(), response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]))
+        let output = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(Account.self, from: output) }
@@ -63,7 +64,7 @@ struct ContentDecoderOutputTests {
     @Test("A Content-Type that isn't a media type throws malformedContentType")
     func malformedContentTypeThrows() {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/"]))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/"]), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(Account.self, from: output) }
@@ -78,7 +79,7 @@ struct ContentDecoderOutputTests {
     func unsupportedMediaTypeThrows() throws {
         let body = Data("<html></html>".utf8)
         let expectedMediaType = try MediaType("text/html; charset=utf-8")
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "text/html; charset=utf-8"]))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "text/html; charset=utf-8"]), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(Account.self, from: output) }
@@ -94,7 +95,7 @@ struct ContentDecoderOutputTests {
     func missingContentTypeThrows() {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
         let expectedMediaType: MediaType = .applicationOctetStream
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .ok))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .ok), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(Account.self, from: output) }
@@ -110,7 +111,7 @@ struct ContentDecoderOutputTests {
     func undecodableContentThrows() {
         let body = Data(#"{"id":"one","name":"Ada"}"#.utf8)
         let expectedKey: String = "id"
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: #URL("https://api.example.com/resource"))
         let sut = JSONDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(Account.self, from: output) }
@@ -125,7 +126,7 @@ struct ContentDecoderOutputTests {
     @Test("A ContentDecodingError the decoder itself throws comes back wrapped in decodingFailed")
     func decodersOwnContentDecodingErrorIsWrapped() {
         let body = Data("hello".utf8)
-        let output: RESTService.Output = (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "text/plain"]))
+        let output = RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "text/plain"]), url: #URL("https://api.example.com/resource"))
         let sut = NoContentThrowingDecoder()
 
         let actual = #expect(throws: ContentDecodingError.self) { try sut.decode(String.self, from: output) }

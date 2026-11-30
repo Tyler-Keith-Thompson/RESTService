@@ -58,6 +58,7 @@ let package = Package(
         target("FuzzContent", ["RESTService"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
+            .product(name: "URLMacro", package: "swift-url-macro"),
         ]),
     ]
 )

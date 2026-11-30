@@ -479,7 +479,7 @@ struct MediaTypeTests {
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let expected = try MediaType(received)
 
-            let (_, response) = try await sut.get(url).execute()
+            let response = try await sut.get(url).execute().response
             let actual = try #require(try response.headerFields.value(MediaType.self))
             _ = try await sut.post(url, body: Data("{}".utf8)) {
                 var request = $0
@@ -505,7 +505,7 @@ struct MediaTypeTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
-            let (_, response) = try await sut.get(url).execute()
+            let response = try await sut.get(url).execute().response
             let actual = try response.headerFields.value(MediaType.self)
 
             #expect(actual == nil)
@@ -521,7 +521,7 @@ struct MediaTypeTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
-            let (_, response) = try await sut.get(url).execute()
+            let response = try await sut.get(url).execute().response
             func read() throws -> MediaType? { try response.headerFields.value(MediaType.self) }
 
             #expect(throws: MalformedMediaType()) { try read() }

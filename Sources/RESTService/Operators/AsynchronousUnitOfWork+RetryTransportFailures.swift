@@ -4,7 +4,7 @@ import Foundation
 import HTTPTypes
 import Logging
 
-extension AsynchronousUnitOfWork where Success == RESTService.Output {
+extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     // Built from Afluent's `retry(_:on:_:)`, as `respondToRateLimiting` is: its count is the retry
     // budget and its side effect before each retry is the wait, so the last error is rethrown
     // without waiting for a retry that won't come, and `CancellationError` is never retried. A
@@ -37,7 +37,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// such as a mock's `RESTServiceError.transportFailed(URLError(.timedOut))` or the constant
     /// `HTTPClientError.requestTimeout`, has no method to call idempotent, so only that opt-in
     /// retries it after a failure that may have left it applied. A mock passes `request:`, or
-    /// throws a 408 made with ``HTTPClientError/init(request:response:data:)``, to be retried as
+    /// throws a 408 made with ``HTTPClientError/init(request:response:data:url:)``, to be retried as
     /// a real failure is.
     ///
     /// Every other error passes through unchanged and isn't retried: another `URLError` code (a
@@ -49,7 +49,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// and the failure's cause: the `URLError` code's name, or `requestTimeout`.
     ///
     /// ```swift
-    /// let (data, response) = try await client.get(url)
+    /// let output = try await client.get(url)
     ///     .retryTransportFailures()
     ///     .execute()
     /// ```
@@ -80,7 +80,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
             ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(30), jitter: .full())
         },
         retryingNonIdempotentMethods: Bool = false
-    ) -> some AsynchronousUnitOfWork<RESTService.Output> {
+    ) -> some AsynchronousUnitOfWork<RESTServiceResponse> {
         let dependencies = OperatorDependencies()
         // The strategy, and the retry that spends it, are built inside the work, so every
         // execution gets its own: an `ExponentialBackoffStrategy` is an actor whose count is never

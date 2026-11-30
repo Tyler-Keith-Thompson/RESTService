@@ -56,7 +56,7 @@ struct RESTServiceMethodTests {
             let expectedContentType: String = "application/pdf"
             let expectedContentLength: String = "1024"
             let fields: HTTPFields = [.contentType: expectedContentType, .contentLength: expectedContentLength]
-            let expected: RESTService.Output = (data: Data(), response: HTTPResponse(status: .ok))
+            let expected = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url)
             let session = URLSession.stubbed(
                 NetworkStub(url, method: .head, respond: StubbedResponse(status: .ok, headerFields: fields, body: Data("not content".utf8)))
             )

@@ -37,7 +37,7 @@ struct RESTServiceMockTests {
         try await withTestContainer {
             let url = #URL("https://example.com/greeting")
             let expected: String = "Hello"
-            let response: RESTService.Output = (data: Data(expected.utf8), response: HTTPResponse(status: .ok))
+            let response = RESTServiceResponse(data: Data(expected.utf8), response: HTTPResponse(status: .ok), url: url)
             let mock = MockRESTService()
             given(mock)
                 .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
@@ -60,7 +60,7 @@ struct RESTServiceMockTests {
             let greeting: String = "Hello"
             let expectedBody = Data(greeting.utf8)
             let expected = HTTPResponse.Status.created
-            let response: RESTService.Output = (data: Data(), response: HTTPResponse(status: expected))
+            let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: expected), url: url)
             let mock = MockRESTService()
             given(mock)
                 .request(.value(url), method: .value(.post), body: .value(expectedBody), requestModifier: .any)
@@ -102,9 +102,10 @@ struct RESTServiceMockTests {
             let rateLimited = try HTTPClientError(
                 request: HTTPRequest(method: .get, url: url),
                 response: HTTPResponse(status: .tooManyRequests, headerFields: [.retryAfter: "1"]),
-                data: Data("slow down".utf8)
+                data: Data("slow down".utf8),
+                url: url
             )
-            let response: RESTService.Output = (data: Data(expected.utf8), response: HTTPResponse(status: .ok))
+            let response = RESTServiceResponse(data: Data(expected.utf8), response: HTTPResponse(status: .ok), url: url)
             let runs = Mutex(0)
             let mock = MockRESTService()
             // The operator retries by running the same work again, so the work answers 429 on its

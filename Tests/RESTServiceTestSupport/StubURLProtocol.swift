@@ -81,11 +81,15 @@ extension StubURLProtocol {
             client.urlProtocol(self, didFailWithError: error)
             return
         case .redirect(let status, let location):
-            guard let redirect = HTTPURLResponse(httpResponse: HTTPResponse(status: status, headerFields: [.location: location.absoluteString]), url: stub.url) else {
+            // A relative location is sent as written, and followed resolved against the URL that
+            // answered, as RFC 9110 §10.2.2 has a recipient resolve one.
+            guard let target = URL(string: location.absoluteString, relativeTo: stub.url)?.absoluteURL,
+                let redirect = HTTPURLResponse(httpResponse: HTTPResponse(status: status, headerFields: [.location: location.absoluteString]), url: stub.url)
+            else {
                 client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
                 return
             }
-            self.redirect(client, with: redirect, to: request.redirected(to: location, status: status))
+            self.redirect(client, with: redirect, to: request.redirected(to: target, status: status))
             return
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

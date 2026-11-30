@@ -5,13 +5,15 @@ import FoundationNetworking
 import Synchronization
 
 /// Answers the requests of the fuzzer's one session with the responses the current input chose,
-/// in order, repeating the last, and records the requests it receives.
+/// in order, repeating the last, and records the requests it receives. A redirect's answer has
+/// the session follow it, so the request it makes takes the next answer.
 ///
 /// The library's test support isn't a product, so the fuzzer carries this minimal stub. Inputs run
 /// one at a time, so one shared set of answers at a time is enough.
 final class StubProtocol: URLProtocol {
     /// What a request is answered with: an HTTP response's status, header fields and body,
-    /// or, by `form`, the body alone in a plain URLResponse, or a transport failure.
+    /// or, by `form`, the body alone in a plain URLResponse, a transport failure, or a redirect
+    /// with `status` (a 307 or 308, which keep the method and body).
     struct Answer: Sendable {
         var status: Int
         var headerFields: [String: String]
@@ -24,6 +26,8 @@ final class StubProtocol: URLProtocol {
         case http
         case notHTTP
         case failure(URLError.Code)
+        /// A redirect whose `Location` is this reference, resolved against the request's URL.
+        case redirect(String)
     }
 
     /// A request as it arrived, with its body read out of whichever form the session gave it in.
@@ -58,7 +62,14 @@ final class StubProtocol: URLProtocol {
     }
 
     override func startLoading() {
-        guard let client, let url = request.url else { return }
+        guard let client else { return }
+        load(request, client: client)
+    }
+
+    override func stopLoading() {}
+
+    fileprivate func load(_ request: URLRequest, client: any URLProtocolClient) {
+        guard let url = request.url else { return }
         let received = Received(request: request, body: request.sentBody)
         let answer = Self.state.withLock { state in
             state.received.append(received)
@@ -77,13 +88,61 @@ final class StubProtocol: URLProtocol {
         case .failure(let code):
             client.urlProtocol(self, didFailWithError: URLError(code))
             return
+        case .redirect(let location):
+            guard let target = URL(string: location, relativeTo: url)?.absoluteURL,
+                let redirect = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Location": location])
+            else {
+                client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            // A 307 or 308 keeps the method and the body, which reading the stream used up.
+            var redirected = request
+            redirected.url = target
+            redirected.httpBodyStream = nil
+            redirected.httpBody = received.body.isEmpty ? nil : received.body
+            self.redirect(client, with: redirect, to: redirected)
+            return
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: answer.body)
         client.urlProtocolDidFinishLoading(self)
     }
+}
 
-    override func stopLoading() {}
+// The two paths of RESTServiceTestSupport's StubURLProtocol, duplicated because the fuzzer can't
+// import it.
+extension StubProtocol {
+    #if canImport(Darwin)
+    // Apple's URLSession follows a redirect a protocol reports: it asks the task's delegate, stops
+    // this protocol and loads the request the delegate returns in a new instance. Nothing in the
+    // fuzzer refuses a redirect, so the redirect isn't also delivered as the answer, as
+    // StubURLProtocol delivers it: the session could take that answer before following, ending
+    // the task at the 3xx.
+    fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
+        client.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: response)
+    }
+    #else
+    // swift-corelibs-foundation 6.4.3 traps when a protocol reports a redirect, so this one asks
+    // `task.delegate` itself, as its own HTTP protocol does, and loads the request the delegate
+    // returns; a refused redirect is the answer.
+    fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
+        guard let task, let delegate = task.delegate else {
+            load(redirected, client: client)
+            return
+        }
+        // URLSession accepts a protocol's answer from any thread.
+        nonisolated(unsafe) let unsafeSelf = self
+        delegate.urlSession(FuzzRESTService.session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) { followed in
+            guard let followed else {
+                client.urlProtocol(unsafeSelf, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client.urlProtocol(unsafeSelf, didLoad: Data())
+                client.urlProtocolDidFinishLoading(unsafeSelf)
+                return
+            }
+            unsafeSelf.load(followed, client: client)
+        }
+    }
+    #endif
 }
 
 extension URLRequest {

@@ -74,7 +74,7 @@ struct TestingExamplesTests {
             given(mock)
                 .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
                 .willProduce { _, _, _, _ in
-                    DeferredTask { (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])) }.eraseToAnyUnitOfWork()
+                    DeferredTask { RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: url) }.eraseToAnyUnitOfWork()
                 }
             Container.RESTService.register { _ in mock }
             Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
@@ -98,7 +98,8 @@ struct TestingExamplesTests {
             let notFound = try HTTPClientError(
                 request: HTTPRequest(method: .get, url: url),
                 response: HTTPResponse(status: .notFound),
-                data: Data(#"{"message":"Not Found"}"#.utf8)
+                data: Data(#"{"message":"Not Found"}"#.utf8),
+                url: url
             )
             let mock = MockRESTService()
             given(mock)

@@ -117,12 +117,12 @@ extension Container {
 // `bodyIfChanged(at:from:storedTag:)`.
 /// The body at `url`, or `nil` when the copy tagged `storedTag` is still current.
 func bodyIfChanged(at url: URL, from client: any RESTService, storedTag: EntityTag) async throws -> Data? {
-    let (data, response) = try await client.get(url) {
+    let output = try await client.get(url) {
         var request = $0
         request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
         return request
     }.execute()
-    return response.status == .notModified ? nil : data
+    return output.response.status == .notModified ? nil : output.data
 }
 
 // Building a service with its own configuration, Caching: from here to the end of the extension.

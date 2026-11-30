@@ -34,13 +34,39 @@ struct PagesTests {
             let sut = Pages(startingAt: first) { client.get($0) }
 
             var actual: [String] = []
-            for try await (data, _) in sut {
-                actual.append(String(decoding: data, as: UTF8.self))
+            for try await page in sut {
+                actual.append(String(decoding: page.data, as: UTF8.self))
             }
 
             #expect(actual == expected)
             let actualURLs = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
             #expect(actualURLs == expectedURLs)
+        }
+    }
+
+    @Test("A redirected page's relative next link resolves against the URL the page came from, not the one asked for")
+    func relativeNextResolvesAgainstRedirectTarget() async throws {
+        try await withTestContainer {
+            let first = #URL("https://example.com/v1/items")
+            let moved = #URL("https://example.com/v2/items")
+            let second = #URL("https://example.com/v2/items?page=2")
+            let expected = ["one", "two"]
+            let session = URLSession.stubbed(
+                NetworkStub(first, redirect: .permanentRedirect, to: moved),
+                NetworkStub(moved, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"<items?page=2>; rel="next""#], body: Data("one".utf8))),
+                NetworkStub(second, respond: StubbedResponse(body: Data("two".utf8)))
+            )
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            let sut = Pages(startingAt: first) { client.get($0) }
+
+            var actual: [String] = []
+            for try await page in sut {
+                actual.append(String(decoding: page.data, as: UTF8.self))
+            }
+
+            #expect(actual == expected)
         }
     }
 
@@ -57,8 +83,8 @@ struct PagesTests {
             let sut = Pages(startingAt: url) { client.get($0) }
 
             var actual: [String] = []
-            for try await (data, _) in sut {
-                actual.append(String(decoding: data, as: UTF8.self))
+            for try await page in sut {
+                actual.append(String(decoding: page.data, as: UTF8.self))
             }
 
             #expect(actual == expected)
@@ -152,8 +178,8 @@ struct PagesTests {
             }
             let iteration = Task {
                 var bodies: [String] = []
-                for try await (data, _) in sut {
-                    bodies.append(String(decoding: data, as: UTF8.self))
+                for try await page in sut {
+                    bodies.append(String(decoding: page.data, as: UTF8.self))
                 }
                 return bodies
             }
@@ -188,8 +214,41 @@ struct PagesTests {
             var actual: [String] = []
             var thrown: (any Error)?
             do {
-                for try await (data, _) in sut {
-                    actual.append(String(decoding: data, as: UTF8.self))
+                for try await page in sut {
+                    actual.append(String(decoding: page.data, as: UTF8.self))
+                }
+            } catch {
+                thrown = error
+            }
+
+            #expect(actual == expected)
+            #expect(thrown as? PageCycle == PageCycle())
+            let actualURLs = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actualURLs == expectedURLs)
+        }
+    }
+
+    @Test("A next link to the URL a redirected page came from throws PageCycle after that page, without reading it again")
+    func nextToRedirectTargetThrows() async throws {
+        await withTestContainer {
+            let first = #URL("https://example.com/v1/items")
+            let moved = #URL("https://example.com/v2/items")
+            let expected = ["one"]
+            let expectedURLs: [String] = [first, moved].map(\.absoluteString)
+            let session = URLSession.stubbed(
+                NetworkStub(first, redirect: .temporaryRedirect, to: moved),
+                NetworkStub(moved, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"</v2/items>; rel="next""#], body: Data("one".utf8)))
+            )
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            let sut = Pages(startingAt: first) { client.get($0) }
+
+            var actual: [String] = []
+            var thrown: (any Error)?
+            do {
+                for try await page in sut {
+                    actual.append(String(decoding: page.data, as: UTF8.self))
                 }
             } catch {
                 thrown = error
@@ -240,7 +299,7 @@ struct PagesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
-            let sut = Pages(startingAt: first, next: { output, _ in
+            let sut = Pages(startingAt: first, next: { output in
                 try JSONDecoder().decode(Envelope.self, from: output.data).next
             }) { client.get($0) }
 
@@ -263,7 +322,7 @@ struct PagesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
-            let sut = Pages(startingAt: url, next: { output, _ in
+            let sut = Pages(startingAt: url, next: { output in
                 try JSONDecoder().decode(Envelope.self, from: output.data).next
             }) { client.get($0) }
 
@@ -345,8 +404,8 @@ struct PagesTests {
             var actual: [String] = []
             var thrown: (any Error)?
             do {
-                for try await (data, _) in sut {
-                    actual.append(String(decoding: data, as: UTF8.self))
+                for try await page in sut {
+                    actual.append(String(decoding: page.data, as: UTF8.self))
                 }
             } catch {
                 thrown = error

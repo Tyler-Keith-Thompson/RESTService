@@ -530,9 +530,9 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             // The work a mock of the client returns, failing first with a constant carrying no request.
-            let sut = DeferredTask<RESTService.Output> {
+            let sut = DeferredTask<RESTServiceResponse> {
                 guard await attempts.next() > 1 else { throw RESTServiceError.transportFailed(URLError(code)) }
-                return (data: Data(), response: HTTPResponse(status: .ok))
+                return RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: #URL("https://api.example.com/resource"))
             }
 
             _ = try? await sut

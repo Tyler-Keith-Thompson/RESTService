@@ -5,7 +5,8 @@
 // input picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
 // credentials and characters that need escaping), a method (the nine RFC 9110 names and an
 // extension token), a body or none, a request modifier, the stub's answer (an HTTP response, a
-// plain URLResponse or a transport failure) and a configuration: a base URL or none, and default
+// plain URLResponse or a transport failure), up to two redirects before it (a 307 or 308 to another
+// path on the same origin, by a relative Location) and a configuration: a base URL or none, and default
 // header fields, which only a request for the base's origin (or any, with no base)
 // starts with, and never a TRACE (RFC 9110 §9.3.8). A modifier may be a chain of settings and
 // removals of a header field, which is first checked step by step against a model (the fields as
@@ -20,14 +21,16 @@
 // without a scheme or host after the modifier must throw invalidRequest, and so must a TRACE (asked
 // for, or made by the modifier) with a non-empty body, while an empty body is no content and is
 // sent, and every CONNECT (RFC 9110 §9.3.6 sends one to an authority alone, which URLSession
-// can't); none of those sends anything. Otherwise exactly one request reaches the session; a transport failure throws
+// can't); none of those sends anything. Otherwise one request per redirect and one more reach the
+// session, each the same but for its URL, each redirect's at the path it named on the first
+// request's origin; a transport failure throws
 // transportFailed with its code (URLError(.cancelled) too, as no task is cancelled), and a plain
 // URLResponse throws notHTTPResponse. Answered with HTTP, the request has the method asked for
 // (or the modifier's), to the host, carrying the modelled fields (and no field removed or never
 // set), the modifier's path and the body asked for, and the response and body (returned for 1xx
 // through 3xx, carried by HTTPClientError for 4xx and HTTPServerError for 5xx along with the
 // request as sent) are the stub's status, header fields and body, except that a HEAD's body is
-// empty.
+// empty, and the output's or the error's URL is the last request's.
 // Nothing may trap, whatever the URL or method.
 
 import Afluent
@@ -131,13 +134,18 @@ enum FuzzRESTService {
         case 1: .failure(failureCodes[input.int(below: failureCodes.count)])
         default: .http
         }
+        let redirectStatuses = (0 ..< input.int(in: 0 ... 2)).map { _ in [307, 308][input.int(below: 2)] }
         let baseURL = baseURLs[input.int(below: baseURLs.count)]
         // Set in turn, so a later spelling of a name replaces an earlier one, as HTTPFields does.
         var defaults = HTTPFields()
         for _ in 0 ..< input.int(in: 0 ... 3) {
             defaults[chainNames[input.int(below: chainNames.count)]] = fieldValues[input.int(below: fieldValues.count)]
         }
-        StubProtocol.reset(answering: [StubProtocol.Answer(status: status, headerFields: fields, body: body, form: form)])
+        let redirects = redirectStatuses.indices.map { hop in
+            StubProtocol.Answer(status: redirectStatuses[hop], headerFields: [:], body: Data(), form: .redirect("/moved/\(hop + 1)"))
+        }
+        StubProtocol.reset(answering: redirects + [StubProtocol.Answer(status: status, headerFields: fields, body: body, form: form)])
+        let expectedSent = redirectStatuses.count + 1
         // The addField modifier sets one field, so the model treats it as that step.
         let modelSteps: [Step] = modifier == .addField ? [.setting("1", fuzzField)] : steps
         let target = modelTarget(of: url, base: baseURL)
@@ -210,39 +218,52 @@ enum FuzzRESTService {
         }
         switch form {
         case .http: break
+        case .redirect:
+            return check(false, "\(url): the last answer is never a redirect")
         case .notHTTP:
-            check(received.count == 1, "\(url) sent \(received.count) requests")
+            check(received.count == expectedSent, "\(url) sent \(received.count) requests, modelled \(expectedSent)")
             check(outcome.failure as? RESTServiceError == .notHTTPResponse, "\(url) answered without HTTP gave \(outcome)")
             return
         case .failure(let code):
-            check(received.count == 1, "\(url) sent \(received.count) requests")
+            check(received.count == expectedSent, "\(url) sent \(received.count) requests, modelled \(expectedSent)")
             let actual: URLError.Code? = if case .transportFailed(let error, _) = outcome.failure as? RESTServiceError { error.code } else { nil }
             check(actual == code, "\(url) failing with \(code) gave \(outcome)")
             return
         }
         // A 4xx or 5xx throws its class's error carrying the response and body, which are checked
         // as returned ones are, and the request as sent.
-        let output: RESTService.Output
+        let output: RESTServiceResponse
         switch (outcome, status) {
         case (.success(let returned), 100 ... 399):
             output = returned
         case (.failure(let error as any HTTPError), 400 ... 599):
-            guard let response = error.response, let data = error.data, let sent = error.request else {
-                return check(false, "\(url): a \(status) error carried no response, body or request")
+            guard let response = error.response, let data = error.data, let sent = error.request, let answeredURL = error.url else {
+                return check(false, "\(url): a \(status) error carried no response, body, request or URL")
             }
             check(error.status.code == status, "\(url): a \(status) threw \(error.status.code)")
             check((error is HTTPClientError) == (status < 500), "\(url): a \(status) threw \(type(of: error))")
             check(sent.method == expectedMethod, "\(url): the error's request is a \(sent.method), sent \(expectedMethod)")
-            output = (data: data, response: response)
+            output = RESTServiceResponse(data: data, response: response, url: answeredURL)
         default:
             check(false, "\(url) with \(modifier) answered \(status) gave \(outcome)")
             return
         }
         let response = output.response
-        check(received.count == 1, "\(url) sent \(received.count) requests")
+        guard received.count == expectedSent else {
+            return check(false, "\(url) sent \(received.count) requests, modelled \(expectedSent)")
+        }
         let request = received[0].request
-        check(request.httpMethod == expectedMethod.rawValue, "\(url): \(expectedMethod) sent as \(request.httpMethod ?? "no method")")
-        check(received[0].body == expectedRequestBody ?? Data(), "\(url): body \(Array(received[0].body)), sent \(expectedRequestBody.map(Array.init) ?? [])")
+        // Each redirect goes to the path it names on the first request's origin, and the last
+        // request's URL is the one the response came from.
+        let origin = writtenOrigin(of: request.url?.absoluteString ?? "")
+        let expectedURLs = [request.url?.absoluteString ?? ""] + redirectStatuses.indices.map { "\(origin)/moved/\($0 + 1)" }
+        let sentURLs = received.map { $0.request.url?.absoluteString ?? "" }
+        check(sentURLs == expectedURLs, "\(url): redirected through \(sentURLs), modelled \(expectedURLs)")
+        check(output.url.absoluteString == expectedURLs.last, "\(url): the output's URL is \(output.url), the last sent \(expectedURLs.last ?? "")")
+        for sent in received {
+            check(sent.request.httpMethod == expectedMethod.rawValue, "\(url): \(expectedMethod) sent as \(sent.request.httpMethod ?? "no method")")
+            check(sent.body == expectedRequestBody ?? Data(), "\(url): body \(Array(sent.body)), sent \(expectedRequestBody.map(Array.init) ?? [])")
+        }
         check(request.url?.host == expectedHost, "\(url) against \(baseURL?.absoluteString ?? "no base") went to \(request.url?.absoluteString ?? "no URL")")
         check(request.url?.scheme == target.scheme, "\(url) against \(baseURL?.absoluteString ?? "no base") went to \(request.url?.absoluteString ?? "no URL")")
         if modifier != .setPath {
@@ -252,14 +273,18 @@ enum FuzzRESTService {
         if modifier == .addField {
             check(request.value(forHTTPHeaderField: "X-Fuzz") == "1", "\(url): the modifier's field was not sent")
         }
-        for field in expectedFields {
-            let actual = request.value(forHTTPHeaderField: field.name.rawName)
-            check(actual == field.value, "\(url): \(field.name) sent as \(actual ?? "missing"), chained \(field.value)")
-        }
-        // Accept is left out: the session may supply one of its own.
-        for name in chainNames where name != .accept && !expectedFields.contains(where: { $0.name == name }) {
-            let actual = request.value(forHTTPHeaderField: name.rawName)
-            check(actual == nil, "\(url): \(name) sent as \(actual ?? ""), removed or never set")
+        // A redirect on the same origin keeps every field (RFC 9110 §15.4 removes them only on
+        // leaving it).
+        for sent in received.map(\.request) {
+            for field in expectedFields {
+                let actual = sent.value(forHTTPHeaderField: field.name.rawName)
+                check(actual == field.value, "\(url): \(field.name) sent as \(actual ?? "missing"), chained \(field.value)")
+            }
+            // Accept is left out: the session may supply one of its own.
+            for name in chainNames where name != .accept && !expectedFields.contains(where: { $0.name == name }) {
+                let actual = sent.value(forHTTPHeaderField: name.rawName)
+                check(actual == nil, "\(url): \(name) sent as \(actual ?? ""), removed or never set")
+            }
         }
         if modifier == .setPath {
             check(request.url?.path == "/fuzzed", "\(url): the modifier's path became \(request.url?.path ?? "none")")
@@ -299,6 +324,14 @@ enum FuzzRESTService {
         return (base.scheme, base.host ?? "", staysInDirectory ? directory : "", true)
     }
 
+    /// The scheme and authority of `url` as written: the text before the first `/`, `?` or `#`
+    /// after `://`.
+    static func writtenOrigin(of url: String) -> String {
+        guard let separator = url.range(of: "://") else { return url }
+        let end = url[separator.upperBound...].firstIndex { "/?#".contains($0) } ?? url.endIndex
+        return String(url[..<end])
+    }
+
     /// An origin as text, written out independently of the client's own comparison.
     static func origin(_ scheme: String?, _ host: String?, _ port: Int?) -> String {
         let scheme = scheme?.lowercased() ?? ""
@@ -334,11 +367,11 @@ enum FuzzRESTService {
     }
 
     /// Runs `work` to completion from the fuzzer's synchronous callback.
-    static func execute(_ work: any AsynchronousUnitOfWork<RESTService.Output>) -> Result<RESTService.Output, any Error> {
+    static func execute(_ work: any AsynchronousUnitOfWork<RESTServiceResponse>) -> Result<RESTServiceResponse, any Error> {
         let outcome = Outcome()
         let done = DispatchSemaphore(value: 0)
         Task {
-            let result: Result<RESTService.Output, any Error>
+            let result: Result<RESTServiceResponse, any Error>
             do {
                 result = .success(try await work.execute())
             } catch {
@@ -354,7 +387,7 @@ enum FuzzRESTService {
 
     /// Where the task running the work leaves its result for the waiting thread.
     final class Outcome: Sendable {
-        let result = Mutex<Result<RESTService.Output, any Error>?>(nil)
+        let result = Mutex<Result<RESTServiceResponse, any Error>?>(nil)
     }
 }
 

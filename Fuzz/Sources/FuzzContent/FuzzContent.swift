@@ -22,6 +22,7 @@ import FuzzSupport
 import HTTPTypes
 import RESTService
 import Synchronization
+import URLMacro
 
 @main
 enum FuzzContent {
@@ -77,7 +78,7 @@ enum FuzzContent {
         let (data, model) = body(&input)
         let counting = input.int(below: 4) == 0
         let response = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: contentType.map { [.contentType: $0] } ?? [:])
-        let upstream = DeferredTask { (data: data, response: response) }
+        let upstream = DeferredTask { RESTServiceResponse(data: data, response: response, url: #URL("https://api.example.com/accounts/1")) }
         let decoder = CountingDecoder()
 
         let actual = counting ? execute(upstream.decode(type: Account.self, decoder: decoder)) : execute(upstream.decode(type: Account.self, decoder: JSONDecoder()))

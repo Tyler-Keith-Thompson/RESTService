@@ -43,7 +43,7 @@ struct ProblemDetailsTests {
             }
             let error = await #expect(throws: HTTPClientError.forbidden) { try await post() }
 
-            let actual = try #require(try error?.problemDetails(context: url))
+            let actual = try #require(try error?.problemDetails())
             #expect(actual.type == expectedType)
             #expect(actual.title == "You do not have enough credit.")
             #expect(actual.status == expectedStatus)
@@ -70,7 +70,7 @@ struct ProblemDetailsTests {
             }
             let error = await #expect(throws: HTTPServerError.serviceUnavailable) { try await get() }
 
-            let actual = try #require(try error?.problemDetails(context: url))
+            let actual = try #require(try error?.problemDetails())
             #expect(actual.type == expectedType)
             #expect(actual.title == "Service Unavailable")
             #expect(actual.status == expectedStatus)
@@ -92,7 +92,7 @@ struct ProblemDetailsTests {
             }
             let error = await #expect(throws: HTTPClientError.notFound) { try await get() }
 
-            let actual = try error?.problemDetails(context: url)
+            let actual = try error?.problemDetails()
             #expect(actual == nil)
         }
     }
@@ -112,16 +112,15 @@ struct ProblemDetailsTests {
             }
             let error = try #require(await #expect(throws: HTTPClientError.unprocessableContent) { try await post() })
 
-            #expect(throws: MalformedProblemDetails()) { try error.problemDetails(context: url) }
+            #expect(throws: MalformedProblemDetails()) { try error.problemDetails() }
         }
     }
 
     @Test("A constant error carries no response, so it reads as no problem details")
     func constantHasNone() throws {
-        let url = #URL("https://api.example.com/x")
         let sut = HTTPClientError.notFound
 
-        let actual = try sut.problemDetails(context: url)
+        let actual = try sut.problemDetails()
 
         #expect(actual == nil)
     }
@@ -537,11 +536,11 @@ struct ProblemDetailsTests {
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
             let outOfCredit = #URL("https://example.com/probs/out-of-credit")
 
-            func purchase() async throws -> RESTService.Output {
+            func purchase() async throws -> RESTServiceResponse {
                 do {
                     return try await client.post(url, body: payload).execute()
                 } catch let error as HTTPClientError {
-                    guard let problem = try error.problemDetails(context: url) else { throw error }
+                    guard let problem = try error.problemDetails() else { throw error }
                     if problem.type == outOfCredit {
                         let credit = try problem.extensions(as: OutOfCredit.self)
                         throw PurchaseFailure.outOfCredit(balance: credit.balance)

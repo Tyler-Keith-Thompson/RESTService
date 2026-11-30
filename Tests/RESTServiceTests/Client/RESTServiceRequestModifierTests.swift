@@ -32,7 +32,7 @@ struct RESTServiceRequestModifierTests {
             let firstValue: String = "first"
             let secondValue: String = "second"
             let expectedValues: [String?] = [firstValue, secondValue]
-            let expected: RESTService.Output = (data: Data("posts".utf8), response: HTTPResponse(status: .ok))
+            let expected = RESTServiceResponse(data: Data("posts".utf8), response: HTTPResponse(status: .ok), url: url)
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.badServerResponse)),
                 NetworkStub(url, respond: StubbedResponse(body: expected.data))
@@ -49,7 +49,7 @@ struct RESTServiceRequestModifierTests {
                     request.headerFields[headerField] = await headerValue.value
                     return request
                 }
-                .tryCatch { error -> AnyAsynchronousUnitOfWork<RESTService.Output> in
+                .tryCatch { error -> AnyAsynchronousUnitOfWork<RESTServiceResponse> in
                     await headerValue.update(secondValue)
                     throw error
                 }

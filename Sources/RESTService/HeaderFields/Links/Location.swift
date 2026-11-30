@@ -6,17 +6,16 @@ internal import Parsing
 /// response created, or the one a 3xx (Redirection) response redirects to.
 ///
 /// The field holds a URI-reference (RFC 3986 §4.1), which may be relative, so reading it takes
-/// the URL to resolve it against, the request's target URL:
+/// the URL to resolve it against: the URL the response came from, ``RESTServiceResponse/url``:
 ///
 /// ```swift
-/// let (_, response) = try await client.post(url, body: payload).execute()
-/// let created = try response.headerFields.value(Location.self, context: url)?.url
+/// let output = try await client.post(collection, body: payload).execute()
+/// let created = try output.response.headerFields.value(Location.self, context: output.url)?.url
 /// ```
 ///
-/// After a redirect the base is the URL the redirected request reached, not the one first asked
-/// for (RFC 3986 §5.1.3). URLSession follows redirects itself, and the client's output doesn't
-/// carry that URL yet, so pass the request's URL, which is the right base whenever the response
-/// wasn't redirected.
+/// After a redirect that is the URL the redirected request reached, not the one first asked for,
+/// as RFC 3986 §5.1.3 makes the URI of the last request the base; without one it is the
+/// request's target URL.
 public struct Location: HTTPFieldValue {
     /// The URI-reference as the field wrote it, which ``fieldValue`` sends.
     public let reference: String
@@ -54,8 +53,9 @@ extension Location {
     ///
     /// - Parameters:
     ///   - fieldValue: The field's value.
-    ///   - context: The URL to resolve the reference against: the request's target URL, or the
-    ///     URL a redirected request ended at (RFC 3986 §5.1.3).
+    ///   - context: The URL to resolve the reference against: the URL the response came from,
+    ///     ``RESTServiceResponse/url``, which is the one a redirected request ended at
+    ///     (RFC 3986 §5.1.3).
     /// - Throws: ``MalformedLocation`` when `fieldValue` is not one URI-reference, when it
     ///   resolves to a URL with no scheme, as a relative one does against a `context` without a
     ///   scheme, or when it gives an `http` or `https` URL a userinfo.

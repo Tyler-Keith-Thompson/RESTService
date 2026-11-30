@@ -252,12 +252,12 @@ the response. Its data is empty, as a 304 has no content (RFC 9110 §15.4.5):
 ```swift
 /// The body at `url`, or `nil` when the copy tagged `storedTag` is still current.
 func bodyIfChanged(at url: URL, from client: any RESTService, storedTag: EntityTag) async throws -> Data? {
-    let (data, response) = try await client.get(url) {
+    let output = try await client.get(url) {
         var request = $0
         request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
         return request
     }.execute()
-    return response.status == .notModified ? nil : data
+    return output.response.status == .notModified ? nil : output.data
 }
 ```
 

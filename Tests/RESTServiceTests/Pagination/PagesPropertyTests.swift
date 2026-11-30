@@ -42,8 +42,8 @@ struct PagesPropertyTests {
 
                 var actual: [String] = []
                 do {
-                    for try await (data, _) in sut {
-                        actual.append(String(decoding: data, as: UTF8.self))
+                    for try await page in sut {
+                        actual.append(String(decoding: page.data, as: UTF8.self))
                     }
                 } catch {
                     Issue.record("\(count) pages threw \(error)")

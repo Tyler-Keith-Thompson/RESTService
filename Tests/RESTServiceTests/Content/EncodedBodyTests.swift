@@ -185,7 +185,7 @@ struct EncodedBodyTests {
                             return count
                         }
                         guard attempt > 2 else { throw URLError(.timedOut) }
-                        return (data: Data(), response: HTTPResponse(status: .created))
+                        return RESTServiceResponse(data: Data(), response: HTTPResponse(status: .created), url: url)
                     }
                     .eraseToAnyUnitOfWork()
                 }
@@ -212,7 +212,7 @@ struct EncodedBodyTests {
             let mock = MockRESTService()
             given(mock)
                 .request(.value(url), method: .value(.post), body: .value(encoded), requestModifier: .any)
-                .willProduce { _, _, _, _ in DeferredTask { (data: Data(), response: HTTPResponse(status: .created)) }.eraseToAnyUnitOfWork() }
+                .willProduce { _, _, _, _ in DeferredTask { RESTServiceResponse(data: Data(), response: HTTPResponse(status: .created), url: url) }.eraseToAnyUnitOfWork() }
             Container.RESTService.register { _ in mock }
             let sut = Container.RESTService(RESTServiceConfiguration())
 

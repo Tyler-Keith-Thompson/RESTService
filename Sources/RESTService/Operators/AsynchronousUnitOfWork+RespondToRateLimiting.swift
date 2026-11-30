@@ -5,7 +5,7 @@ import HTTPTypes
 import HTTPTypesFoundation
 import Logging
 
-extension AsynchronousUnitOfWork where Success == RESTService.Output {
+extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     // Built from Afluent's `retry(_:on:_:)`, whose count is the retry budget and whose side effect
     // before each retry is the wait, so the last error is rethrown without waiting for a retry
     // that won't come. A hand-written loop was rejected: it would repeat what `retry` does with
@@ -54,7 +54,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// (one carrying an idempotency key, say). The method is read from the error's request, the
     /// one sent. A constant such as `HTTPClientError.tooManyRequests` carries no request, so only
     /// that opt-in retries it; a mock throws one made with
-    /// ``HTTPClientError/init(request:response:data:)`` to be retried as a real answer is.
+    /// ``HTTPClientError/init(request:response:data:url:)`` to be retried as a real answer is.
     ///
     /// Each retry runs this work again, so the request modifier builds a fresh request. Every
     /// other error, other error statuses included, passes through unchanged and isn't retried.
@@ -62,7 +62,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// as it is sent, with the method, host, status and the wait.
     ///
     /// ```swift
-    /// let (data, response) = try await client.get(url)
+    /// let output = try await client.get(url)
     ///     .respondToRateLimiting(fallback: {
     ///         ExponentialBackoffStrategy(initialDelay: .milliseconds(800), maxDelay: .seconds(60), jitter: .full())
     ///     })
@@ -100,7 +100,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
         fallback: @escaping @Sendable () -> Fallback,
         maximumWait: Duration? = nil,
         retryingNonIdempotentMethods: Bool = false
-    ) -> some AsynchronousUnitOfWork<RESTService.Output> {
+    ) -> some AsynchronousUnitOfWork<RESTServiceResponse> {
         let dependencies = OperatorDependencies()
         // The waits, and the retry that spends them, are built inside the work, so every execution
         // gets its own: an `ExponentialBackoffStrategy` is an actor whose count is never reset, and

@@ -12,14 +12,14 @@ import URLMacro
 
 // README, Usage: from here to the end of `profile(at:token:configuration:)`.
 func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Data {
-    let (data, _) = try await Container.RESTService(configuration)
+    let output = try await Container.RESTService(configuration)
         .get(url) {
             var request = $0
             request.headerFields.setValue(Authorization(try .bearer(token)))
             return request
         }
         .execute()
-    return data
+    return output.data
 }
 
 @Suite("README examples", .timeLimit(.minutes(1)))

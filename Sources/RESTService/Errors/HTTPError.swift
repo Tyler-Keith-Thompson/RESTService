@@ -25,6 +25,10 @@ public protocol HTTPError: Error, Hashable, Sendable, CustomStringConvertible {
     var response: HTTPResponse? { get }
     /// The response's body, such as a problem description; `nil` for a constant.
     var data: Data? { get }
+    /// The URL the response came from: the one a redirect ended at, or the request's URL when it
+    /// wasn't redirected; `nil` for a constant. RFC 3986 §5.1.3 makes it the base URI to resolve
+    /// the response's relative references against.
+    var url: URL? { get }
 }
 
 extension HTTPError {

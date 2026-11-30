@@ -14,19 +14,21 @@ import URLMacro
 
 @Suite("HTTPClientError and HTTPServerError: initializers and descriptions", .timeLimit(.minutes(1)))
 struct HTTPErrorInitializerTests {
-    @Test("An HTTPClientError is made from any 4xx, carrying the request, response and body", arguments: [400, 429, 499])
+    @Test("An HTTPClientError is made from any 4xx, carrying the request, response, body and URL", arguments: [400, 429, 499])
     func clientErrorFromClientStatus(code: Int) throws {
         let url = #URL("https://example.com/users")
         let expectedRequest = HTTPRequest(method: .get, url: url)
         let expectedResponse = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: [.retryAfter: "1"])
         let expectedData = Data("slow down".utf8)
+        let expectedURL = #URL("https://example.com/v2/users")
 
-        let actual = try HTTPClientError(request: expectedRequest, response: expectedResponse, data: expectedData)
+        let actual = try HTTPClientError(request: expectedRequest, response: expectedResponse, data: expectedData, url: expectedURL)
 
         #expect(actual.status == expectedResponse.status)
         #expect(actual.request == expectedRequest)
         #expect(actual.response == expectedResponse)
         #expect(actual.data == expectedData)
+        #expect(actual.url == expectedURL)
     }
 
     @Test("An HTTPClientError from a status outside 400 through 499 throws NotClientErrorStatus", arguments: [100, 200, 399, 500, 599])
@@ -35,22 +37,24 @@ struct HTTPErrorInitializerTests {
         let request = HTTPRequest(method: .get, url: url)
         let response = HTTPResponse(status: HTTPResponse.Status(code: code))
 
-        #expect(throws: NotClientErrorStatus()) { try HTTPClientError(request: request, response: response, data: Data()) }
+        #expect(throws: NotClientErrorStatus()) { try HTTPClientError(request: request, response: response, data: Data(), url: url) }
     }
 
-    @Test("An HTTPServerError is made from any 5xx, carrying the request, response and body", arguments: [500, 503, 599])
+    @Test("An HTTPServerError is made from any 5xx, carrying the request, response, body and URL", arguments: [500, 503, 599])
     func serverErrorFromServerStatus(code: Int) throws {
         let url = #URL("https://example.com/users")
         let expectedRequest = HTTPRequest(method: .put, url: url)
         let expectedResponse = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: [.retryAfter: "1"])
         let expectedData = Data("down".utf8)
+        let expectedURL = #URL("https://example.com/v2/users")
 
-        let actual = try HTTPServerError(request: expectedRequest, response: expectedResponse, data: expectedData)
+        let actual = try HTTPServerError(request: expectedRequest, response: expectedResponse, data: expectedData, url: expectedURL)
 
         #expect(actual.status == expectedResponse.status)
         #expect(actual.request == expectedRequest)
         #expect(actual.response == expectedResponse)
         #expect(actual.data == expectedData)
+        #expect(actual.url == expectedURL)
     }
 
     @Test("An HTTPServerError from a status outside 500 through 599 throws NotServerErrorStatus", arguments: [100, 200, 399, 400, 499])
@@ -59,7 +63,7 @@ struct HTTPErrorInitializerTests {
         let request = HTTPRequest(method: .get, url: url)
         let response = HTTPResponse(status: HTTPResponse.Status(code: code))
 
-        #expect(throws: NotServerErrorStatus()) { try HTTPServerError(request: request, response: response, data: Data()) }
+        #expect(throws: NotServerErrorStatus()) { try HTTPServerError(request: request, response: response, data: Data(), url: url) }
     }
 
     @Test("Each initializer succeeds exactly for its class's codes, by the code's first digit", .tags(.randomized))
@@ -72,8 +76,8 @@ struct HTTPErrorInitializerTests {
             let expectedServer = code / 100 == 5
             let response = HTTPResponse(status: HTTPResponse.Status(code: code))
 
-            let actualClient = (try? HTTPClientError(request: request, response: response, data: Data())) != nil
-            let actualServer = (try? HTTPServerError(request: request, response: response, data: Data())) != nil
+            let actualClient = (try? HTTPClientError(request: request, response: response, data: Data(), url: url)) != nil
+            let actualServer = (try? HTTPServerError(request: request, response: response, data: Data(), url: url)) != nil
 
             #expect(actualClient == expectedClient)
             #expect(actualServer == expectedServer)
@@ -106,7 +110,7 @@ struct HTTPErrorInitializerTests {
     func madeDescription() throws {
         let expected: String = "HTTPServerError(503, DELETE)"
         let request = HTTPRequest(method: .delete, scheme: "https", authority: "example.com", path: "/users/alice?token=secret")
-        let sut = try HTTPServerError(request: request, response: HTTPResponse(status: .serviceUnavailable), data: Data("alice".utf8))
+        let sut = try HTTPServerError(request: request, response: HTTPResponse(status: .serviceUnavailable), data: Data("alice".utf8), url: #URL("https://api.example.com/resource"))
 
         let actual = sut.description
 

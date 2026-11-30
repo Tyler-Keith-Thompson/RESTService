@@ -9,12 +9,12 @@ import HTTPTypes
 /// responses send their tags this way:
 ///
 /// ```swift
-/// let (data, response) = try await client.get(url) {
+/// let output = try await client.get(url) {
 ///     var request = $0
 ///     request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
 ///     return request
 /// }.execute()
-/// let isStoredCopyCurrent = response.status == .notModified
+/// let isStoredCopyCurrent = output.response.status == .notModified
 /// ```
 ///
 /// ``any`` on a PUT creates a resource only if it doesn't exist yet. When the condition fails on a

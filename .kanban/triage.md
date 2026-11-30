@@ -47,8 +47,9 @@ its own configuration.
   can compose, retry and cancel.
 - Anything a test must replace is a `@Mockable` protocol with an underscored internal conformer and
   a `Container` factory. Callers never name the conformer.
-- Public types are value types. Results are dedicated types, not tuples (the concept's
-  `(data, response)` tuple gets replaced).
+- Public types are value types. The client's result is the dedicated `RESTServiceResponse`
+  (`data`, `response` and the final `url` after redirects), replacing the concept's
+  `(data, response)` tuple.
 - Failures are typed throws. Nothing traps at run time on network input. Non-2xx status codes
   are responses, not errors, unless the caller composes a validation step.
 - Use the owner's libraries first, then Apple's (Foundation, swift-http-types), then Mockable and

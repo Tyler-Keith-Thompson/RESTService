@@ -68,7 +68,8 @@ public struct NetworkStub: Sendable {
     ///   - url: The URL a request must have to match, compared exactly.
     ///   - method: The method a request must have to match; GET by default.
     ///   - status: The redirect's status; 307 Temporary Redirect by default.
-    ///   - location: The URL the request is redirected to.
+    ///   - location: The URL the request is redirected to, absolute or relative to `url`; the
+    ///     `Location` field carries it as written.
     ///   - gate: The gate a matching request waits at before it is redirected; none by default,
     ///     so the request is redirected at once.
     public init(

@@ -2,7 +2,7 @@ import Afluent
 import Foundation
 import HTTPTypes
 
-extension AsynchronousUnitOfWork where Success == RESTService.Output {
+extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     // Named after Afluent's `decode(type:decoder:)`, so decoding a response reads as decoding any
     // other data; it differs in checking the content first. One `tryMap` over
     // `ContentDecoder.decode(_:from:)`, so the operator and a `map` over outputs share one

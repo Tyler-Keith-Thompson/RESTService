@@ -48,7 +48,7 @@ struct DecodeTests {
         let expectedBefore: Int = 0
         let expectedAfter: Int = 1
         let operations = Operations()
-        let upstream = DeferredTask { (data: body, response: response) }
+        let upstream = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
             .handleEvents(receiveOperation: { operations.count.withLock { $0 += 1 } })
 
         let sut = upstream.decode(type: Account.self, decoder: JSONDecoder())
@@ -85,7 +85,7 @@ struct DecodeTests {
         let body = Data(#"{"id":2,"name":"Grace"}"#.utf8)
         let expected = Account(id: 2, name: "Grace")
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: contentType])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
 
@@ -102,7 +102,7 @@ struct DecodeTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = try await sut.decode(type: Profile.self, decoder: decoder).execute()
 
@@ -140,7 +140,7 @@ struct DecodeTests {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
         let expectedMediaType = try MediaType("text/plain")
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: "text/plain"])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -158,7 +158,7 @@ struct DecodeTests {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
         let expectedMediaType: MediaType = .applicationOctetStream
         let response = HTTPResponse(status: .ok)
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -178,7 +178,7 @@ struct DecodeTests {
     func malformedContentTypeThrows(contentType: String) async throws {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: contentType])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -197,7 +197,7 @@ struct DecodeTests {
         fields.append(HTTPField(name: .contentType, value: "application/json"))
         fields.append(HTTPField(name: .contentType, value: "application/json"))
         let response = HTTPResponse(status: .ok, headerFields: fields)
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -236,7 +236,7 @@ struct DecodeTests {
     func notJSONThrows() async throws {
         let body = Data("<html></html>".utf8)
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -254,7 +254,7 @@ struct DecodeTests {
         let expectedDecoded: Int = 1
         let decoder = CountingDecoder()
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: "Text/Plain; charset=us-ascii"])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: String.self, decoder: decoder).execute()
@@ -275,7 +275,7 @@ struct DecodeTests {
     func statusWithoutContentThrows(code: Int) async throws {
         let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
         let response = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: [.contentType: "application/json"])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -310,7 +310,7 @@ struct DecodeTests {
     @Test("Zero-length content throws noContent, as a HEAD response's does")
     func emptyBodyThrows() async throws {
         let response = HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])
-        let sut = DeferredTask { (data: Data(), response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: Data(), response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = await #expect(throws: ContentDecodingError.self) {
             try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -327,7 +327,7 @@ struct DecodeTests {
         let body = Data(#"{"id":3,"name":"Linus"}"#.utf8)
         let expected = Account(id: 3, name: "Linus")
         let response = HTTPResponse(status: .multipleChoices, headerFields: [.contentType: "application/json"])
-        let sut = DeferredTask { (data: body, response: response) }
+        let sut = DeferredTask { RESTServiceResponse(data: body, response: response, url: #URL("https://api.example.com/resource")) }
 
         let actual = try await sut.decode(type: Account.self, decoder: JSONDecoder()).execute()
 
@@ -383,7 +383,7 @@ struct DecodeTests {
         let upstream = DeferredTask {
             try? started.send()
             try await release.execute()
-            return (data: Data(#"{"id":1,"name":"Ada"}"#.utf8), response: response)
+            return RESTServiceResponse(data: Data(#"{"id":1,"name":"Ada"}"#.utf8), response: response, url: #URL("https://api.example.com/resource"))
         }
         let sut = upstream.decode(type: Account.self, decoder: JSONDecoder())
         let task = Task { try await sut.execute() }
@@ -404,7 +404,7 @@ struct DecodeTests {
             let mock = MockRESTService()
             given(mock)
                 .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
-                .willProduce { _, _, _, _ in DeferredTask { (data: body, response: response) }.eraseToAnyUnitOfWork() }
+                .willProduce { _, _, _, _ in DeferredTask { RESTServiceResponse(data: body, response: response, url: url) }.eraseToAnyUnitOfWork() }
             Container.RESTService.register { _ in mock }
             let sut = Container.RESTService(RESTServiceConfiguration())
 

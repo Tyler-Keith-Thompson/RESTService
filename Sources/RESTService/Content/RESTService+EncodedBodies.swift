@@ -38,7 +38,7 @@ extension RESTService {
         body: some Encodable,
         encoder: some ContentEncoder,
         requestModifier: @escaping RequestModifier = { $0 }
-    ) -> any AsynchronousUnitOfWork<Output> {
+    ) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
         // Encoded here, not in the work, so neither the value nor the encoder has to be Sendable,
         // and a retry doesn't encode again. The requirement is called once, here, as the `Data`
         // overloads call it, so a retry re-runs the one request's work rather than asking for
@@ -48,7 +48,7 @@ extension RESTService {
         do {
             data = try encoder.encode(body)
         } catch {
-            return DeferredTask<Output> { throw error }.eraseToAnyUnitOfWork()
+            return DeferredTask<RESTServiceResponse> { throw error }.eraseToAnyUnitOfWork()
         }
         return request(url, method: method, body: data) { request in
             var request = request
@@ -72,7 +72,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
     ///   does.
-    public func post(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<Output> {
+    public func post(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
         request(url, method: .post, body: body, encoder: encoder, requestModifier: requestModifier)
     }
 
@@ -91,7 +91,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
     ///   does.
-    public func put(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<Output> {
+    public func put(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
         request(url, method: .put, body: body, encoder: encoder, requestModifier: requestModifier)
     }
 
@@ -110,7 +110,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
     ///   does.
-    public func patch(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<Output> {
+    public func patch(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
         request(url, method: .patch, body: body, encoder: encoder, requestModifier: requestModifier)
     }
 }

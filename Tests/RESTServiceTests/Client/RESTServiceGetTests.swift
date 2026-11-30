@@ -17,7 +17,7 @@ struct RESTServiceGetTests {
     func bodyAndStatus() async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/users")
-            let expected: RESTService.Output = (data: Data(#"[{"id":1}]"#.utf8), response: HTTPResponse(status: .ok))
+            let expected = RESTServiceResponse(data: Data(#"[{"id":1}]"#.utf8), response: HTTPResponse(status: .ok), url: url)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok, body: expected.data)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
@@ -137,7 +137,7 @@ struct RESTServiceGetTests {
     func successAndRedirectionAreResponses(status: HTTPResponse.Status) async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/users")
-            let expected: RESTService.Output = (data: Data("failure".utf8), response: HTTPResponse(status: status))
+            let expected = RESTServiceResponse(data: Data("failure".utf8), response: HTTPResponse(status: status), url: url)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: status, body: expected.data)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
@@ -154,7 +154,7 @@ struct RESTServiceGetTests {
     func emptyBody() async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/users/1")
-            let expected: RESTService.Output = (data: Data(), response: HTTPResponse(status: .noContent))
+            let expected = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .noContent), url: url)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .noContent)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
@@ -265,7 +265,7 @@ struct RESTServiceGetTests {
         try await withTestContainer {
             let hostless = #URL("https:///users")
             let url = #URL("https://example.com/users")
-            let expected: RESTService.Output = (data: Data("users".utf8), response: HTTPResponse(status: .ok))
+            let expected = RESTServiceResponse(data: Data("users".utf8), response: HTTPResponse(status: .ok), url: url)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected.data)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()

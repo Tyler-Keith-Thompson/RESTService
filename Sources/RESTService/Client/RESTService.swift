@@ -36,9 +36,10 @@ import Mockable
 /// `.timeout(t).retry(n)` retries nothing after a timeout: the retry runs the cancelled work
 /// again, which throws `CancellationError` at once.
 ///
-/// A 1xx, 2xx or 3xx status arrives as the work's ``Output``: the response's body and its
-/// `HTTPResponse`. A 4xx throws ``HTTPClientError`` and a 5xx ``HTTPServerError``, each carrying
-/// the request sent, the response and its body. Otherwise the work throws only when no response
+/// A 1xx, 2xx or 3xx status arrives as a ``RESTServiceResponse``: the response's body, its
+/// `HTTPResponse` and the URL it came from after any redirects. A 4xx throws ``HTTPClientError``
+/// and a 5xx ``HTTPServerError``, each carrying the request sent, the response, its body and that
+/// URL. Otherwise the work throws only when no response
 /// arrives: a ``RESTServiceError`` (a transport failure, an answer that isn't an HTTP response, or
 /// a request that can't be sent), `CancellationError` when it is cancelled, or an error the
 /// request modifier throws.
@@ -47,13 +48,6 @@ import Mockable
 /// call it, so a consumer's `get` or `post` reaches the stub.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTService: Sendable {
-    // A tuple rather than a type of its own: it pairs two values the caller destructures
-    // (`let (data, response) = try await work.execute()`), the shape HTTPTypesFoundation's
-    // `URLSession.data(for:)` returns, and has no behavior a type would hold.
-    /// What a request gives: the response's body, empty for a HEAD, and its status and header
-    /// fields.
-    typealias Output = (data: Data, response: HTTPResponse)
-
     // It changes an HTTPRequest rather than a URLRequest so header fields are typed
     // (`HTTPFields`) like the rest of the API; per-request URLRequest settings (timeouts, cache
     // policy) belong on the session's configuration instead. The body is the call's: a modifier
@@ -112,11 +106,12 @@ public protocol RESTService: Sendable {
     ///     request built from `url`, `method` and the configuration's header fields. It may change
     ///     any of them; the method, target and header fields it returns are the ones sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response's body and `HTTPResponse` when its status is 1xx, 2xx or 3xx (or
-    ///   outside 100 through 599, which has no class). It throws:
+    ///   gives a ``RESTServiceResponse`` (the response's body, its `HTTPResponse` and the URL it
+    ///   came from) when its status is 1xx, 2xx or 3xx (or outside 100 through 599, which has no
+    ///   class). It throws:
     ///   - ``HTTPClientError`` for a 4xx, and ``HTTPServerError`` for a 5xx, carrying the request
-    ///     sent, the response and its body, including codes HTTPTypes doesn't name (RFC 9110 §15
-    ///     has a client treat one as its class's x00);
+    ///     sent, the response, its body and the URL it came from, including codes HTTPTypes
+    ///     doesn't name (RFC 9110 §15 has a client treat one as its class's x00);
     ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
     ///     base URL, or when the request `requestModifier` returns has no scheme, host or path (so
     ///     the modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is a
@@ -134,5 +129,5 @@ public protocol RESTService: Sendable {
         method: HTTPRequest.Method,
         body: Data?,
         requestModifier: @escaping RequestModifier
-    ) -> any AsynchronousUnitOfWork<Output>
+    ) -> any AsynchronousUnitOfWork<RESTServiceResponse>
 }

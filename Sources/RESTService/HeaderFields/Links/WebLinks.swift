@@ -5,19 +5,19 @@ internal import Parsing
 /// The value of a `Link` header field (RFC 8288 §3): typed links from the response's resource to
 /// others, such as the pages of a paginated collection.
 ///
-/// The field's references may be relative, so reading it takes the URL to resolve them against,
-/// the request's target URL. ``url(for:)`` finds a target by its relation type:
+/// The field's references may be relative, so reading it takes the URL to resolve them against:
+/// the URL the response came from, ``RESTServiceResponse/url``. ``url(for:)`` finds a target by
+/// its relation type:
 ///
 /// ```swift
-/// let (data, response) = try await client.get(url).execute()
-/// let links = try response.headerFields.value(WebLinks.self, context: url)
+/// let output = try await client.get(collection).execute()
+/// let links = try output.response.headerFields.value(WebLinks.self, context: output.url)
 /// let nextPage = links?.url(for: .next)
 /// ```
 ///
-/// After a redirect the base is the URL the redirected request reached, not the one first asked
-/// for (RFC 3986 §5.1.3). URLSession follows redirects itself, and the client's output doesn't
-/// carry that URL yet, so pass the request's URL, which is the right base whenever the response
-/// wasn't redirected.
+/// After a redirect that is the URL the redirected request reached, not the one first asked for,
+/// as RFC 3986 §5.1.3 makes the URI of the last request the base; without one it is the
+/// request's target URL.
 ///
 /// Equality compares the links in order.
 public struct WebLinks: HTTPFieldValue {
@@ -87,8 +87,9 @@ extension WebLinks {
     ///
     /// - Parameters:
     ///   - fieldValue: The field's value.
-    ///   - context: The URL to resolve the references against: the request's target URL, or the
-    ///     URL a redirected request ended at (RFC 3986 §5.1.3).
+    ///   - context: The URL to resolve the references against: the URL the response came from,
+    ///     ``RESTServiceResponse/url``, which is the one a redirected request ended at
+    ///     (RFC 3986 §5.1.3).
     /// - Throws: ``MalformedWebLink`` when `fieldValue` breaks the grammar: a link-value that
     ///   doesn't start with `<` or whose `>` is missing, a reference or `anchor` that isn't a
     ///   URI-reference, doesn't resolve to a URL with a scheme or gives an `http` or `https` URL a

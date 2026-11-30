@@ -15,18 +15,18 @@ Resolve a client from ``DependencyInjection/Container/RESTService``, passing its
 ``RESTServiceConfiguration``, and call the method you need: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and
 the rest of the methods RFC 9110 names. For any other method, extension methods included, call
 ``RESTService/request(_:method:body:requestModifier:)``. The work a method returns sends nothing
-until it is executed. A 1xx, 2xx or 3xx status comes back as the pair
-``RESTService/Output``, the body and its `HTTPResponse`, and a 4xx or 5xx throws
-``HTTPClientError`` or ``HTTPServerError`` carrying the request sent, the response and its body.
-When no response arrives,
-a ``RESTServiceError`` says why, and cancelled work throws `CancellationError`.
+until it is executed. A 1xx, 2xx or 3xx status comes back as a ``RESTServiceResponse``: the
+body, its `HTTPResponse` and the URL it came from, which after a redirect is the URL the redirect
+ended at. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError`` carrying the request sent,
+the response, its body and that URL. When no response arrives, a ``RESTServiceError`` says why, and
+cancelled work throws `CancellationError`.
 The configuration holds a base URL that relative URLs resolve against, header fields requests
 start with, and the session requests go over. Each client keeps the configuration it was built
 with, so clients with different configurations work side by side.
 
 ```swift
 let client = Container.RESTService(RESTServiceConfiguration(session: session))
-let (data, response) = try await client.get(url).execute()
+let output = try await client.get(url).execute()
 ```
 
 ### Changing a request
@@ -93,15 +93,15 @@ A 304 Not Modified is a response, not an error, and so is every other 1xx, 2xx a
 #### Problem details
 
 An API may explain an error status in a problem details object (RFC 9457), a JSON body labeled
-`application/problem+json`. ``HTTPError/problemDetails(context:)`` reads it from the error as a
+`application/problem+json`. ``HTTPError/problemDetails()`` reads it from the error as a
 ``ProblemDetails``: its ``ProblemDetails/type`` identifying the problem, a
 ``ProblemDetails/title``, a ``ProblemDetails/detail`` about this occurrence, an
 ``ProblemDetails/instance`` identifying it, and the ``ProblemDetails/status`` the server
-generated, which is only advisory and may disagree with the response's. The context is the URL to
-resolve `type` and `instance` against, as for `Location`: pass the request's URL. A problem
-without a `type` has `about:blank`, the type that means nothing beyond the status. A member whose
-JSON value has the wrong type is ignored, as RFC 9457 §3.1 requires. The members a problem type
-adds, such as a balance, decode into a type of yours with
+generated, which is only advisory and may disagree with the response's. Its `type` and
+`instance` resolve against the error's ``HTTPError/url``, the URL the response came from after any
+redirects, as a `Location` does. A problem without a `type` has `about:blank`, the type that means
+nothing beyond the status. A member whose JSON value has the wrong type is ignored, as RFC 9457
+§3.1 requires. The members a problem type adds, such as a balance, decode into a type of yours with
 ``ProblemDetails/extensions(as:decoder:)``. A body under any other media type gives `nil`, and one
 labeled `application/problem+json` that isn't a JSON object throws ``MalformedProblemDetails``.
 Only the JSON format is read, not RFC 9457's XML one.
@@ -110,7 +110,7 @@ Only the JSON format is read, not RFC 9457's XML one.
 do {
     return try await client.post(url, body: payload).execute()
 } catch let error as HTTPClientError {
-    guard let problem = try error.problemDetails(context: url) else { throw error }
+    guard let problem = try error.problemDetails() else { throw error }
     if problem.type == outOfCredit {
         let credit = try problem.extensions(as: OutOfCredit.self)
         throw PurchaseFailure.outOfCredit(balance: credit.balance)
@@ -223,10 +223,11 @@ let work = client.get(url) {
 3xx redirects to. ``WebLinks`` is the `Link` field of RFC 8288 §3: links from the response's
 resource to others, each a ``WebLink`` with a target, its ``WebLink/RelationType``s and its
 target attributes. Both hold URI-references that may be relative, so their context is the URL to
-resolve them against, as RFC 3986 §5.2 does: pass the request's URL. After a redirect the right
-base is the URL the request ended at (RFC 3986 §5.1.3), which the client's output doesn't carry
-yet. ``WebLinks/url(for:)`` finds a target by relation type, compared case-insensitively, and
-skips links whose `anchor` gives them another context. ``WebLink/RelationType/next``,
+resolve them against, as RFC 3986 §5.2 does: pass the response's ``RESTServiceResponse/url``, the
+URL the response came from. After a redirect that is the URL the request ended at, which RFC 3986
+§5.1.3 makes the base. ``WebLinks/url(for:)`` finds a target by relation type, compared
+case-insensitively, and skips links whose `anchor` gives them another context.
+``WebLink/RelationType/next``,
 ``WebLink/RelationType/prev``, ``WebLink/RelationType/first`` and ``WebLink/RelationType/last``
 are the pagination types of IANA's Link Relations registry. A link's ``WebLink/title`` decodes
 `title*` (RFC 8187) and falls back to `title`. A value that breaks the grammar throws
@@ -235,9 +236,9 @@ are the pagination types of IANA's Link Relations registry. A link's ``WebLink/t
 hide the real host.
 
 ```swift
-let (data, response) = try await client.get(url).execute()
-let nextPage = try response.headerFields.value(WebLinks.self, context: url)?.url(for: .next)
-let created = try response.headerFields.value(Location.self, context: url)?.url
+let output = try await client.get(collection).execute()
+let nextPage = try output.response.headerFields.value(WebLinks.self, context: output.url)?.url(for: .next)
+let created = try output.response.headerFields.value(Location.self, context: output.url)?.url
 ```
 
 ``Pages`` follows those `next` links: an asynchronous sequence of a collection's pages that sends
@@ -248,7 +249,7 @@ page, and throws ``PageCycle`` when a `next` link leads back to a page already r
 
 ```swift
 let pages = Pages(startingAt: url) { page in client.get(page) }
-for try await (data, response) in pages {
+for try await page in pages {
     // One page at a time.
 }
 ```
@@ -274,12 +275,12 @@ no entity tags. A tag that breaks the grammar, or a `*` mixed into a list, throw
 ``MalformedEntityTag``, and a date that isn't one throws ``MalformedHTTPDate``.
 
 ```swift
-let (data, response) = try await client.get(url) {
+let output = try await client.get(url) {
     var request = $0
     request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
     return request
 }.execute()
-if response.status == .notModified {
+if output.response.status == .notModified {
     // The stored copy is still current.
 }
 ```
@@ -418,7 +419,7 @@ Container.RESTServiceLogger.register {
 ### The client
 
 - ``RESTService/RESTService``
-- ``RESTService/Output``
+- ``RESTServiceResponse``
 - ``RESTServiceError``
 
 ### Error statuses
@@ -428,7 +429,7 @@ Container.RESTServiceLogger.register {
 - ``HTTPServerError``
 - ``NotClientErrorStatus``
 - ``NotServerErrorStatus``
-- ``HTTPError/problemDetails(context:)``
+- ``HTTPError/problemDetails()``
 - ``ProblemDetails``
 - ``MalformedProblemDetails``
 

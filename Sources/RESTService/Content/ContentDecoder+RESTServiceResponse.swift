@@ -29,10 +29,10 @@ extension ContentDecoder {
     ///
     /// - Parameters:
     ///   - type: The type to decode the content into.
-    ///   - output: A request's output: the response's content and the response.
+    ///   - output: A request's output: the response's content, the response and its URL.
     /// - Returns: The decoded value.
     /// - Throws: ``ContentDecodingError`` when the content isn't decoded.
-    public func decode<T: Decodable>(_ type: T.Type, from output: RESTService.Output) throws(ContentDecodingError) -> T {
+    public func decode<T: Decodable>(_ type: T.Type, from output: RESTServiceResponse) throws(ContentDecodingError) -> T {
         let data = try output.response.content(output.data, decodableBy: self)
         do {
             return try decode(type, from: data)

@@ -171,7 +171,7 @@ struct RESTServiceErrorTests {
     func retryRetriesTransportFailure() async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/users")
-            let expected: RESTService.Output = (data: Data("users".utf8), response: HTTPResponse(status: .ok))
+            let expected = RESTServiceResponse(data: Data("users".utf8), response: HTTPResponse(status: .ok), url: url)
             let expectedSent: Int = 2
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.timedOut)),

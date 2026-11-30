@@ -258,6 +258,7 @@ struct HTTPErrorStatusTests {
             #expect(actual != HTTPClientError.badRequest)
             #expect(actual.hashValue == HTTPClientError.tooManyRequests.hashValue)
             #expect(HTTPClientError.tooManyRequests.response == nil)
+            #expect(HTTPClientError.tooManyRequests.url == nil)
         }
     }
 

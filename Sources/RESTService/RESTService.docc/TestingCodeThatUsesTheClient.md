@@ -41,7 +41,7 @@ func decodesRepository() async throws {
         given(mock)
             .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
             .willProduce { _, _, _, _ in
-                DeferredTask { (data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])) }.eraseToAnyUnitOfWork()
+                DeferredTask { RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: url) }.eraseToAnyUnitOfWork()
             }
         Container.RESTService.register { _ in mock }
         Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
@@ -59,9 +59,10 @@ func decodesRepository() async throws {
 
 The mock never runs the request modifier, so a test of what a modifier sets resolves the real
 client instead. A mock answers with an error status by throwing one made with
-``HTTPClientError/init(request:response:data:)`` or ``HTTPServerError/init(request:response:data:)``,
-which carries its request, response and body as a real one does. Its status alone decides
-equality, so `#expect(throws: HTTPClientError.notFound)` matches it, and
+``HTTPClientError/init(request:response:data:url:)`` or
+``HTTPServerError/init(request:response:data:url:)``, which carries its request, response, body
+and URL as a real one does. Its status alone decides equality, so
+`#expect(throws: HTTPClientError.notFound)` matches it, and
 ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
 waits out the `Retry-After` of a 429 made this way.
 
@@ -73,7 +74,8 @@ func missingRepositoryThrows() async throws {
         let notFound = try HTTPClientError(
             request: HTTPRequest(method: .get, url: url),
             response: HTTPResponse(status: .notFound),
-            data: Data(#"{"message":"Not Found"}"#.utf8)
+            data: Data(#"{"message":"Not Found"}"#.utf8),
+            url: url
         )
         let mock = MockRESTService()
         given(mock)

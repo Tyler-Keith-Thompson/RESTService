@@ -408,7 +408,7 @@ struct CacheControlTests {
             let expected = try CacheControl(received)
             let expectedMaxAge: UInt64 = 60
 
-            let (_, response) = try await sut.get(url).execute()
+            let response = try await sut.get(url).execute().response
             let actual = try #require(try response.headerFields.value(CacheControl.self))
             _ = try await sut.put(url, body: Data("{}".utf8)) {
                 var request = $0
@@ -456,7 +456,7 @@ struct CacheControlTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
-            let (_, response) = try await sut.get(url).execute()
+            let response = try await sut.get(url).execute().response
             let actual = try response.headerFields.value(CacheControl.self)
 
             #expect(actual == nil)
@@ -472,7 +472,7 @@ struct CacheControlTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
-            let (_, response) = try await sut.get(url).execute()
+            let response = try await sut.get(url).execute().response
             func read() throws -> CacheControl? { try response.headerFields.value(CacheControl.self) }
 
             #expect(throws: MalformedCacheControl()) { try read() }
