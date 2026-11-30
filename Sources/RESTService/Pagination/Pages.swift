@@ -2,7 +2,7 @@ import Afluent
 import Foundation
 import HTTPTypes
 
-// A small iterator of its own, after these were rejected: Afluent 1.1.53 has no unfold (its
+// A small iterator of its own, after these were rejected: Afluent 1.1.55 has no unfold (its
 // `Deferred` and `AsyncIteratorSequence` wrap a sequence or an iterator something else makes, and
 // `scan` needs an upstream); swift-async-algorithms has none either and isn't a dependency; and the
 // standard library's `AsyncThrowingStream(unfolding:)` takes a `@Sendable` closure, so the next URL

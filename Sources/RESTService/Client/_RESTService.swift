@@ -57,7 +57,7 @@ struct _RESTService: RESTService {
         }
             .tryMap { Sending(request: $0, urlRequest: try URLRequest(sending: $0, body: body)) }
             .flatMap { sending in
-                urlSession.deferredDataTask(for: sending.urlRequest, taskDelegate: RedirectDelegate(sending: sending.request))
+                urlSession.deferredDataTask(for: sending.urlRequest, delegate: RedirectDelegate(sending: sending.request))
                     .handleEvents(receiveOperation: { logger.debug("Sending request", metadata: sending.urlRequest.logMetadata) })
                     .mapError { ($0 as? URLError)?.failure(sending: sending.request) ?? $0 }
                     .tryMap { try sending.request.answer(data: $0.data, urlResponse: $0.response) }

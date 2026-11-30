@@ -22,7 +22,7 @@ let package = Package(
     // Package.swift decides their versions.
     dependencies: [
         .package(path: ".."),
-        .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.53"),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.55"),
         .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.23"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),

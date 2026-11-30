@@ -45,7 +45,7 @@ PACKAGES = [
     # releases only.
     ("mockable", "https://github.com/Kolos65/Mockable", "minor:0.6.5"),
     # Lazy units of work (`DeferredTask`) that requests are built from.
-    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.53"),
+    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.55"),
     # Factories on `Container` that the default client is registered with.
     ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.23"),
     # Apple's HTTP vocabulary (HTTPRequest, HTTPResponse, HTTPField) and its Foundation bridge.
