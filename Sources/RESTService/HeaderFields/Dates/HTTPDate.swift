@@ -1,10 +1,22 @@
 import Foundation
 internal import Parsing
 
-// The HTTP-date grammar is written with swift-parsing rather than DateFormatter or
-// Date.ParseStrategy: their behavior depends on locale and differs between Darwin and Linux,
-// neither implements RFC 9110's rule for an RFC 850 date's two-digit year, and a parser of plain
-// bytes is deterministic and cheap to fuzz.
+// The HTTP-date grammar is written with swift-parsing because Foundation has no parser that meets
+// RFC 9110 §5.6.7. Measured against this parser's tests on macOS and on Linux (swift:6.4), which
+// answered alike:
+// - Date.HTTPFormatStyle reads IMF-fixdate alone, so it rejects `Sunday, 06-Nov-94 08:49:37 GMT`
+//   and `Sun Nov  6 08:49:37 1994`, and it accepts `Fri, 30 Feb 2024 00:00:00 GMT` (as March 1),
+//   `Wed, 21 Oct 2015 07:28:00 GMTX` and a trailing newline.
+// - DateFormatter (en_US_POSIX, GMT, not lenient) and Date.ParseStrategy, one format per form,
+//   accept `Wed, 21 OCT 2015 07:28:00 GMT`, `Thu, 1 Oct 2015 00:00:00 GMT`, a missing `GMT` and
+//   doubled spaces, reject year 0000 and the leap second `23:59:60`, and with twoDigitStartDate
+//   read `Sunday, 29-Nov-76` as 1976 when received on 2026-11-29, where §5.6.7 gives 2076.
+// - Date.ISO8601FormatStyle reads none of the three forms.
+// - Each of them reads a date before 1582-10-15 in the Julian calendar, so
+//   `Sun, 10 Oct 1582 00:00:00 GMT` comes out ten days late, while the IMF-fixdate formatter
+//   (GregorianDateTime) writes the proleptic Gregorian calendar, so a written date would read
+//   back as another.
+// A parser of plain bytes is also deterministic and cheap to fuzz.
 
 /// Reads an HTTP-date (RFC 9110 §5.6.7) in any of its three forms: IMF-fixdate
 /// (`Sun, 06 Nov 1994 08:49:37 GMT`), RFC 850 (`Sunday, 06-Nov-94 08:49:37 GMT`) and asctime

@@ -25,7 +25,7 @@ The examples test the GitHub service of <doc:BuildingAService>. Their file impor
 `MockRESTService`. Add Mockable's `Mockable` product to the test target for `given` and `verify`.
 Register the mock on ``DependencyInjection/Container/RESTService`` for every configuration with
 `register { _ in mock }`, and stub ``RESTService/request(_:method:body:requestModifier:)``
-alone: ``RESTService/get(_:)``, ``RESTService/post(_:body:)`` and the other named methods call it.
+alone: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and the other named methods call it.
 `willProduce` builds new work for each call, so a call that is cancelled leaves the next one
 working. The mock's response carries the `Content-Type` a real one would, as the service's `decode`
 reads it.

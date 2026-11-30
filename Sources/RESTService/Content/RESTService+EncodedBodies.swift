@@ -26,7 +26,8 @@ extension RESTService {
     ///   - method: The request's method.
     ///   - body: The value to send as the request's content.
     ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    ///   - requestModifier: Runs on every execution, before the request is sent.
+    ///   - requestModifier: Runs on every execution, before the request is sent; by default it
+    ///     returns the request unchanged.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws the encoder's error, unchanged, sending nothing, when
     ///   `body` doesn't encode, and otherwise throws as
@@ -36,7 +37,7 @@ extension RESTService {
         method: HTTPRequest.Method,
         body: some Encodable,
         encoder: some ContentEncoder,
-        requestModifier: @escaping RequestModifier
+        requestModifier: @escaping RequestModifier = { $0 }
     ) -> any AsynchronousUnitOfWork<Output> {
         // Encoded here, not in the work, so neither the value nor the encoder has to be Sendable,
         // and a retry doesn't encode again. The requirement is called once, here, as the `Data`
@@ -56,21 +57,6 @@ extension RESTService {
         }
     }
 
-    /// A request with `method` to `url`, carrying `body` encoded by `encoder`, sent with the
-    /// encoder's `Content-Type`.
-    ///
-    /// - Parameters:
-    ///   - url: The URL to send the request to.
-    ///   - method: The request's method.
-    ///   - body: The value to send as the request's content.
-    ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
-    ///   does.
-    public func request(_ url: URL, method: HTTPRequest.Method, body: some Encodable, encoder: some ContentEncoder) -> any AsynchronousUnitOfWork<Output> {
-        request(url, method: method, body: body, encoder: encoder, requestModifier: { $0 })
-    }
-
     /// A POST request to `url`, carrying `body` encoded by `encoder`, changed by
     /// `requestModifier` before it is sent.
     ///
@@ -81,26 +67,13 @@ extension RESTService {
     ///   - url: The URL to send the request to.
     ///   - body: The value to send as the request's content.
     ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    ///   - requestModifier: Runs on every execution, before the request is sent.
+    ///   - requestModifier: Runs on every execution, before the request is sent; by default it
+    ///     returns the request unchanged.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
     ///   does.
-    public func post(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
+    public func post(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .post, body: body, encoder: encoder, requestModifier: requestModifier)
-    }
-
-    /// A POST request to `url`, carrying `body` encoded by `encoder`, sent with the encoder's
-    /// `Content-Type`.
-    ///
-    /// - Parameters:
-    ///   - url: The URL to send the request to.
-    ///   - body: The value to send as the request's content.
-    ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
-    ///   does.
-    public func post(_ url: URL, body: some Encodable, encoder: some ContentEncoder) -> any AsynchronousUnitOfWork<Output> {
-        post(url, body: body, encoder: encoder, requestModifier: { $0 })
     }
 
     /// A PUT request to `url`, carrying `body` encoded by `encoder`, changed by
@@ -113,26 +86,13 @@ extension RESTService {
     ///   - url: The URL to send the request to.
     ///   - body: The value to send as the request's content.
     ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    ///   - requestModifier: Runs on every execution, before the request is sent.
+    ///   - requestModifier: Runs on every execution, before the request is sent; by default it
+    ///     returns the request unchanged.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
     ///   does.
-    public func put(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
+    public func put(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .put, body: body, encoder: encoder, requestModifier: requestModifier)
-    }
-
-    /// A PUT request to `url`, carrying `body` encoded by `encoder`, sent with the encoder's
-    /// `Content-Type`.
-    ///
-    /// - Parameters:
-    ///   - url: The URL to send the request to.
-    ///   - body: The value to send as the request's content.
-    ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
-    ///   does.
-    public func put(_ url: URL, body: some Encodable, encoder: some ContentEncoder) -> any AsynchronousUnitOfWork<Output> {
-        put(url, body: body, encoder: encoder, requestModifier: { $0 })
     }
 
     /// A PATCH request to `url`, carrying `body` encoded by `encoder`, changed by
@@ -145,25 +105,12 @@ extension RESTService {
     ///   - url: The URL to send the request to.
     ///   - body: The value to send as the request's content.
     ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    ///   - requestModifier: Runs on every execution, before the request is sent.
+    ///   - requestModifier: Runs on every execution, before the request is sent; by default it
+    ///     returns the request unchanged.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
     ///   does.
-    public func patch(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier) -> any AsynchronousUnitOfWork<Output> {
+    public func patch(_ url: URL, body: some Encodable, encoder: some ContentEncoder, requestModifier: @escaping RequestModifier = { $0 }) -> any AsynchronousUnitOfWork<Output> {
         request(url, method: .patch, body: body, encoder: encoder, requestModifier: requestModifier)
-    }
-
-    /// A PATCH request to `url`, carrying `body` encoded by `encoder`, sent with the encoder's
-    /// `Content-Type`.
-    ///
-    /// - Parameters:
-    ///   - url: The URL to send the request to.
-    ///   - body: The value to send as the request's content.
-    ///   - encoder: The format to encode it with, such as `JSONEncoder()`.
-    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
-    ///   gives the response. It throws as ``request(_:method:body:encoder:requestModifier:)``
-    ///   does.
-    public func patch(_ url: URL, body: some Encodable, encoder: some ContentEncoder) -> any AsynchronousUnitOfWork<Output> {
-        patch(url, body: body, encoder: encoder, requestModifier: { $0 })
     }
 }

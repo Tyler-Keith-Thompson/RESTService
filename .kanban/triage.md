@@ -13,8 +13,9 @@ its own configuration.
 ## In scope
 - The client protocol (`@Mockable`), its internal `_RESTService` conformer and its `Container`
   factory.
-- Every HTTP method: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE, CONNECT, and
-  extension methods.
+- Every HTTP method: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE, and extension
+  methods. CONNECT is refused with `invalidRequest` (URLSession can't open a tunnel), not
+  offered as a spelling.
 - HTTP vocabulary as types: methods, status codes and their classes, header fields, and typed
   parsing and serializing of common header values (`Retry-After`, `Content-Type`,
   `Cache-Control`, `ETag`, `Location`, `Authorization`, `WWW-Authenticate`, `Link`, ...), per the

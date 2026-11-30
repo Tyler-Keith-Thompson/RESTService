@@ -30,7 +30,12 @@ public enum RESTServiceError: Error, Hashable, Sendable {
     /// The answer was not an HTTP response, so it has no status.
     case notHTTPResponse
     /// The request can't be sent: its URL has no scheme, or the request the request modifier
-    /// returns has no scheme, host or path, is an OPTIONS request for `*`, is a CONNECT
-    /// (RFC 9110 §9.3.6), or is a TRACE with a non-empty body (RFC 9110 §9.3.8).
+    /// returns has no scheme, host or path, is an OPTIONS request for `*`, is a CONNECT, or is a
+    /// TRACE with a non-empty body (RFC 9110 §9.3.8).
+    ///
+    /// A CONNECT, extended or not, is never sent: RFC 9110 §9.3.6 gives it a request-target
+    /// "consisting of only the host and port number of the tunnel destination", and RFC 9112
+    /// §3.2.3 says a client "MUST send only the host and port". URLSession sends every method to a
+    /// URL's path and can't send that form, and the work can't carry a tunnel.
     case invalidRequest
 }

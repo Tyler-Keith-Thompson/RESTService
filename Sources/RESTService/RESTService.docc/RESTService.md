@@ -436,34 +436,20 @@ Container.RESTServiceLogger.register {
 ### Methods without a body
 
 - ``RESTService/get(_:requestModifier:)``
-- ``RESTService/get(_:)``
 - ``RESTService/head(_:requestModifier:)``
-- ``RESTService/head(_:)``
 - ``RESTService/delete(_:requestModifier:)``
-- ``RESTService/delete(_:)``
 - ``RESTService/options(_:requestModifier:)``
-- ``RESTService/options(_:)``
 - ``RESTService/trace(_:requestModifier:)``
-- ``RESTService/trace(_:)``
-- ``RESTService/connect(_:requestModifier:)``
-- ``RESTService/connect(_:)``
 
 ### Methods with a body
 
 - ``RESTService/post(_:body:requestModifier:)``
-- ``RESTService/post(_:body:)``
 - ``RESTService/put(_:body:requestModifier:)``
-- ``RESTService/put(_:body:)``
 - ``RESTService/patch(_:body:requestModifier:)``
-- ``RESTService/patch(_:body:)``
 - ``RESTService/request(_:method:body:encoder:requestModifier:)``
-- ``RESTService/request(_:method:body:encoder:)``
 - ``RESTService/post(_:body:encoder:requestModifier:)``
-- ``RESTService/post(_:body:encoder:)``
 - ``RESTService/put(_:body:encoder:requestModifier:)``
-- ``RESTService/put(_:body:encoder:)``
 - ``RESTService/patch(_:body:encoder:requestModifier:)``
-- ``RESTService/patch(_:body:encoder:)``
 
 ### Status
 

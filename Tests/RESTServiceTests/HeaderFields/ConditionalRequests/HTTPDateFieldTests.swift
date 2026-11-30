@@ -54,6 +54,22 @@ struct HTTPDateFieldTests {
         #expect(actualIfUnmodifiedSince.date == expected)
     }
 
+    // Foundation's DateFormatter, Date.ParseStrategy and Date.HTTPFormatStyle read this date ten
+    // days late, in the Julian calendar, on macOS and Linux alike; see HTTPDate.swift.
+    @Test("A date in the ten days the 1582 Gregorian reform skipped reads in the proleptic Gregorian calendar, and is sent back unchanged", arguments: [
+        "Sun, 10 Oct 1582 00:00:00 GMT", "Sun Oct 10 00:00:00 1582",
+    ])
+    func prolepticGregorian(fieldValue: String) throws {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let expected = Date(timeIntervalSince1970: -12_219_724_800)
+        let expectedFieldValue: String = "Sun, 10 Oct 1582 00:00:00 GMT"
+
+        let actual = try LastModified(fieldValue, context: receivedAt)
+
+        #expect(actual.date == expected)
+        #expect(actual.fieldValue == expectedFieldValue)
+    }
+
     @Test("An RFC 850 year more than 50 years after receipt is the most recent past year with those digits")
     func rfc850Century() throws {
         // Received 2026-11-29; 77 is 1977, and 75 is 2075.

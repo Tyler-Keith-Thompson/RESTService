@@ -211,28 +211,6 @@ struct RESTServiceMethodTests {
         }
     }
 
-    @Test("connect throws invalidRequest, and nothing is sent, as a CONNECT goes to an authority alone")
-    func connect() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://proxy.example.com:8443/tunnel"))
-            let expected: RESTServiceError = .invalidRequest
-            let expectedSent: Int = 0
-            let session = URLSession.stubbed(NetworkStub(url, method: .connect, respond: StubbedResponse()))
-            let configuration = RESTServiceConfiguration(session: session)
-            Container.RESTService.useProduction()
-            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(configuration)
-
-            func connect() async throws {
-                _ = try await sut.connect(url).execute()
-            }
-
-            await #expect(throws: expected) { try await connect() }
-
-            #expect(session.receivedRequests.count == expectedSent)
-        }
-    }
-
     @Test("A request with the CONNECT method throws invalidRequest, and nothing is sent")
     func requestWithConnectMethod() async throws {
         try await withTestContainer {
@@ -284,7 +262,7 @@ struct RESTServiceMethodTests {
         }
     }
 
-    @Test("connect runs the request modifier, whose error arrives unchanged")
+    @Test("A CONNECT request runs the request modifier, whose error arrives unchanged")
     func connectRequestModifierError() async throws {
         struct ModifierFailure: Error, Equatable {}
         try await withTestContainer {
@@ -298,7 +276,7 @@ struct RESTServiceMethodTests {
             let sut = Container.RESTService(configuration)
 
             func connectFailingModifier() async throws {
-                _ = try await sut.connect(url) { _ in throw ModifierFailure() }.execute()
+                _ = try await sut.request(url, method: .connect, body: nil) { _ in throw ModifierFailure() }.execute()
             }
 
             await #expect(throws: expected) { try await connectFailingModifier() }
@@ -525,7 +503,7 @@ struct RESTServiceMethodTests {
             let sut = Container.RESTService(configuration)
 
             func connectExtended() async throws {
-                _ = try await sut.connect(url) { request in
+                _ = try await sut.request(url, method: .connect, body: nil) { request in
                     var request = request
                     request.extendedConnectProtocol = extendedConnectProtocol
                     return request
