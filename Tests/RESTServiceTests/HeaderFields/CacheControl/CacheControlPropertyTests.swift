@@ -1,7 +1,9 @@
 // Property tests of CacheControl: any list of directives, defined and extension, serializes and
-// parses back to itself, and parsing a value spelled from a naive model, with any case, either
-// argument form and any optional whitespace, gives the directives the model says.
+// parses back to itself, parsing a value spelled from a naive model, with any case, either
+// argument form and any optional whitespace, gives the directives the model says, and a list of
+// tokens with empty elements reads as splitting it on commas would.
 
+import Foundation
 import HTTPTypes
 import PropertyBased
 import RESTService
@@ -62,6 +64,32 @@ struct CacheControlPropertyTests {
             let actual = try CacheControl(fieldValue)
 
             #expect(actual.directives == [expected])
+        }
+    }
+
+    @Test("A list of tokens with any empty elements and whitespace reads as splitting on commas, trimming whitespace and dropping empties would", .tags(.randomized))
+    func emptyElementsMatchSplitting() async {
+        let tokenCharacters: [Character] = Array("abcxyz0129-.")
+        let padding: [String] = ["", " ", "\t", " \t ", ",", " , ", ",,"]
+        let token = Gen.int(in: 0 ... tokenCharacters.count - 1).array(of: 1 ... 4)
+        let element = zip(Gen.int(in: 0 ... padding.count - 1), Gen.bool, token, Gen.int(in: 0 ... padding.count - 1))
+
+        await propertyCheck(count: 500, input: element.array(of: 0 ... 8)) { elements in
+            // Each element is whitespace or commas, a token or nothing, then whitespace or commas.
+            let fieldValue = elements.map { before, hasToken, token, after in
+                let name = hasToken ? "x-" + String(token.map { tokenCharacters[$0] }) : ""
+                return padding[before] + name + padding[after]
+            }
+            .joined(separator: ",")
+            let expectedNames = fieldValue
+                .split(separator: ",", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \t")) }
+                .filter { !$0.isEmpty }
+            let expected: [CacheControl.Directive] = try expectedNames.map { .extension(try CacheControl.Extension(name: $0)) }
+
+            let actual = try CacheControl(fieldValue)
+
+            #expect(actual.directives == expected)
         }
     }
 

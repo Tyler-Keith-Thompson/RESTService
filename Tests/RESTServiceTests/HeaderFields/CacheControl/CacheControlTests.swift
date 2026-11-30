@@ -242,6 +242,27 @@ struct CacheControlTests {
         #expect(actual.directives == expected)
     }
 
+    @Test("Empty list elements between, before and after directives are skipped", arguments: [
+        ("x-a,,x-b", ["x-a", "x-b"]),
+        (",x-a", ["x-a"]),
+        ("x-a,", ["x-a"]),
+        (", ,", []),
+        ("x-a , ,\t, x-b", ["x-a", "x-b"]),
+        (",,,x-a,,,x-b,,,", ["x-a", "x-b"]),
+    ])
+    func emptyElements(fieldValue: String, names: [String]) throws {
+        let expected: [CacheControl.Directive] = try names.map { .extension(try CacheControl.Extension(name: $0)) }
+
+        let actual = try CacheControl(fieldValue)
+
+        #expect(actual.directives == expected)
+    }
+
+    @Test("Two directives with only whitespace between them are malformed, wherever empty elements sit", arguments: ["x-a x-b", ",x-a x-b", "x-a,, x-b x-c"])
+    func missingComma(fieldValue: String) {
+        #expect(throws: MalformedCacheControl()) { try CacheControl(fieldValue) }
+    }
+
     @Test("A Cache-Control field on two lines reads as one list")
     func twoLines() throws {
         var fields = HTTPFields()
