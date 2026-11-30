@@ -59,8 +59,11 @@ PACKAGES = [
     ("swift-parsing", "https://github.com/pointfreeco/swift-parsing", "minor:0.15.3"),
     # Structured Field Values (RFC 9651), which the RateLimit fields are written in.
     ("swift-http-structured-headers", "https://github.com/apple/swift-http-structured-headers", "1.7.0"),
-    # `#URL("…")`: a literal URL checked at compile time, giving a non-optional URL.
-    ("swift-url-macro", "https://github.com/dodobrands/swift-url-macro", "1.0.0"),
+    # URLMacros, the compiler plugin of `#URL`. Every major the plugin builds and passes its tests
+    # with: 600 is the first with SwiftSyntaxMacrosGenericTestSupport, which its Swift Testing tests
+    # need, and 604 the newest release. Widen the upper bound when a new major ships and the plugin
+    # passes on it (docs/agents/macros.md).
+    ("swift-syntax", "https://github.com/swiftlang/swift-syntax", "range:600.0.0..<605.0.0"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -140,6 +143,9 @@ MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.",
      ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-parsing/Parsing"]),
+    # Macros. A product of its own that RESTService doesn't depend on, so only an adopter who
+    # imports it builds swift-syntax.
+    ("URLMacro", "Macros", "`#URL(\"…\")`: a URL written as a string literal, checked when the code compiles.", ["URLMacros"]),
 ]
 
 # Modules only iOS builds: SwiftUI views and what they draw with. Bazel builds them for the
@@ -222,7 +228,10 @@ GENERATED_SOURCES = {}
 # the same sources compiled as a library in the test's package, since rules_swift builds a
 # test's plugin dependency for the host and loads it as a plugin, not as a module. (In the
 # plugin's own package that library's swiftmodule would collide with the plugin's.)
-MACROS = []
+MACROS = [
+    ("URLMacros", "Macros", "The compiler plugin of `#URL`: a string literal Foundation parses as a URL, as written, expanded to `URL(string:)!`.",
+     ["swift-syntax/SwiftCompilerPlugin", "swift-syntax/SwiftDiagnostics", "swift-syntax/SwiftParser", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacros"]),
+]
 
 # SwiftPM command plugins: (name, verb, description, reason), run with `swift package <verb>`.
 # Each is a `.plugin` target with a product of the same name, its sources in Plugins/<name>
@@ -242,7 +251,9 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "swift-url-macro/URLMacro"]),
+    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro"]),
+    ("URLMacroTests", ["URLMacro"]),
+    ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport"]),
 ]
 
 # The modules the test-support target depends on (fixtures are usually written against the

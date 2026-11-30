@@ -28,21 +28,19 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
         // Not API vocabulary: the fuzzer silences the client's logs.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
-        // Not API vocabulary: `#URL` for the targets' literal URLs.
-        .package(url: "https://github.com/dodobrands/swift-url-macro", from: "1.0.0"),
     ],
     targets: [
         // libFuzzer's driver, declared in a C header (it is defined by the runtime -sanitize=fuzzer links).
         .systemLibrary(name: "CLibFuzzer", path: "Sources/CLibFuzzer"),
         .target(name: "FuzzSupport", dependencies: ["CLibFuzzer"]),
         // One target per fuzzed module: target("Fuzz<Module>", ["<Module>"]).
-        target("FuzzRESTService", ["RESTService"], [
+        // URLMacro: `#URL` for the targets' literal URLs.
+        target("FuzzRESTService", ["RESTService", "URLMacro"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "Clocks", package: "swift-clocks"),
             .product(name: "DependencyInjection", package: "dependencyinjection"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
             .product(name: "Logging", package: "swift-log"),
-            .product(name: "URLMacro", package: "swift-url-macro"),
         ]),
         target("FuzzRetryAfter", ["RESTService"]),
         target("FuzzRateLimit", ["RESTService"]),
@@ -51,14 +49,10 @@ let package = Package(
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzLink", ["RESTService"]),
         target("FuzzAuthentication", ["RESTService"]),
-        target("FuzzProblemDetails", ["RESTService"], [
-            .product(name: "HTTPTypes", package: "swift-http-types"),
-            .product(name: "URLMacro", package: "swift-url-macro"),
-        ]),
-        target("FuzzContent", ["RESTService"], [
+        target("FuzzProblemDetails", ["RESTService", "URLMacro"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
+        target("FuzzContent", ["RESTService", "URLMacro"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
-            .product(name: "URLMacro", package: "swift-url-macro"),
         ]),
     ]
 )

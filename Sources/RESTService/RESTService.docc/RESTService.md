@@ -343,6 +343,10 @@ struct ForecastService {
 }
 ```
 
+`#URL` turns a string literal into a `URL`, checked when the code compiles. It comes from
+[URLMacro](https://tyler-keith-thompson.github.io/RESTService/documentation/urlmacro), a product
+of its own that RESTService doesn't depend on, so only code that imports it builds swift-syntax.
+
 The configuration is evaluated as a stored property's initial value is, when the service is made,
 so it can be a literal or read static properties and other factories, but not the service's own
 properties. <doc:BuildingAService> builds one, and

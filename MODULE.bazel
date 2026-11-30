@@ -67,6 +67,6 @@ use_repo(
     "swiftpkg_swift_log",
     "swiftpkg_swift_parsing",
     "swiftpkg_swift_property_based",
-    "swiftpkg_swift_url_macro",
+    "swiftpkg_swift_syntax",
     "swiftpkg_swiftprng",
 )

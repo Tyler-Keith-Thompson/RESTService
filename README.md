@@ -67,6 +67,7 @@ built with.
 | Module | Holds |
 |---|---|
 | `RESTService` | The HTTP client |
+| `URLMacro` | `#URL("…")`, a URL literal checked when the code compiles (its own product, so only code that imports it builds swift-syntax) |
 
 ## Development
 

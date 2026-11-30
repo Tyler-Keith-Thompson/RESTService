@@ -1,0 +1,37 @@
+# Sources that must not compile, each with the errors it must report, and a control that must.
+# Hand-written: no Package.swift target holds them (see tools/compile_failure_test.bzl).
+
+load("//tools:compile_failure_test.bzl", "swift_compile_failure_test")
+
+# (fixture, errors it must report): `#URL`'s refusals as the compiler reports them, one error each.
+FAILURES = [
+    ("MalformedURL", ['error: malformed url: "http://[::1"']),
+    ("InterpolatedURL", ["error: #URL requires a static string literal"]),
+]
+
+[
+    swift_compile_failure_test(
+        name = name,
+        size = "small",
+        src = name + ".swift",
+        error_count = 1,
+        expected_errors = errors,
+        plugin = "//Sources/URLMacros",
+        plugin_module_name = "URLMacros",
+        tags = ["debug-only"],
+        deps = ["//Sources/URLMacro"],
+    )
+    for name, errors in FAILURES
+]
+
+# The control: a literal URL compiles against URLMacro and its plugin, so the failures above fail
+# for the reason they name.
+swift_compile_failure_test(
+    name = "AcceptedURL",
+    size = "small",
+    src = "AcceptedURL.swift",
+    plugin = "//Sources/URLMacros",
+    plugin_module_name = "URLMacros",
+    tags = ["debug-only"],
+    deps = ["//Sources/URLMacro"],
+)
