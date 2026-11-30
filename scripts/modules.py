@@ -30,7 +30,8 @@ TEST_SUPPORT = f"{PROJECT}TestSupport"
 # in the tables below refers to a product of one of these. A version written "exact:1.2.3" pins
 # that release, for a package whose later releases resolve differently on different toolchains
 # (Bazel resolves on each machine with its own swift). One written "minor:0.1.3" takes patch
-# releases only, for a 0.x package whose minor releases break its API. One written
+# releases only, for a 0.x package whose minor releases break its API; check() refuses a bare 0.x
+# version, which would take them. One written
 # "range:603.0.0..<605.0.0" admits every release from the first version up to, not including, the
 # second, for a package whose next major releases still work (swift-syntax for a macro, beside a
 # package capped below its newest major). After adding one:
@@ -40,7 +41,7 @@ PACKAGES = [
     # Tests only: property checks with shrinking, for Swift Testing.
     ("swift-property-based", "https://github.com/x-sheep/swift-property-based", "2.0.1"),
     # Tests only: seeded generators and draws that reproduce on every platform.
-    ("swiftprng", "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", "0.0.1"),
+    ("swiftprng", "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", "minor:0.0.1"),
     # Mocks generated from protocols (`@Mockable`); see MOCKING below. A 0.x package, so patch
     # releases only.
     ("mockable", "https://github.com/Kolos65/Mockable", "minor:0.6.5"),
@@ -67,8 +68,10 @@ PACKAGES = [
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
-# identity. SwiftPM links their products on Apple platforms only and Bazel on macOS only (a
-# `select`), so the same targets still build on Linux, where the code using them is left out by
+# identity. Package.swift declares them only on an Apple host (`#if canImport(Darwin)`), since
+# SwiftPM builds every package's plugins and theirs may not build elsewhere, and links their
+# products for Apple platforms only, which also covers a Mac cross-compiling for Linux. Bazel links them on macOS only (a
+# `select`). So the same targets still build on Linux, where the code using them is left out by
 # `#if canImport`. //:package_swift_test leaves their products out of its comparison.
 APPLE_ONLY_PACKAGES = []
 
@@ -159,6 +162,15 @@ IOS_MINIMUM = "18.0"
 WATCHOS_MINIMUM = "11.0"
 TVOS_MINIMUM = "18.0"
 VISIONOS_MINIMUM = "2.0"
+# The Apple platforms the docs cover besides the Mac's, as (platform, name, deployment target). On
+# a Mac, each documented module's archive also takes its symbol graph built for each one's devices
+# (`<Module><Name>SymbolGraph`, tools/docc.bzl), so API under `#if canImport(UIKit)` or
+# `#if os(watchOS)` gets a page. Linux documents the host's API alone. Remove a platform whose
+# builds a module can't take. visionOS's deployment target reaches its build through
+# --minimum_os_version, as rules_apple sets it, since Bazel has no --visionos_minimum_os.
+DOCS_PLATFORMS = [
+    ("ios", "IOS", IOS_MINIMUM),
+]
 
 # Example modules, by name from MODULES: code that shows the library in use (a demo app's views, a
 # sample server's routes) rather than part of it. They build and test like any module, but
@@ -255,6 +267,15 @@ TEST_TARGETS = [
     ("URLMacroTests", ["URLMacro"]),
     ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport"]),
 ]
+
+# Executables a test target runs as child processes, by test target name, each by name from
+# EXECUTABLES: {"<Target>": ["<Executable>"]}. Bazel puts each in the target's swift_test's runfiles
+# (`data`) and sets an environment variable named after it to its path there, relative to the
+# directory the test runs in (`env`). SwiftPM builds every executable with the tests
+# (`swift build --build-tests`), into the directory beside the test bundle, so a test that doesn't
+# find the variable looks there. Not for a simulator or speed-reliant target, which can't start a
+# process of the host.
+TEST_EXECUTABLES = {}
 
 # The modules the test-support target depends on (fixtures are usually written against the
 # vocabulary module). Empty is fine.
@@ -642,6 +663,10 @@ def check():
                 "such as range:603.0.0..<605.0.0")
             assert semantic_version(lower) < semantic_version(upper), \
                 f"PACKAGES gives {name} {version!r}, whose lower bound isn't below its upper"
+        # A bare minimum is `from:`, which takes every later 0.x minor release, and those may break the API.
+        assert ":" in version or not version.startswith("0."), (
+            f"PACKAGES gives {name} {version!r}, a 0.x release whose minor releases may break its API: "
+            f"write \"minor:{version}\" for its patch releases, or exact:/range: to say otherwise")
     for name, deps in [(m[0], m[3]) for m in MODULES + MACROS] + [(e[0], e[2]) for e in EXECUTABLES]:
         for d in deps:
             if "/" in d:
@@ -719,6 +744,11 @@ def check():
     for name, _, deps in EXECUTABLES:
         for d in deps:
             assert d not in TESTING_MODULES, f"the executable {name} depends on {d}, which imports Testing, a test-only library"
+    for name, launched in TEST_EXECUTABLES.items():
+        assert name in tests, f"TEST_EXECUTABLES names unknown test target {name}"
+        assert not simulator_only(name), f"{name} runs in the simulator alone, which can't start {', '.join(launched)}"
+        for e in launched:
+            assert e in executables, f"TEST_EXECUTABLES gives {name} the unknown executable {e}"
     check_resources(names)
     check_generated_sources(names, tests)
 
@@ -798,9 +828,23 @@ def simulator_labels(name):
 def spm_dep(d):
     if "/" in d:
         package, product = d.split("/")
+        # The manifest's `#if canImport(Darwin)` tests the host, so a Mac cross-compiling for Linux
+        # still declares the package; this condition keeps its products out of that build.
         condition = ", condition: .when(platforms: applePlatforms)" if package in APPLE_ONLY_PACKAGES else ""
         return f'.product(name: "{product}", package: "{package}"{condition})'
     return f'"{d}"'
+
+
+def spm_deps(deps):
+    """A target's `dependencies:` value in Package.swift: a list of its dependencies, with the
+    Apple-only products (APPLE_ONLY_PACKAGES) added through `appleOnly(...)`, which gives none off
+    Apple platforms."""
+    plain = "[" + ", ".join(spm_dep(d) for d in deps if not apple_only(d)) + "]"
+    apple = [spm_dep(d) for d in deps if apple_only(d)]
+    if not apple:
+        return plain
+    added = "appleOnly(" + ", ".join(apple) + ")"
+    return added if plain == "[]" else f"{plain} + {added}"
 
 
 def requirement(version):
@@ -828,6 +872,15 @@ def semantic_version(text):
     allowed), else None."""
     match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", text)
     return tuple(int(part) for part in match.groups()) if match else None
+
+
+def umbrella_import(name):
+    """The umbrella's import of module `name`, left out on the platforms whose build leaves the module
+    out (the NON_<PLATFORM>_TARGETS tables)."""
+    platforms = []
+    if platforms:
+        return f"#if {' && '.join(f'!os({p})' for p in platforms)}\n@_exported import {name}\n#endif\n"
+    return f"@_exported import {name}\n"
 
 
 def umbrella():
@@ -861,6 +914,7 @@ def package_dependencies():
     warns about a dependency no target uses. A package used only outside Package.swift (iOS modules,
     simulator tests, a hand-written Bazel target) is Bazel's alone (swift/Package.swift)."""
     used = {d.split("/")[0] for _, deps in [(m[0], m[3]) for m in package_modules() + MACROS] + [(e[0], e[2]) for e in EXECUTABLES] + package_tests()
+            + [(TEST_SUPPORT, TEST_SUPPORT_DEPENDENCIES)]
             for d in deps if "/" in d and not d.startswith("//")}
     return [p for p in PACKAGES if p[0] in used]
 
@@ -991,10 +1045,26 @@ def package_swift():
         'let bazelFiles = ["BUILD.bazel"]',
         "",
     ]
-    if APPLE_ONLY_PACKAGES:
+    apple_packages = [p for p in package_dependencies() if p[0] in APPLE_ONLY_PACKAGES]
+    if apple_packages:
+        apple_dependencies = [f'    .package(url: "{url}", {requirement(version)}),' for _, url, version in apple_packages]
         lines += [
-            "// Where the Apple-only packages' products are linked (APPLE_ONLY_PACKAGES in scripts/modules.py).",
+            "// Packages only Apple platforms build (APPLE_ONLY_PACKAGES in scripts/modules.py), declared on an",
+            "// Apple host alone, since SwiftPM builds every package's plugins and theirs may not build",
+            "// elsewhere. Their products link for Apple platforms only, even when a Mac cross-compiles.",
             "let applePlatforms: [Platform] = [.macOS, .macCatalyst, .iOS, .tvOS, .watchOS, .visionOS]",
+            "",
+            "#if canImport(Darwin)",
+            "let appleOnlyDependencies: [Package.Dependency] = [",
+        ] + apple_dependencies + [
+            "]",
+            "",
+            "func appleOnly(_ products: Target.Dependency...) -> [Target.Dependency] { products }",
+            "#else",
+            "let appleOnlyDependencies: [Package.Dependency] = []",
+            "",
+            "func appleOnly(_ products: Target.Dependency...) -> [Target.Dependency] { [] }",
+            "#endif",
             "",
         ]
     lines += [
@@ -1007,9 +1077,16 @@ def package_swift():
     lines += [f'    .library(name: "{m[0]}", targets: ["{m[0]}"]),' for m in library_modules()]
     lines += [f'    .executable(name: "{e[0]}", targets: ["{e[0]}"]),' for e in EXECUTABLES]
     lines += [f'    .plugin(name: "{p[0]}", targets: ["{p[0]}"]),' for p in PLUGINS]
-    lines += ["]", "", "let dependencies: [Package.Dependency] = ["]
-    lines += [f'    .package(url: "{url}", {requirement(version)}),' for _, url, version in package_dependencies()]
-    lines += ["]", "", "let targets: [Target] = ["]
+    plain_packages = [p for p in package_dependencies() if p[0] not in APPLE_ONLY_PACKAGES]
+    added = " + appleOnlyDependencies" if apple_packages else ""
+    lines += ["]", ""]
+    if plain_packages or not apple_packages:
+        lines += ["let dependencies: [Package.Dependency] = ["]
+        lines += [f'    .package(url: "{url}", {requirement(version)}),' for _, url, version in plain_packages]
+        lines += ["]" + added]
+    else:
+        lines += ["let dependencies: [Package.Dependency] = appleOnlyDependencies"]
+    lines += ["", "let targets: [Target] = ["]
     group = None
     for name, g, _, deps in package_modules():
         if g != group:
@@ -1019,19 +1096,16 @@ def package_swift():
         settings = swift_settings_arg(name, mocking=MOCKING in deps)
         resources = resources_arg(name)
         if deps:
-            dl = ", ".join(spm_dep(d) for d in deps)
-            lines.append(f'    .target(name: "{name}", dependencies: [{dl}]{ex}{resources}{settings}),')
+            lines.append(f'    .target(name: "{name}", dependencies: {spm_deps(deps)}{ex}{resources}{settings}),')
         else:
             lines.append(f'    .target(name: "{name}"{ex}{resources}{settings}),')
     for name, g, _, deps in MACROS:
         lines.append(f"    // {g}: compiler plugin")
-        dl = ", ".join(spm_dep(d) for d in deps)
-        lines.append(f'    .macro(name: "{name}", dependencies: [{dl}]{exclude_arg(f"Sources/{name}")}),')
+        lines.append(f'    .macro(name: "{name}", dependencies: {spm_deps(deps)}{exclude_arg(f"Sources/{name}")}),')
     if EXECUTABLES:
         lines += ["", "    // Executables"]
     for name, _, deps in EXECUTABLES:
-        dl = ", ".join(spm_dep(d) for d in deps)
-        lines.append(f'    .executableTarget(name: "{name}", dependencies: [{dl}]{exclude_arg(f"Sources/{name}")}),')
+        lines.append(f'    .executableTarget(name: "{name}", dependencies: {spm_deps(deps)}{exclude_arg(f"Sources/{name}")}),')
     if PLUGINS:
         lines += ["", "    // Command plugins (PLUGINS in scripts/modules.py), which Bazel doesn't build"]
     for name, verb, description, reason in PLUGINS:
@@ -1039,13 +1113,17 @@ def package_swift():
         permissions = "" if reason is None else f", permissions: [.writeToPackageDirectory(reason: {swift_string(reason)})]"
         lines.append(f'    .plugin(name: "{name}", capability: .command(intent: {intent}{permissions}){exclude_arg(f"Plugins/{name}")}),')
     all_deps = ", ".join(f'"{m[0]}"' for m in umbrella_modules())
-    support_deps = ", ".join(spm_dep(d) for d in TEST_SUPPORT_DEPENDENCIES)
-    support_deps_arg = f"dependencies: [{support_deps}], " if TEST_SUPPORT_DEPENDENCIES else ""
+    support_deps_arg = f"dependencies: {spm_deps(TEST_SUPPORT_DEPENDENCIES)}, " if TEST_SUPPORT_DEPENDENCIES else ""
+    umbrella_deps = f"[{all_deps}]"
+    umbrella_sets = left_out_sets({m[0] for m in umbrella_modules()})
+    if umbrella_sets:
+        umbrella_deps += (".filter { " + " && ".join(f"!{s}.contains($0)" for s in umbrella_sets)
+                          + " }.map { Target.Dependency.target(name: $0) }")
     if umbrella():
         lines += [
             "",
             f"    // Umbrella: `import {PROJECT}` imports every module.",
-            f'    .target(name: "{PROJECT}", dependencies: [{all_deps}], exclude: bazelFiles),',
+            f'    .target(name: "{PROJECT}", dependencies: {umbrella_deps}, exclude: bazelFiles),',
         ]
     lines += [
         "",
@@ -1054,10 +1132,9 @@ def package_swift():
         "",
     ]
     for name, deps in package_tests():
-        dl = ", ".join(spm_dep(d) for d in deps)
         files = excluded(f"Tests/{name}")
         ex = "[" + ", ".join(f'"{f}"' for f in files) + "]" if files != ["BUILD.bazel"] else "bazelFiles"
-        lines.append(f'    .testTarget(name: "{name}", dependencies: [{dl}], exclude: {ex}{resources_arg(name)}{swift_settings_arg(name)}),')
+        lines.append(f'    .testTarget(name: "{name}", dependencies: {spm_deps(deps)}, exclude: {ex}{resources_arg(name)}{swift_settings_arg(name)}),')
     if PERFORMANCE_TESTS:
         lines += [
             "",
@@ -1065,8 +1142,7 @@ def package_swift():
         ]
         for name, deps in TEST_TARGETS:
             if name in PERFORMANCE_TESTS:
-                dl = ", ".join(spm_dep(d) for d in deps)
-                lines.append(f'    .testTarget(name: "{performance_target(name)}", dependencies: [{dl}], path: "Tests/{name}/Performance"{resources_arg(performance_target(name))}{swift_settings_arg(performance_target(name))}),')
+                lines.append(f'    .testTarget(name: "{performance_target(name)}", dependencies: {spm_deps(deps)}, path: "Tests/{name}/Performance"{resources_arg(performance_target(name))}{swift_settings_arg(performance_target(name))}),')
     lines += [
         "]",
         "",
@@ -1074,13 +1150,37 @@ def package_swift():
         f'    name: "{PROJECT}",',
         "    // Keep in step with .bazelrc's --macos_minimum_os.",
         f"    platforms: {PLATFORMS},",
-        "    products: products,",
+        f"    products: {product_list()},",
         "    dependencies: dependencies,",
-        "    targets: targets",
+        f"    targets: {target_list()}",
         ")",
         "",
     ]
     return "\n".join(lines)
+
+
+def left_out_sets(names=None):
+    """The manifest's sets of targets a build leaves out (non<Platform>Targets), one for each
+    NON_<PLATFORM>_TARGETS table that lists any of `names` (every target when None)."""
+    sets = []
+    return sets
+
+
+def product_list():
+    """The manifest's expression for the products it offers: `products`, less those of the targets a
+    build leaves out (left_out_sets)."""
+    sets = left_out_sets()
+    return "products.filter { " + " && ".join(f"!{s}.contains($0.name)" for s in sets) + " }" if sets else "products"
+
+
+def target_list():
+    """The manifest's expression for the targets it declares: `targets`, filtered for each build that
+    declares fewer (the WebAssembly tests' and Windows')."""
+    filters = []
+    filters += [f"!{s}.contains($0.name)" for s in left_out_sets()]
+    if len(filters) > 1:
+        return "targets.filter { " + " && ".join(f"({f})" for f in filters) + " }"
+    return f"targets.filter {{ {filters[0]} }}" if filters else "targets"
 
 
 def dependency_manifest():
@@ -1097,6 +1197,35 @@ def dependency_manifest():
         f"    dependencies: [\n{deps}    ]\n"
         ")\n"
     )
+
+
+def platform_symbol_graphs_bazel(name, testing_attr):
+    """A documented module's `platform_symbol_graphs` attribute and its symbol graph for each of
+    DOCS_PLATFORMS, or two empty strings when the list is empty. The select gives Linux none, since
+    only Xcode has the SDKs."""
+    if not DOCS_PLATFORMS:
+        return "", ""
+    labels = "".join(f'            ":{name}{stem}SymbolGraph",\n' for _, stem, _ in DOCS_PLATFORMS)
+    attr = (
+        "    platform_symbol_graphs = select({\n"
+        '        "@platforms//os:macos": [\n'
+        f"{labels}"
+        "        ],\n"
+        '        "//conditions:default": [],\n'
+        "    }),\n"
+    )
+    targets = "\n# The module's symbol graph for each of DOCS_PLATFORMS' devices, which its archive documents with\n# the host's on a Mac.\n" + "\n".join(
+        "docc_symbol_graph(\n"
+        f'    name = "{name}{stem}SymbolGraph",\n'
+        f'    module = ":{name}",\n'
+        f'    platform = "{platform}",\n'
+        + (f'    minimum_os_version = "{minimum}",\n' if minimum else "")
+        + f"{testing_attr}"
+        '    tags = ["manual"],\n'
+        ")\n"
+        for platform, stem, minimum in DOCS_PLATFORMS
+    )
+    return attr, targets
 
 
 def build_bazel(name, description, deps, linked=()):
@@ -1160,9 +1289,11 @@ def build_bazel(name, description, deps, linked=()):
     doc_deps = "".join(f'        "{bazel_label(d)}:{d}Documentation",\n' for d in [*deps, *linked] if "/" not in d and not is_macro(d))
     doc_deps_attr = f"    deps = [\n{doc_deps}    ],\n" if doc_deps else ""
     docs_testing_attr = "    always_include_developer_search_paths = True,\n" if name in TESTING_MODULES else ""
+    docc_symbols = '"docc_archive", "docc_symbol_graph"' if DOCS_PLATFORMS else '"docc_archive"'
+    platform_graphs_attr, platform_graphs = platform_symbol_graphs_bazel(name, docs_testing_attr)
     return (
         "# GENERATED by scripts/modules.py — edit the table there, then run `just modules`.\n\n"
-        'load("//tools:docc.bzl", "docc_archive")\n'
+        f'load("//tools:docc.bzl", {docc_symbols})\n'
         f"{generated_load}"
         f"{resources_load}"
         'load("//tools:swift_rules.bzl", "swift_library")\n\n'
@@ -1187,10 +1318,12 @@ def build_bazel(name, description, deps, linked=()):
         f'    module = ":{name}",\n'
         '    catalog = glob(["*.docc/**"], allow_empty = True),\n'
         f"{doc_deps_attr}"
+        f"{platform_graphs_attr}"
         f"{docs_testing_attr}"
         '    tags = ["manual"],\n'
         '    visibility = ["//visibility:public"],\n'
         ")\n"
+        f"{platform_graphs}"
     )
 
 
@@ -1290,6 +1423,17 @@ def env_inherit_attr(name):
     return "    env_inherit = [" + ", ".join(f'"{v}"' for v in variables) + "],\n"
 
 
+def test_executables_attrs(name):
+    """The `data` and `env` lines that hand test target `name`'s swift_test the executables it runs
+    (TEST_EXECUTABLES), each found through a variable of its name, or nothing."""
+    executables = TEST_EXECUTABLES.get(name)
+    if not executables:
+        return ""
+    data = ", ".join(f'"//Sources/{e}"' for e in executables)
+    env = "".join(f'        "{e}": "$(rootpath //Sources/{e})",\n' for e in executables)
+    return f"    data = [{data}],\n    env = {{\n{env}    }},\n"
+
+
 def test_targets_bazel(name, deps, size, srcs, tags, simulator=False, environment=None, platforms=()):
     """One test module: its library, the swift_test that `bazel test` runs, and the Xcode bundle; with
     `simulator`, the ios_unit_test that runs the same library in the simulator too (SIMULATOR_TESTS);
@@ -1331,6 +1475,7 @@ def test_targets_bazel(name, deps, size, srcs, tags, simulator=False, environmen
         "swift_test(\n"
         f'    name = "{name}",\n'
         f"{env_attr}"
+        f"{test_executables_attrs(name)}"
         f'    size = "{size}",\n'
         f"{tags_attr}"
         f"{compatible_attr}"
@@ -1688,7 +1833,7 @@ def main():
                                                              linked=NON_UMBRELLA_MODULES))
         write(os.path.join(directory, f"{PROJECT}.swift"),
               f"// GENERATED by scripts/modules.py.\n//\n// Umbrella: `import {PROJECT}` imports every module.\n\n"
-              + "".join(f"@_exported import {n}\n" for n in names))
+              + "".join(umbrella_import(n) for n in names))
     write(os.path.join(ROOT, "swift", "Package.swift"), dependency_manifest())
     write(os.path.join(ROOT, "tools", "ios.bzl"), ios_bzl())
     # Written last: which files each target must exclude depends on the BUILD files above.

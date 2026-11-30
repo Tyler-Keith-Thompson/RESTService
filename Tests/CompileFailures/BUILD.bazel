@@ -16,8 +16,6 @@ FAILURES = [
         src = name + ".swift",
         error_count = 1,
         expected_errors = errors,
-        plugin = "//Sources/URLMacros",
-        plugin_module_name = "URLMacros",
         tags = ["debug-only"],
         deps = ["//Sources/URLMacro"],
     )
@@ -30,8 +28,6 @@ swift_compile_failure_test(
     name = "AcceptedURL",
     size = "small",
     src = "AcceptedURL.swift",
-    plugin = "//Sources/URLMacros",
-    plugin_module_name = "URLMacros",
     tags = ["debug-only"],
     deps = ["//Sources/URLMacro"],
 )

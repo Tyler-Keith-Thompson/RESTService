@@ -16,6 +16,7 @@ Plugins/<Plugin>/                SwiftPM command plugins (PLUGINS in scripts/mod
 Tests/<Module>Tests/             One test target per module; Performance/ holds speed-reliant tests
 tools/test_host/                 The empty app every simulator test runs inside, so windows get a scene, and their runner
 tools/ui_test/                   The runner every UI test (`ios_ui_test`) takes, or its pre-action for one's own: it uninstalls the app first
+tools/docc_platforms/            The DocC rules' test: a UIKit-only type reaches an archive through its iOS symbol graph
 Tests/RESTServiceTests/Examples/ The README's and DocC articles' examples, verbatim
 Tests/RESTServiceTestSupport/    Shared test fixtures (data only)
 scripts/modules.py               The module graph
@@ -53,7 +54,7 @@ Before a change to the graph, read its how-to in `docs/agents/`:
 - `module-graph.md`: modules, test targets, executables, external packages and mocks.
 - `resources.md`: a module's resources, a test target's fixtures.
 - `generated-sources.md`: Swift sources generated at build time.
-- `macros.md`: macros and their compiler plugins.
+- `macros.md`: macros and their compiler plugins, which a compile-failure fixture loads from its deps.
 - `plugins.md`: SwiftPM command plugins.
 - `swift-version.md`: raising the Swift floor.
 
@@ -67,7 +68,7 @@ Every shell command gets a timeout. macOS has no `timeout`; use
 | `just build` / `just test` | Build / test everything (debug) |
 | `bazel test //Tests/XTests` | One test target (`just test-one //Tests/XTests`) |
 | `just filter <pattern>` | Tests whose name matches |
-| `just fuzz [Fuzz<Module>] [-t secs]` | libFuzzer, time-boxed (60 s per target); `just fuzz-regress` replays the corpus, `just fuzz-repro <target> <file>` a crash |
+| `just fuzz [Fuzz<Module>] [-t secs]` | libFuzzer, time-boxed (60 s per target); `just fuzz-regress` replays the seeds and corpus, `just fuzz-repro <target> <file>` a crash |
 | `just test-release` | `--config=release`: builds and runs only the `XPerformanceTests` targets |
 | `just spm-test`, `just verify` | SwiftPM tests; both build systems |
 | `just modules` | Regenerate build files from `scripts/modules.py` |
@@ -90,6 +91,11 @@ Every shell command gets a timeout. macOS has no `timeout`; use
 - Run suites through Bazel, not `swift test --filter`.
 - First-party warnings are errors (`tools/swift_rules.bzl`); dependencies build quietly. Fix the
   warning, never suppress it. DocC's are too: `just docs` fails on a link that doesn't resolve.
+- On a Mac, each module's DocC archive also takes its symbol graph for every platform in
+  `DOCS_PLATFORMS` (`scripts/modules.py`), built for that platform's devices, so code under
+  `#if canImport(UIKit)` or `#if os(watchOS)` gets a page and links to it resolve. Linux documents
+  the host's API alone.
+  That's why the DocC workflow runs on macOS.
 - CI's Bazel jobs run in the project template's `swift-bazel` image: a new `.bazelversion` or
   Swift needs a new tag of it (`docs/agents/swift-version.md`).
 - Exit tests (`#expect(processExitsWith:)`) go in files of their own, apart from the other tests.
@@ -97,10 +103,13 @@ Every shell command gets a timeout. macOS has no `timeout`; use
 ## Building blocks
 
 The owner's own libraries come first under "Don't reinvent the wheel" (House rules), before
-hand-written code or a third-party package for the same job: Grafluent (graphs and their
-algorithms), GrafluentCollections (sorted and prefix-sum collections), SwiftPRNG (seeded
-randomness), DependencyInjection and Afluent (async pipelines).
-`docs/agents/building-blocks.md` says what each holds, its products and how to add one.
+hand-written code or a third-party package for the same job. Each session starts with the list of
+them, found on GitHub by a SessionStart hook (`scripts/building_blocks.py`), with each one's
+products and status; check it before writing anything general (a data structure, a client, a state
+store, an analytics or flag layer). `docs/agents/building-blocks.md` says how a library is found and
+how to depend on one.
+Every project leans on DependencyInjection and Afluent (Seams and composition) and SwiftPRNG (seeded
+tests).
 
 Their conventions carry over: value types, typed errors, tests with Swift Testing.
 
@@ -139,6 +148,7 @@ Watch for these:
 | Any library code | `bazel test` for every target in `bazel query 'rdeps(//Tests/..., //Sources/X)'`, then `just test-release` |
 | `scripts/modules.py` | `just modules`, `just test` (which runs `//:package_swift_test`), `just spm` |
 | A fuzzed module | `just fuzz-regress` |
+| Public API under `#if` for a platform, `DOCS_PLATFORMS`, or `tools/docc.bzl` | `just docs` on a Mac, which builds every platform's symbol graph |
 
 ### Pushing
 
