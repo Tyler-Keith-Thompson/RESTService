@@ -127,9 +127,12 @@ its own configuration.
   typed validators and conditional-request fields (`ETag`, `If-None-Match`, `Last-Modified`,
   `Cache-Control`) let a caller revalidate. A cache of RESTService's own for those transports
   needs a caller who wants it and an item of its own.
+- D11. Mostly one module (owner, REST-53: "Probably mostly one module"). The client, HTTP
+  vocabulary, typed header fields, Problem Details and pagination stay together in `RESTService`.
+  A module of its own is only for code a caller opts into, or code that brings in a dependency
+  the core shouldn't carry: the transports (D5), content encoding and decoding (D7) and the
+  `#URL` macro.
 
 ## Open questions
-- Module split: one `RESTService` module, or separate modules (HTTP vocabulary, client, test
-  support) under the umbrella?
 - Should the concept's API shape (the `requestModifier` closure, `urlSession` as a settable
   protocol requirement) be preserved for existing callers, or is the API free to change?
