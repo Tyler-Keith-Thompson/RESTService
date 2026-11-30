@@ -42,6 +42,7 @@ let package = Package(
             .product(name: "Logging", package: "swift-log"),
         ]),
         target("FuzzRetryAfter", ["RESTService"]),
+        target("FuzzRateLimit", ["RESTService"]),
         target("FuzzMediaType", ["RESTService"]),
         target("FuzzEntityTag", ["RESTService"]),
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),

@@ -157,9 +157,12 @@ guard response.status.kind == .successful else { throw UnexpectedStatus(response
 ### Waiting before a retry
 
 A 429 Too Many Requests or a 503 Service Unavailable may say in its `Retry-After` field how long
-to wait. <doc:HandlingRateLimits> reads that field, waits it out with
-``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
-and tests the waits on a test clock.
+to wait, or in its `RateLimit` field how much quota is left and for how long. ``RateLimit`` and
+``RateLimitPolicy`` are the `RateLimit` and `RateLimit-Policy` fields of
+draft-ietf-httpapi-ratelimit-headers-12. <doc:HandlingRateLimits> reads those fields, waits them
+out with
+``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``,
+`Retry-After` first, and tests the waits on a test clock.
 
 ### Typed header fields
 
@@ -500,6 +503,18 @@ Container.RESTServiceLogger.register {
 - ``WebLink/RelationType``
 - ``WebLink/TargetAttribute``
 - ``MalformedWebLink``
+
+### Rate limits
+
+- ``HTTPTypes/HTTPResponse/rateLimit()``
+- ``RateLimit``
+- ``ServiceLimit``
+- ``HTTPTypes/HTTPResponse/rateLimitPolicy()``
+- ``RateLimitPolicy``
+- ``QuotaPolicy``
+- ``QuotaPolicy/Identifier``
+- ``QuotaPolicy/QuotaUnit``
+- ``MalformedRateLimit``
 
 ### Conditional requests
 

@@ -23,6 +23,14 @@ func profileWaitingOnce(at url: URL, from client: any RESTService, clock: some C
     }
 }
 
+// Handling rate limits, Reading the RateLimit fields: from here to the end of
+// `remainingQuota(of:in:)`.
+func remainingQuota(of policy: QuotaPolicy.Identifier, in response: HTTPResponse) -> UInt64? {
+    // A malformed RateLimit field MUST be ignored (draft-ietf-httpapi-ratelimit-headers-12 §7).
+    let serviceLimits = (try? response.rateLimit())?.serviceLimits ?? []
+    return serviceLimits.first { $0.policy == policy }?.availableQuota
+}
+
 // Handling rate limits, Retrying with the operator: from here to the end of
 // `profile(at:from:)`.
 func profile(at url: URL, from client: any RESTService) async throws -> Data {
@@ -59,6 +67,27 @@ func placeOrder(_ order: Data, key: String, at url: URL, with client: any RESTSe
 
 @Suite("Article examples: handling rate limits", .timeLimit(.minutes(1)))
 struct HandlingRateLimitsExamplesTests {
+    @Test("Reading the RateLimit fields: the quota left under a policy, named in any case")
+    func remainingQuotaOfPolicy() throws {
+        let response = HTTPResponse(status: .ok, headerFields: [RateLimit.fieldName: "\"hourly\";a=40;w=60, \"daily\";a=12;w=3600"])
+        let policy = try QuotaPolicy.Identifier("DAILY")
+        let expected: UInt64 = 12
+
+        let actual = remainingQuota(of: policy, in: response)
+
+        #expect(actual == expected)
+    }
+
+    @Test("Reading the RateLimit fields: a malformed RateLimit field is ignored, as if absent")
+    func remainingQuotaIgnoresMalformedField() throws {
+        let response = HTTPResponse(status: .ok, headerFields: [RateLimit.fieldName: "\"daily\";a=12;w=3600, \"hourly\";a=-1"])
+        let policy = try QuotaPolicy.Identifier("daily")
+
+        let actual = remainingQuota(of: policy, in: response)
+
+        #expect(actual == nil)
+    }
+
     @Test("Reading Retry-After yourself: a 429 is waited out and sent once more")
     func waitingOnce() async throws {
         try await withTestContainer {

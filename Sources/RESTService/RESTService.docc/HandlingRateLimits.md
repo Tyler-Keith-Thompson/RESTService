@@ -7,10 +7,10 @@ say.
 
 A request is never retried and never waits on its own; retrying is an operator you add to the
 work. A server that wants a client to slow down answers with a status that says so, and often with
-a `Retry-After` field saying how long to wait. RESTService reads that field as a typed value, and
-its
+a `Retry-After` field saying how long to wait, or a `RateLimit` field saying how much quota is
+left. RESTService reads those fields as typed values, and its
 ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
-operator waits it out and sends the request again.
+operator waits them out and sends the request again.
 
 ### The statuses that ask for a wait
 
@@ -43,6 +43,33 @@ func profileWaitingOnce(at url: URL, from client: any RESTService, clock: some C
 }
 ```
 
+### Reading the RateLimit fields
+
+The `RateLimit` and `RateLimit-Policy` fields come from an Internet-Draft,
+draft-ietf-httpapi-ratelimit-headers-12, which isn't an RFC yet, so a later revision may change
+them. ``HTTPTypes/HTTPResponse/rateLimit()`` reads `RateLimit` as a ``RateLimit``: a
+``ServiceLimit`` per quota policy, with the quota left (`a`), the effective window in seconds
+(`w`), and the partition key (`pk`) and cost (`c`) when the server sends them.
+``HTTPTypes/HTTPResponse/rateLimitPolicy()`` reads `RateLimit-Policy` as a ``RateLimitPolicy``: a
+``QuotaPolicy`` per policy, with its quota (`q`), quota unit (`qu`), window (`w`) and partition key
+(`pk`). Both are Structured Fields Lists (RFC 9651). Unknown parameters are ignored, as the draft
+requires. Policy identifiers compare case-insensitively, so `daily`, `DAILY` and `"daily"` name one
+policy.
+
+The two fields treat a bad item differently, as the draft does. One malformed `RateLimit` item
+throws ``MalformedRateLimit`` for the whole field, as §7 says "Malformed RateLimit header fields
+MUST be ignored", so `try?` ignores it. A `RateLimit-Policy` item with a malformed parameter is
+left out and the rest are kept (§2.1). The values are hints: §3.1.1 says a positive available
+quota is no guarantee that the next request will be served.
+
+```swift
+func remainingQuota(of policy: QuotaPolicy.Identifier, in response: HTTPResponse) -> UInt64? {
+    // A malformed RateLimit field MUST be ignored (draft-ietf-httpapi-ratelimit-headers-12 §7).
+    let serviceLimits = (try? response.rateLimit())?.serviceLimits ?? []
+    return serviceLimits.first { $0.policy == policy }?.availableQuota
+}
+```
+
 ### Retrying with the operator
 
 `respondToRateLimiting` sends a request answered with a 429 or a 503 again, three times by
@@ -70,27 +97,46 @@ the server's own clock, or from when the response arrived when it has none that 
 §6.6.1 has an origin server with a clock send `Date` in every 4xx response, a 429 included, and
 lets a 503 leave it out.
 
+### Waiting out a RateLimit field
+
+A response with no `Retry-After` that parses waits for the `RateLimit` field's effective window of
+a policy with no quota left (`a=0`), as the draft's §7 says "A client SHOULD NOT exceed the
+available quota within the time expressed in the effective window parameter". When several
+policies have none left, the operator waits for the longest window, since a request any sooner
+would exceed that policy's quota. A `Retry-After` that parses always wins, as §7 has it: "the
+Retry-After field MUST take precedence and the effective window MAY be ignored." A `RateLimit`
+field that doesn't parse is ignored, and so is one where every policy has quota left or gives no
+window.
+
+The operator also ignores the `RateLimit` field on a response that came from a cache. §8.4 says
+the field "SHOULD be ignored on responses that come from cache", because its values may no longer
+be current. A response with an `Age` field (RFC 9111 §5.1) greater than 0 came from a cache, so
+the operator waits for its `Retry-After`, or for the fallback's backoff when it has none. With
+`Age: 0` the window is waited as usual. An `Age` that doesn't parse counts as from a cache: §5.1
+says an `Age` field means the origin server didn't generate or validate the response for this
+request.
+
 ### The fallback strategy
 
-A response with no `Retry-After`, or one that doesn't parse, waits the next backoff of the
-strategy `fallback` builds instead: the server still asked the client to slow down, even if it
-didn't say for how long. Afluent's `ExponentialBackoffStrategy` with jitter suits it: jitter
-spreads clients that were refused together, so they don't come back together. `fallback` builds
-a fresh strategy for each execution, so every request gets the whole backoff, and one closure can
-be stored and handed to every request. When the strategy declines, because its attempts are
-spent, the retries end and the last error is thrown.
+When neither a `Retry-After` nor a `RateLimit` field gives a wait, the operator waits the next
+backoff of the strategy `fallback` builds instead: the server still asked the client to slow down,
+even if it didn't say for how long. Afluent's `ExponentialBackoffStrategy` with jitter suits it:
+jitter spreads clients that were refused together, so they don't come back together. `fallback`
+builds a fresh strategy for each execution, so every request gets the whole backoff, and one
+closure can be stored and handed to every request. When the strategy declines, because its
+attempts are spent, the retries end and the last error is thrown.
 
-A `Retry-After` that asks for no wait, `0` or a date already past, retries at once the first
-time, and waits the fallback after that, as an immediate retry more than once only adds load the
-server just refused.
+A `Retry-After` that asks for no wait, `0` or a date already past, or an effective window of `0`,
+retries at once the first time, and waits the fallback after that, as an immediate retry more than
+once only adds load the server just refused.
 
 ### Bounding the wait
 
-`maximumWait` is the longest `Retry-After` to wait out. A longer one ends the retries at once,
-without waiting, and throws the 429 or 503, so the caller can tell the user to come back later.
-With `nil`, the default, the operator waits as long as the server asks. To bound the whole call,
-retries and waits together, put a `timeout` outside the operator; it throws `TimeoutError`
-instead.
+`maximumWait` is the longest wait a `Retry-After` or `RateLimit` field may ask for. A longer one
+ends the retries at once, without waiting, and throws the 429 or 503, so the caller can tell the
+user to come back later. With `nil`, the default, the operator waits as long as the server asks.
+To bound the whole call, retries and waits together, put a `timeout` outside the operator; it
+throws `TimeoutError` instead.
 
 ### Methods that aren't idempotent
 

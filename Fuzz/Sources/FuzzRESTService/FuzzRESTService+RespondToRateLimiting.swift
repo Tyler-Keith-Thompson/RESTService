@@ -1,15 +1,20 @@
 // respondToRateLimiting against the naive model RespondToRateLimitingPropertyTests walks, extended
 // with the waits. Each input picks a run of answers (2xx, 304, 404, 500, and 429s and 503s with no
 // Retry-After, a malformed one, 0, small and huge delay-seconds, and HTTP-dates past and ahead of
-// a Date field, or far past or far future without one), a method, whether non-idempotent methods are retried, the retry
-// count, the fallback's attempt limit and a maximum wait. The session answers in order and
-// repeats its last answer; the clock records each sleep and returns at once.
+// a Date field, or far past or far future without one), each with or without a RateLimit field
+// (one to three service limits with a=0 or more, w absent, 0, small or huge, as Tokens or
+// Strings, sometimes with a malformed member) and an Age field (absent, 0, positive, a list, or
+// malformed), then a method, whether non-idempotent methods are retried, the retry count, the
+// fallback's attempt limit and a maximum wait. The session answers in order and repeats its last
+// answer; the clock records each sleep and returns at once.
 //
 // The model walks the answers: a 429 or 503 to an idempotent method (or any, opted in) while
 // retries remain is waited out and sent again. Its wait is the Retry-After (delay-seconds capped
-// at 2^31, a date measured from the Date field), ending the retries
-// when longer than the maximum wait; a Retry-After of no wait retries with no sleep the first
-// time and takes the fallback after; without a readable Retry-After it takes the fallback, the
+// at 2^31, a date measured from the Date field) when one reads, else the longest w of a
+// RateLimit service limit with a=0, capped at 2^31, unless the RateLimit field is malformed or
+// the Age field's first member is above 0 or doesn't read. A wait longer than the maximum ends
+// the retries; a wait of zero retries with no sleep the first time and takes the fallback after;
+// without a wait it takes the fallback, the
 // k-th backoff sleeping 2^(k-1) seconds, or ending the retries once k reaches the attempt limit.
 // Before each request is sent (inside the request modifier) the requests sent and the sleeps
 // taken so far must match the model's; after the work ends, so must the totals and the outcome:
@@ -39,6 +44,56 @@ extension FuzzRESTService {
         var status: Int
         var headerFields: [String: String] = [:]
         var retryAfter: Duration?
+        /// The wait the RateLimit field asks for, `nil` without one that reads.
+        var rateLimitWait: Duration?
+        /// Whether the Age field says the response came from a cache.
+        var isFromCache = false
+
+        /// The wait the model takes from the server: the Retry-After's, else the RateLimit
+        /// field's when the response isn't from a cache.
+        var serverWait: Duration? {
+            retryAfter ?? (isFromCache ? nil : rateLimitWait)
+        }
+    }
+
+    // The available quotas and effective windows (in seconds, `nil` for none) of the service
+    // limits a RateLimit field is built from; a=0 is listed twice so exhausted limits are common.
+    static let rateLimitQuotas: [Int] = [0, 0, 1, 7]
+    static let rateLimitWindows: [Int?] = [nil, 0, 1, 4, 30, 999_999_999_999_999]
+    // An Integer member, an item without `a`, a negative and a fractional `w`, an Inner List: each
+    // makes the whole field malformed.
+    static let malformedRateLimitMembers = ["5;a=0;w=5", "\"x\";w=5", "x;a=0;w=-1", "x;a=0;w=1.5", "(a b);a=0"]
+    /// An Age field value, and whether it says the response came from a cache: its first member
+    /// above 0, or not delta-seconds.
+    static let ages: [(fieldValue: String, isFromCache: Bool)?] = [
+        nil, ("0", false), ("5", true), ("1, 0", true), ("0, 3", false), (" 0 ", false), ("x", true), ("-1", true), ("99999999999999999999", true),
+    ]
+    static let maximumEffectiveWindow: Duration = .seconds(2_147_483_648)
+
+    /// `answer` with a RateLimit and an Age field chosen by `input`, and the wait they ask for.
+    static func withRateLimitFields(_ answer: RateLimitAnswer, _ input: inout FuzzInput) -> RateLimitAnswer {
+        var answer = answer
+        if input.int(below: 3) > 0 {
+            let limits = (0 ..< input.int(in: 1 ... 3)).map { index in
+                let quota = rateLimitQuotas[input.int(below: rateLimitQuotas.count)]
+                let window = rateLimitWindows[input.int(below: rateLimitWindows.count)]
+                let name = input.int(below: 2) == 0 ? "q\(index)" : "\"q \(index)\""
+                return (member: "\(name);a=\(quota)" + (window.map { ";w=\($0)" } ?? ""), quota: quota, window: window)
+            }
+            var members = limits.map(\.member)
+            if input.int(below: 4) == 0 {
+                let malformed = malformedRateLimitMembers[input.int(below: malformedRateLimitMembers.count)]
+                members.insert(malformed, at: input.int(in: 0 ... members.count))
+            } else {
+                answer.rateLimitWait = limits.filter { $0.quota == 0 }.compactMap(\.window).max().map { min(.seconds($0), maximumEffectiveWindow) }
+            }
+            answer.headerFields["RateLimit"] = members.joined(separator: input.int(below: 2) == 0 ? ", " : ",")
+        }
+        if let age = ages[input.int(below: ages.count)] {
+            answer.headerFields["Age"] = age.fieldValue
+            answer.isFromCache = age.isFromCache
+        }
+        return answer
     }
 
     static let rateLimitAnswers: [RateLimitAnswer] = [
@@ -80,7 +135,7 @@ extension FuzzRESTService {
     }
 
     static func fuzzRespondingToRateLimiting(_ input: inout FuzzInput) {
-        let answers = (0 ..< input.int(in: 1 ... 8)).map { _ in rateLimitAnswers[input.int(below: rateLimitAnswers.count)] }
+        let answers = (0 ..< input.int(in: 1 ... 8)).map { _ in withRateLimitFields(rateLimitAnswers[input.int(below: rateLimitAnswers.count)], &input) }
         let method = rateLimitMethods[input.int(below: rateLimitMethods.count)]
         let retryingNonIdempotentMethods = input.int(below: 2) == 1
         let retries = UInt(input.int(in: 0 ... 6))
@@ -152,10 +207,10 @@ extension FuzzRESTService {
                   retryingNonIdempotentMethods || idempotentMethods.contains(method),
                   retriesLeft > 0 else { return model }
             var sleeps: [Duration] = []
-            if let retryAfter = current.retryAfter, retryAfter > .zero || !immediateSpent {
-                if let maximumWait, retryAfter > maximumWait { return model }
-                if retryAfter > .zero {
-                    sleeps = [retryAfter]
+            if let serverWait = current.serverWait, serverWait > .zero || !immediateSpent {
+                if let maximumWait, serverWait > maximumWait { return model }
+                if serverWait > .zero {
+                    sleeps = [serverWait]
                 } else {
                     immediateSpent = true
                 }

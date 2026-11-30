@@ -25,12 +25,26 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     ///   when the response arrived when it has none. RFC 9110 §6.6.1 has an origin server with a
     ///   clock send `Date` in every 4xx response, a 429 included, and lets a 503 omit it; for a
     ///   response without one, it has the recipient record when the response was received.
-    /// - the next backoff of the strategy `fallback` builds, when the field is absent or
-    ///   malformed, because a server that asks the client to slow down still asked, even if it
-    ///   didn't say how long. When the strategy declines (its attempts are spent), the retries end.
-    /// - nothing, the first time a `Retry-After` asks for no wait (`0`, or a date already past).
-    ///   Later ones wait the strategy's backoff instead, as an immediate retry more than once only
-    ///   adds load the server just refused.
+    /// - without a `Retry-After` that reads, the response's ``RateLimit`` field
+    ///   (draft-ietf-httpapi-ratelimit-headers-12 §3): the effective window of a policy with no
+    ///   available quota, as §7 says "A client SHOULD NOT exceed the available quota within the
+    ///   time expressed in the effective window parameter". With several such policies, the
+    ///   longest window, as a request before it ends would exceed that policy's quota. A
+    ///   `Retry-After` that reads wins over the field, as §7 has it: "If a response contains both
+    ///   the RateLimit and Retry-After fields, the Retry-After field MUST take precedence and the
+    ///   effective window MAY be ignored." A `RateLimit` field that doesn't parse is ignored, as
+    ///   §7 requires, and so is one whose policies all have quota left or no window. So is the
+    ///   field on a response that came from a cache, as §8.4 says it "SHOULD be ignored on
+    ///   responses that come from cache" because its values may not be current: one with an `Age`
+    ///   field (RFC 9111 §5.1) greater than 0, or with an `Age` that doesn't read, since §5.1 says
+    ///   an `Age` field means the origin server didn't generate or validate the response for this
+    ///   request.
+    /// - the next backoff of the strategy `fallback` builds, when neither field gives a wait,
+    ///   because a server that asks the client to slow down still asked, even if it didn't say
+    ///   how long. When the strategy declines (its attempts are spent), the retries end.
+    /// - nothing, the first time either field asks for no wait (`Retry-After: 0`, a date already
+    ///   past, or an effective window of `0`). Later ones wait the strategy's backoff instead, as
+    ///   an immediate retry more than once only adds load the server just refused.
     ///
     /// Only requests whose method RFC 9110 §9.2.2 calls idempotent are retried: GET, HEAD,
     /// OPTIONS, TRACE, PUT and DELETE. RFC 9110 says a client "SHOULD NOT automatically retry a
@@ -64,12 +78,13 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// - Parameters:
     ///   - retries: How many times to send the request again; `0` never does. Defaults to `3`.
     ///   - fallback: Builds, once per execution, the strategy that says how long to wait when the
-    ///     response has no `Retry-After` the work can read, or after the one immediate retry, such
-    ///     as an `ExponentialBackoffStrategy` with jitter. It waits on
-    ///     ``DependencyInjection/Container/RESTServiceClock``.
-    ///   - maximumWait: The longest `Retry-After` to wait out; a longer one ends the retries at
-    ///     once, without waiting. `nil`, the default, waits as long as the server asks, up to
-    ///     2^31 seconds (about 68 years), the bound ``RetryAfter/delay(after:)`` puts on any wait.
+    ///     response has neither a `Retry-After` nor a `RateLimit` field the work can read a wait
+    ///     from, or after the one immediate retry, such as an `ExponentialBackoffStrategy` with
+    ///     jitter. It waits on ``DependencyInjection/Container/RESTServiceClock``.
+    ///   - maximumWait: The longest wait a `Retry-After` or `RateLimit` field asks for to wait
+    ///     out; a longer one ends the retries at once, without waiting. `nil`, the default, waits
+    ///     as long as the server asks, up to 2^31 seconds (about 68 years), the bound
+    ///     ``RetryAfter/delay(after:)`` puts on any wait, and the operator on an effective window.
     ///     RFC 9110 sets no bound, and the RateLimit fields draft (§9.5.1) has clients set their
     ///     own.
     ///   - retryingNonIdempotentMethods: Whether to retry a request whose method isn't idempotent.
@@ -77,7 +92,7 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     /// - Returns: Work that gives the first answer with no error status. It throws the last
     ///   ``HTTPClientError/tooManyRequests`` or ``HTTPServerError/serviceUnavailable``, with its
     ///   request, response and body, once `retries` are spent, the fallback strategy declines or
-    ///   a `Retry-After` exceeds `maximumWait`; any other error this work throws, unchanged; and
+    ///   the wait the server asks for exceeds `maximumWait`; any other error this work throws, unchanged; and
     ///   `CancellationError` when it is cancelled during a wait or before an immediate retry,
     ///   sending no further request.
     public func respondToRateLimiting<Fallback: BackoffStrategy<AnyClock<Duration>>>(
@@ -120,15 +135,16 @@ extension AsynchronousUnitOfWork where Success == RESTService.Output {
     }
 }
 
-/// An error status to wait out before a retry, with the wait its `Retry-After` asks for, if it
-/// has one that reads.
+/// An error status to wait out before a retry, with the wait its `Retry-After` or `RateLimit`
+/// field asks for, if either has one that reads.
 private struct Throttled: Error {
     /// The 429 or 503 that was thrown, which the caller gets back once the retries end.
     let error: any HTTPError
     /// The method of the request it answers, as sent; `nil` for an error carrying no request.
     let requestMethod: HTTPRequest.Method?
-    /// The wait the `Retry-After` asks for, or `nil` when the field is absent or malformed.
-    let retryAfter: Duration?
+    /// The wait the server asks for: its `Retry-After`, which takes precedence, else its
+    /// `RateLimit`; `nil` when neither gives one.
+    let serverWait: Duration?
 
     /// The error to wait out for `error`, or `nil` when it isn't a 429 or 503.
     ///
@@ -138,7 +154,8 @@ private struct Throttled: Error {
               HTTPClientError.tooManyRequests ~= answered || HTTPServerError.serviceUnavailable ~= answered else { return nil }
         self.error = answered
         requestMethod = answered.request?.method
-        retryAfter = answered.response.flatMap { $0.retryAfterDelay(receivedAt: receivedAt) }
+        // draft-ietf-httpapi-ratelimit-headers-12 §7: "the Retry-After field MUST take precedence".
+        serverWait = answered.response.flatMap { $0.retryAfterDelay(receivedAt: receivedAt) ?? $0.rateLimitDelay }
     }
 
     /// Whether RFC 9110 §9.2.2 calls the request's method idempotent: PUT, DELETE, and the safe
@@ -170,21 +187,21 @@ private struct Waits<Fallback: BackoffStrategy<AnyClock<Duration>>>: Sendable {
     let maximumWait: Duration?
     let immediateRetry: ImmediateRetry
 
-    /// Waits out the `Retry-After`, or the fallback's next backoff without one or after the
+    /// Waits out the server's wait, or the fallback's next backoff without one or after the
     /// immediate retry is spent.
     ///
     /// - Returns: How long it waited, `.zero` for the immediate retry, or `nil` when it waited the
     ///   fallback's backoff, whose length the strategy doesn't report.
-    /// - Throws: `throttled` when the `Retry-After` exceeds the maximum wait or the fallback
+    /// - Throws: `throttled` when the server's wait exceeds the maximum wait or the fallback
     ///   declines, which ends the retries with its error, and `CancellationError` when cancelled
     ///   during the wait, or before the immediate retry.
     func wait(for throttled: Throttled) async throws -> Duration? {
-        if let retryAfter = throttled.retryAfter {
-            if let maximumWait, retryAfter > maximumWait { throw throttled }
+        if let serverWait = throttled.serverWait {
+            if let maximumWait, serverWait > maximumWait { throw throttled }
             // A test clock suspends even a zero sleep until it is advanced, so none is started.
-            guard retryAfter <= .zero else {
-                try await clock.sleep(for: retryAfter)
-                return retryAfter
+            guard serverWait <= .zero else {
+                try await clock.sleep(for: serverWait)
+                return serverWait
             }
             if await immediateRetry.claim() {
                 // Nothing here suspends on a clock, so this is where a cancelled task stops before

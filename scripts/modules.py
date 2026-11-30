@@ -57,6 +57,8 @@ PACKAGES = [
     # Header field grammars (RFC 9110 §5.6 and the fields built on it) as composable parsers. A
     # 0.x package, so patch releases only.
     ("swift-parsing", "https://github.com/pointfreeco/swift-parsing", "minor:0.15.3"),
+    # Structured Field Values (RFC 9651), which the RateLimit fields are written in.
+    ("swift-http-structured-headers", "https://github.com/apple/swift-http-structured-headers", "1.7.0"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -135,7 +137,7 @@ MOCKING = "mockable/Mockable"
 MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.",
-     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging", "swift-parsing/Parsing"]),
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-parsing/Parsing"]),
 ]
 
 # Modules only iOS builds: SwiftUI views and what they draw with. Bazel builds them for the
