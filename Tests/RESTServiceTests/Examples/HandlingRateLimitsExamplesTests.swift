@@ -9,6 +9,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 // Handling rate limits, Reading Retry-After yourself: from here to the end of
 // `profileWaitingOnce(at:from:clock:)`.
@@ -91,7 +92,7 @@ struct HandlingRateLimitsExamplesTests {
     @Test("Reading Retry-After yourself: a 429 is waited out and sent once more")
     func waitingOnce() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let expected = Data("Ada".utf8)
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "5"])),
@@ -111,7 +112,7 @@ struct HandlingRateLimitsExamplesTests {
     @Test("Retrying with the operator: a 503 with no Retry-After waits the fallback, then succeeds")
     func operatorRetries() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let expected = Data("Ada".utf8)
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable)),
@@ -130,8 +131,8 @@ struct HandlingRateLimitsExamplesTests {
 
     @Test("Retrying with the operator: a Retry-After past maximumWait throws the 429 without waiting")
     func operatorGivesUpPastMaximumWait() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+        await withTestContainer {
+            let url = #URL("https://api.example.com/me")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "600"])),
@@ -154,7 +155,7 @@ struct HandlingRateLimitsExamplesTests {
     @Test("Methods that aren't idempotent: a POST with an idempotency key is sent again after a 429, with its key")
     func postWithKeyRetries() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/orders"))
+            let url = #URL("https://api.example.com/orders")
             let key: String = "order-1"
             let expected: HTTPResponse.Status = .created
             let expectedKeys: [String?] = [key, key]
@@ -177,7 +178,7 @@ struct HandlingRateLimitsExamplesTests {
     @Test("Logging: each retry logs an info record with the status and the wait")
     func retryLogsInfo() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let logs = RecordedLogs()
             let expectedStatus: String = "429"
             let expectedWait: String = "5.0 seconds"

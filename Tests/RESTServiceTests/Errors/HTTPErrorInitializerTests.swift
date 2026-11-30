@@ -10,12 +10,13 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("HTTPClientError and HTTPServerError: initializers and descriptions", .timeLimit(.minutes(1)))
 struct HTTPErrorInitializerTests {
     @Test("An HTTPClientError is made from any 4xx, carrying the request, response and body", arguments: [400, 429, 499])
     func clientErrorFromClientStatus(code: Int) throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedRequest = HTTPRequest(method: .get, url: url)
         let expectedResponse = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: [.retryAfter: "1"])
         let expectedData = Data("slow down".utf8)
@@ -30,7 +31,7 @@ struct HTTPErrorInitializerTests {
 
     @Test("An HTTPClientError from a status outside 400 through 499 throws NotClientErrorStatus", arguments: [100, 200, 399, 500, 599])
     func clientErrorFromOtherStatusThrows(code: Int) throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let request = HTTPRequest(method: .get, url: url)
         let response = HTTPResponse(status: HTTPResponse.Status(code: code))
 
@@ -39,7 +40,7 @@ struct HTTPErrorInitializerTests {
 
     @Test("An HTTPServerError is made from any 5xx, carrying the request, response and body", arguments: [500, 503, 599])
     func serverErrorFromServerStatus(code: Int) throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedRequest = HTTPRequest(method: .put, url: url)
         let expectedResponse = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: [.retryAfter: "1"])
         let expectedData = Data("down".utf8)
@@ -54,7 +55,7 @@ struct HTTPErrorInitializerTests {
 
     @Test("An HTTPServerError from a status outside 500 through 599 throws NotServerErrorStatus", arguments: [100, 200, 399, 400, 499])
     func serverErrorFromOtherStatusThrows(code: Int) throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let request = HTTPRequest(method: .get, url: url)
         let response = HTTPResponse(status: HTTPResponse.Status(code: code))
 
@@ -63,7 +64,7 @@ struct HTTPErrorInitializerTests {
 
     @Test("Each initializer succeeds exactly for its class's codes, by the code's first digit", .tags(.randomized))
     func initializersMatchClass() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let request = HTTPRequest(method: .get, url: url)
 
         await propertyCheck(count: 200, input: Gen.int(in: 100 ... 999)) { code in
@@ -82,7 +83,7 @@ struct HTTPErrorInitializerTests {
     @Test("A thrown error describes itself by its status code and method alone, without the request's path or query")
     func thrownDescriptionHasNoUserData() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/alice@example.com?token=secret"))
+            let url = #URL("https://example.com/users/alice@example.com?token=secret")
             let expected: String = "HTTPClientError(404, GET)"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound, body: Data("alice".utf8))))
             Container.RESTService.useProduction()

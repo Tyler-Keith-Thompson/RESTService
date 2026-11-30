@@ -1,5 +1,5 @@
 {
-  "originHash" : "69c5a5c072f557c5a1f5de7d216ecc0c5cc7c4819d271a96da6d615ac3baa318",
+  "originHash" : "63f6e0bad97ef6d1d7010afa67a9d67a9dfdbfbcea3421b6eea6bdb10eaed191",
   "pins" : [
     {
       "identity" : "afluent",
@@ -141,8 +141,17 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-syntax",
       "state" : {
-        "revision" : "79e4b74a295b6eb74a8b585e3a39d29e70c1dbd1",
-        "version" : "603.0.2"
+        "revision" : "4799286537280063c85a32f09884cfbca301b1a1",
+        "version" : "602.0.0"
+      }
+    },
+    {
+      "identity" : "swift-url-macro",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/dodobrands/swift-url-macro",
+      "state" : {
+        "revision" : "f269298f735521e3444e57299ca2a713241341bf",
+        "version" : "1.0.0"
       }
     },
     {

@@ -5,12 +5,13 @@ import FoundationNetworking
 import HTTPTypes
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("Stubbed sessions", .timeLimit(.minutes(1)))
 struct StubbedSessionTests {
     @Test("A stubbed request receives the stub's status, header fields and body")
     func stubbedResponse() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedStatus: Int = 201
         let expectedContentType: String = "application/json"
         let expectedBody = Data(#"{"id":1}"#.utf8)
@@ -30,8 +31,8 @@ struct StubbedSessionTests {
 
     @Test("A request no stub matches fails with a resourceUnavailable URLError naming it")
     func unstubbedRequest() async throws {
-        let stubbedURL = try #require(URL(string: "https://example.com/users"))
-        let unstubbedURL = try #require(URL(string: "https://example.com/teams"))
+        let stubbedURL = #URL("https://example.com/users")
+        let unstubbedURL = #URL("https://example.com/teams")
         let expectedCode = URLError.Code.resourceUnavailable
         let expectedDescription: String = "No stub matches GET https://example.com/teams"
         let sut = URLSession.stubbed(NetworkStub(stubbedURL, respond: StubbedResponse()))
@@ -46,7 +47,7 @@ struct StubbedSessionTests {
 
     @Test("A request whose method differs from the stub's is unstubbed")
     func methodMismatch() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedCode = URLError.Code.resourceUnavailable
         let sut = URLSession.stubbed(NetworkStub(url, method: .delete, respond: StubbedResponse()))
 
@@ -59,7 +60,7 @@ struct StubbedSessionTests {
 
     @Test("Stubs for the same request answer in order, and the last answers every request after it")
     func stubsAnswerInOrder() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expected: [Int] = [503, 200, 200]
         let sut = URLSession.stubbed(
             NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable)),
@@ -77,7 +78,7 @@ struct StubbedSessionTests {
 
     @Test("A stub that responds without HTTP answers with a plain URLResponse carrying its body")
     func notHTTPStub() async throws {
-        let url = try #require(URL(string: "https://example.com/file"))
+        let url = #URL("https://example.com/file")
         let expectedBody = Data("contents".utf8)
         let expectedURL: URL? = url
         let sut = URLSession.stubbed(NetworkStub(url, respondWithoutHTTP: expectedBody))
@@ -91,7 +92,7 @@ struct StubbedSessionTests {
 
     @Test("A failing stub fails its request with its URLError's code, and the request is recorded")
     func failingStub() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedCode = URLError.Code.timedOut
         let expectedSent: Int = 1
         let sut = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
@@ -106,7 +107,7 @@ struct StubbedSessionTests {
 
     @Test("A failing stub matches by method like any other")
     func failingStubMethodMismatch() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedCode = URLError.Code.resourceUnavailable
         let sut = URLSession.stubbed(NetworkStub(url, method: .post, fail: URLError(.timedOut)))
 
@@ -119,7 +120,7 @@ struct StubbedSessionTests {
 
     @Test("A failing stub and a responding one for the same request answer in order")
     func failingThenRespondingStubs() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedCode = URLError.Code.badServerResponse
         let expectedStatus: Int = 200
         let sut = URLSession.stubbed(
@@ -138,7 +139,7 @@ struct StubbedSessionTests {
 
     @Test("A failing stub a gate holds fails only once the gate opens")
     func gatedFailingStub() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedCode = URLError.Code.networkConnectionLost
         let gate = ResponseGate()
         let sut = URLSession.stubbed(NetworkStub(url, fail: URLError(.networkConnectionLost), heldBy: gate))
@@ -155,7 +156,7 @@ struct StubbedSessionTests {
 
     @Test("A request a gate holds is recorded on arrival and answered once the gate opens")
     func gatedRequest() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedSent: Int = 1
         let expectedBody = Data("users".utf8)
         let gate = ResponseGate()
@@ -173,8 +174,8 @@ struct StubbedSessionTests {
 
     @Test("A stubbed session records every request it receives, matched or not, in order")
     func recordsReceivedRequests() async throws {
-        let stubbedURL = try #require(URL(string: "https://example.com/users"))
-        let unstubbedURL = try #require(URL(string: "https://example.com/teams"))
+        let stubbedURL = #URL("https://example.com/users")
+        let unstubbedURL = #URL("https://example.com/teams")
         let expectedAccept: String = "application/json"
         let expectedURLs: [URL?] = [stubbedURL, unstubbedURL]
         let expectedMethods: [HTTPRequest.Method] = [.get, .get]
@@ -196,7 +197,7 @@ struct StubbedSessionTests {
 
     @Test("A stubbed session records each request's body beside it, empty when it has none")
     func recordsReceivedBodies() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedBody = Data(#"{"id":1}"#.utf8)
         let expected: [Data] = [expectedBody, Data(), Data()]
         let expectedBefore: [Data] = []
@@ -234,7 +235,7 @@ struct StubbedSessionTests {
 
     @Test("Sessions record only their own requests")
     func recordingIsPerSession() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedCount: Int = 1
         let expectedOtherCount: Int = 0
         let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
@@ -258,7 +259,7 @@ struct StubbedSessionTests {
 
     @Test("Sessions stubbing the same URL concurrently each see only their own stubs")
     func sessionsAreIsolated() async throws {
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         let expectedFirst = Data("first".utf8)
         let expectedSecond = Data("second".utf8)
         let first = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expectedFirst)))
@@ -280,7 +281,7 @@ struct StubbedSessionTests {
 struct StubbedSessionFirstParallelSuiteTests {
     @Test("A session sees its own stub while another suite stubs the same URL", arguments: 0..<20)
     func ownStub(iteration: Int) async throws {
-        let url = try #require(URL(string: "https://example.com/shared"))
+        let url = #URL("https://example.com/shared")
         let expected = Data("first suite".utf8)
         let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected)))
 
@@ -294,7 +295,7 @@ struct StubbedSessionFirstParallelSuiteTests {
 struct StubbedSessionSecondParallelSuiteTests {
     @Test("A session sees its own stub while another suite stubs the same URL", arguments: 0..<20)
     func ownStub(iteration: Int) async throws {
-        let url = try #require(URL(string: "https://example.com/shared"))
+        let url = #URL("https://example.com/shared")
         let expected = Data("second suite".utf8)
         let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected)))
 

@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("ProblemDetails", .timeLimit(.minutes(1)))
 struct ProblemDetailsTests {
@@ -16,7 +17,7 @@ struct ProblemDetailsTests {
     @Test("A 403's problem+json body reads into every standard member, from the thrown HTTPClientError")
     func clientErrorCarriesProblemDetails() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://store.example.com/purchase"))
+            let url = #URL("https://store.example.com/purchase")
             let body = Data("""
             {
              "type": "https://example.com/probs/out-of-credit",
@@ -33,8 +34,8 @@ struct ProblemDetailsTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
-            let expectedType = try #require(URL(string: "https://example.com/probs/out-of-credit"))
-            let expectedInstance = try #require(URL(string: "https://store.example.com/account/12345/msgs/abc"))
+            let expectedType = #URL("https://example.com/probs/out-of-credit")
+            let expectedInstance = #URL("https://store.example.com/account/12345/msgs/abc")
             let expectedStatus: HTTPResponse.Status = .forbidden
 
             func post() async throws {
@@ -54,14 +55,14 @@ struct ProblemDetailsTests {
     @Test("A 503's problem+json body reads from the thrown HTTPServerError")
     func serverErrorCarriesProblemDetails() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/reports"))
+            let url = #URL("https://api.example.com/reports")
             let body = Data(#"{"title":"Service Unavailable","status":503}"#.utf8)
             let stubbed = StubbedResponse(status: .serviceUnavailable, headerFields: [.contentType: "application/problem+json"], body: body)
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(RESTServiceConfiguration(session: session))
-            let expectedType = try #require(URL(string: "about:blank"))
+            let expectedType = #URL("about:blank")
             let expectedStatus: HTTPResponse.Status = .serviceUnavailable
 
             func get() async throws {
@@ -79,7 +80,7 @@ struct ProblemDetailsTests {
     @Test("A 404 with an HTML body reads as no problem details, from the thrown HTTPClientError")
     func clientErrorWithoutProblemDetails() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/missing"))
+            let url = #URL("https://api.example.com/missing")
             let stubbed = StubbedResponse(status: .notFound, headerFields: [.contentType: "text/html"], body: Data("<h1>Not Found</h1>".utf8))
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
@@ -99,7 +100,7 @@ struct ProblemDetailsTests {
     @Test("A 422's problem+json body that isn't JSON throws MalformedProblemDetails, from the thrown HTTPClientError")
     func clientErrorWithMalformedProblemDetails() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/details"))
+            let url = #URL("https://api.example.com/details")
             let stubbed = StubbedResponse(status: .unprocessableContent, headerFields: [.contentType: "application/problem+json"], body: Data("oops".utf8))
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: stubbed))
             Container.RESTService.useProduction()
@@ -117,7 +118,7 @@ struct ProblemDetailsTests {
 
     @Test("A constant error carries no response, so it reads as no problem details")
     func constantHasNone() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let sut = HTTPClientError.notFound
 
         let actual = try sut.problemDetails(context: url)
@@ -129,10 +130,10 @@ struct ProblemDetailsTests {
 
     @Test("An absolute type is read as it is")
     func absoluteType() throws {
-        let url = try #require(URL(string: "https://api.example.org/widget/456"))
+        let url = #URL("https://api.example.org/widget/456")
         let response = HTTPResponse(status: .forbidden, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"type":"https://example.com/probs/out-of-credit"}"#.utf8)
-        let expected = try #require(URL(string: "https://example.com/probs/out-of-credit"))
+        let expected = #URL("https://example.com/probs/out-of-credit")
 
         let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
 
@@ -141,7 +142,7 @@ struct ProblemDetailsTests {
 
     @Test("RFC 9457 §3.1.1's tag URI is read as a type")
     func tagURIType() throws {
-        let url = try #require(URL(string: "https://api.example.org/widget/456"))
+        let url = #URL("https://api.example.org/widget/456")
         let response = HTTPResponse(status: .forbidden, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"type":"tag:example@example.org,2021-09-17:OutOfLuck"}"#.utf8)
         let expected = "tag:example@example.org,2021-09-17:OutOfLuck"
@@ -186,11 +187,11 @@ struct ProblemDetailsTests {
 
     @Test("A problem without a type has the type about:blank, as does one that names it")
     func absentTypeIsAboutBlank() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .notFound, headerFields: [.contentType: "application/problem+json"])
         let absent = Data(#"{"title":"Not Found"}"#.utf8)
         let named = Data(#"{"type":"about:blank","title":"Not Found"}"#.utf8)
-        let expected = try #require(URL(string: "about:blank"))
+        let expected = #URL("about:blank")
 
         let actualAbsent = try #require(try ProblemDetails(data: absent, response: response, context: url))
         let actualNamed = try #require(try ProblemDetails(data: named, response: response, context: url))
@@ -201,10 +202,10 @@ struct ProblemDetailsTests {
 
     @Test("An empty object has the type about:blank and no other member")
     func emptyObject() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
         let data = Data("{}".utf8)
-        let expected = try #require(URL(string: "about:blank"))
+        let expected = #URL("about:blank")
 
         let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
 
@@ -219,7 +220,7 @@ struct ProblemDetailsTests {
         ("100", 100), ("404", 404), ("599", 599), ("404.0", 404), ("4.04e2", 404),
     ])
     func statusRead(json: String, expectedCode: Int) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .notFound, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"status":\#(json)}"#.utf8)
         let expected = HTTPResponse.Status(code: expectedCode)
@@ -232,7 +233,7 @@ struct ProblemDetailsTests {
 
     @Test("A status outside 100 through 599, or not a whole number, is ignored", arguments: ["99", "600", "0", "-404", "404.5", "1e400", "99999999999999999999"])
     func statusIgnored(json: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .notFound, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"status":\#(json),"title":"kept"}"#.utf8)
 
@@ -244,7 +245,7 @@ struct ProblemDetailsTests {
 
     @Test("A status that disagrees with the response's is read as the body gives it")
     func statusMayDisagree() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badGateway, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"status":404}"#.utf8)
         let expected: HTTPResponse.Status = .notFound
@@ -261,7 +262,7 @@ struct ProblemDetailsTests {
         #"{"status":[404],"title":"kept"}"#, #"{"status":{"code":404},"title":"kept"}"#,
     ])
     func wrongTypedStatus(json: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .notFound, headerFields: [.contentType: "application/problem+json"])
 
         let actual = try #require(try ProblemDetails(data: Data(json.utf8), response: response, context: url))
@@ -272,7 +273,7 @@ struct ProblemDetailsTests {
 
     @Test("A title, detail or instance that isn't a string is ignored", arguments: ["5", "true", "null", "[]", "{}", "1.5"])
     func wrongTypedStrings(json: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"title":\#(json),"detail":\#(json),"instance":\#(json),"status":400}"#.utf8)
         let expectedStatus: HTTPResponse.Status = .badRequest
@@ -287,10 +288,10 @@ struct ProblemDetailsTests {
 
     @Test("A type that isn't a string gives about:blank", arguments: ["5", "true", "null", "[]", #"{"href":"https://example.com/p"}"#])
     func wrongTypedType(json: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"type":\#(json)}"#.utf8)
-        let expected = try #require(URL(string: "about:blank"))
+        let expected = #URL("about:blank")
 
         let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
 
@@ -301,10 +302,10 @@ struct ProblemDetailsTests {
         "a b", "http://[x]/", ":x", "%zz", "https://bank.example@evil.example/", "é",
     ])
     func notAURIReference(reference: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"type":"\#(reference)","instance":"\#(reference)","title":"kept"}"#.utf8)
-        let expected = try #require(URL(string: "about:blank"))
+        let expected = #URL("about:blank")
 
         let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
 
@@ -315,7 +316,7 @@ struct ProblemDetailsTests {
 
     @Test("A name given twice is read from its first member")
     func duplicateNames() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"title":"first","title":"second","status":"400","status":401}"#.utf8)
 
@@ -327,7 +328,7 @@ struct ProblemDetailsTests {
 
     @Test("Escapes in strings decode, a surrogate pair included")
     func escapedStrings() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"title":"\"Café\" 😀\n","detail":"a\/b\\c"}"#.utf8)
 
@@ -343,7 +344,7 @@ struct ProblemDetailsTests {
         "application/json", "text/html", "application/problem+xml", "application/problem", "text/problem+json", "application/problem+json/x", "",
     ])
     func otherMediaTypes(contentType: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: contentType])
         let data = Data(#"{"title":"Bad Request"}"#.utf8)
 
@@ -354,7 +355,7 @@ struct ProblemDetailsTests {
 
     @Test("A response with no Content-Type gives nil, even with a problem details body")
     func noContentType() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest)
         let data = Data(#"{"title":"Bad Request"}"#.utf8)
 
@@ -367,7 +368,7 @@ struct ProblemDetailsTests {
         "application/problem+json; charset=utf-8", "APPLICATION/PROBLEM+JSON", "Application/Problem+Json;charset=\"UTF-8\"", "application/problem+json ;a=b",
     ])
     func mediaTypeSpellings(contentType: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: contentType])
         let data = Data(#"{"title":"Bad Request"}"#.utf8)
 
@@ -382,7 +383,7 @@ struct ProblemDetailsTests {
         "", "not json", "[]", #"[{"title":"x"}]"#, #""title""#, "404", "null", "true", "{", #"{"title":"x"} {}"#, #"{"title":tru}"#,
     ])
     func notAnObject(body: String) throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
 
         #expect(throws: MalformedProblemDetails()) { try ProblemDetails(data: Data(body.utf8), response: response, context: url) }
@@ -390,7 +391,7 @@ struct ProblemDetailsTests {
 
     @Test("A body that isn't JSON under another Content-Type gives nil rather than throwing")
     func malformedBodyOtherMediaType() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "text/plain"])
 
         let actual = try ProblemDetails(data: Data("not json".utf8), response: response, context: url)
@@ -406,7 +407,7 @@ struct ProblemDetailsTests {
             let balance: Int
             let accounts: [String]
         }
-        let url = try #require(URL(string: "https://store.example.com/purchase"))
+        let url = #URL("https://store.example.com/purchase")
         let response = HTTPResponse(status: .forbidden, headerFields: [.contentType: "application/problem+json", .contentLanguage: "en"])
         let data = Data("""
         {
@@ -437,7 +438,7 @@ struct ProblemDetailsTests {
 
             let errors: [Failure]
         }
-        let url = try #require(URL(string: "https://account.example.com/details"))
+        let url = #URL("https://account.example.com/details")
         let response = HTTPResponse(status: .unprocessableContent, headerFields: [.contentType: "application/problem+json", .contentLanguage: "en"])
         let data = Data("""
         {
@@ -459,7 +460,7 @@ struct ProblemDetailsTests {
             ValidationProblem.Failure(detail: "must be a positive integer", pointer: "#/age"),
             ValidationProblem.Failure(detail: "must be 'green', 'red' or 'blue'", pointer: "#/profile/color"),
         ])
-        let expectedType = try #require(URL(string: "https://example.net/validation-error"))
+        let expectedType = #URL("https://example.net/validation-error")
         let sut = try #require(try ProblemDetails(data: data, response: response, context: url))
 
         let actual = try sut.extensions(as: ValidationProblem.self)
@@ -475,7 +476,7 @@ struct ProblemDetailsTests {
         struct Retry: Decodable, Equatable {
             let retryAfterSeconds: Int
         }
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .tooManyRequests, headerFields: [.contentType: "application/problem+json"])
         let data = Data(#"{"retry_after_seconds":5}"#.utf8)
         let decoder = JSONDecoder()
@@ -493,7 +494,7 @@ struct ProblemDetailsTests {
         struct OutOfCredit: Decodable {
             let balance: Int
         }
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .forbidden, headerFields: [.contentType: "application/problem+json"])
         let sut = try #require(try ProblemDetails(data: Data(#"{"balance":"thirty"}"#.utf8), response: response, context: url))
 
@@ -504,7 +505,7 @@ struct ProblemDetailsTests {
 
     @Test("Problems read from the same body are equal, with equal hashes; ones whose extensions differ are not")
     func equality() throws {
-        let url = try #require(URL(string: "https://api.example.com/x"))
+        let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .forbidden, headerFields: [.contentType: "application/problem+json"])
         let first = try #require(try ProblemDetails(data: Data(#"{"title":"t","balance":30}"#.utf8), response: response, context: url))
         let same = try #require(try ProblemDetails(data: Data(#"{"title":"t","balance":30}"#.utf8), response: response, context: url))
@@ -525,8 +526,8 @@ struct ProblemDetailsTests {
         enum PurchaseFailure: Error, Equatable {
             case outOfCredit(balance: Int)
         }
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://store.example.com/purchase"))
+        await withTestContainer {
+            let url = #URL("https://store.example.com/purchase")
             let payload = Data(#"{"item":123456,"quantity":2}"#.utf8)
             let body = Data(#"{"type":"https://example.com/probs/out-of-credit","title":"You do not have enough credit.","balance":30}"#.utf8)
             let stubbed = StubbedResponse(status: .forbidden, headerFields: [.contentType: "application/problem+json"], body: body)
@@ -534,7 +535,7 @@ struct ProblemDetailsTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let client = Container.RESTService(RESTServiceConfiguration(session: session))
-            let outOfCredit = try #require(URL(string: "https://example.com/probs/out-of-credit"))
+            let outOfCredit = #URL("https://example.com/probs/out-of-credit")
 
             func purchase() async throws -> RESTService.Output {
                 do {

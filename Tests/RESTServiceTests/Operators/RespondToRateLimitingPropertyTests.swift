@@ -21,6 +21,7 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: responding to rate limiting, properties", .timeLimit(.minutes(1)))
 struct RespondToRateLimitingPropertyTests {
@@ -87,8 +88,8 @@ struct RespondToRateLimitingPropertyTests {
         let retries = Gen.int(in: 0 ... 5)
         let method = Gen.int(in: 0 ... methods.count - 1)
         let maximumWait = Gen.int(in: 0 ... maximumWaits.count - 1)
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let clock = ImmediateClock()
             Container.RESTServiceClock.register { AnyClock(clock) }
             Container.RESTService.useProduction()

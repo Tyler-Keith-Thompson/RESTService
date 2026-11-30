@@ -13,6 +13,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: logging", .timeLimit(.minutes(1)))
 struct RESTServiceLoggingTests {
@@ -31,7 +32,7 @@ struct RESTServiceLoggingTests {
     @Test("A request answered with a success logs one debug record, with its method and host alone")
     func sentRequestLogsDebug() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://sent.example.com/users/42?email=ada%40example.com"))
+            let url = #URL("https://sent.example.com/users/42?email=ada%40example.com")
             let expectedMessages: [String] = ["Sending request"]
             let expectedLevels: [Logger.Level] = [.debug]
             let expectedMetadata: Logger.Metadata = ["method": "GET", "host": "sent.example.com"]
@@ -52,8 +53,8 @@ struct RESTServiceLoggingTests {
 
     @Test("A request answered with an error status logs a notice with the status")
     func errorStatusLogsNotice() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://error-status.example.com/users/42"))
+        await withTestContainer {
+            let url = #URL("https://error-status.example.com/users/42")
             let expectedMessages: [String] = ["Sending request", "Request answered with an error status"]
             let expectedLevels: [Logger.Level] = [.debug, .notice]
             let expectedMetadata: Logger.Metadata = ["method": "GET", "host": "error-status.example.com", "status": "404"]
@@ -77,8 +78,8 @@ struct RESTServiceLoggingTests {
 
     @Test("A transport failure logs a notice with the error's case and code, not an error")
     func transportFailureLogsNotice() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://transport.example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://transport.example.com/users")
             let expectedMessages: [String] = ["Sending request", "Request failed"]
             let expectedLevels: [Logger.Level] = [.debug, .notice]
             let expectedMetadata: Logger.Metadata = [
@@ -108,7 +109,7 @@ struct RESTServiceLoggingTests {
     @Test("Cancelling work in flight throws CancellationError and logs no error, only debug records")
     func cancellationIsNotLoggedAsAnError() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://cancelled-in-flight.example.com/users"))
+            let url = #URL("https://cancelled-in-flight.example.com/users")
             let expectedMessages: [String] = ["Sending request", "Request cancelled"]
             let expectedLevels: [Logger.Level] = [.debug, .debug]
             let logs = RecordedLogs()
@@ -134,8 +135,8 @@ struct RESTServiceLoggingTests {
 
     @Test("A request's Authorization value, and the 401 answering it, are never logged")
     func credentialsAreNotLogged() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://credentials.example.com/me"))
+        await withTestContainer {
+            let url = #URL("https://credentials.example.com/me")
             let token: String = "logged-token-must-not-appear"
             let challenge: String = #"Bearer realm="logging", error="invalid_token""#
             let stubbed = StubbedResponse(status: .unauthorized, headerFields: [.wwwAuthenticate: challenge])
@@ -163,7 +164,7 @@ struct RESTServiceLoggingTests {
     @Test("respondToRateLimiting logs each retry at info, once its Retry-After wait is over, with the status and the wait")
     func rateLimitedRetryLogsInfo() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://retried.example.com/users?page=2"))
+            let url = #URL("https://retried.example.com/users?page=2")
             let retrying: String = "Retrying a rate-limited request"
             let expectedBeforeWait: Int = 0
             let expectedLevels: [Logger.Level] = [.info]
@@ -201,8 +202,8 @@ struct RESTServiceLoggingTests {
 
     @Test("respondToRateLimiting giving up logs no error: each retry at info with the fallback's wait, each 429 a notice")
     func rateLimitedGiveUpLogsNoError() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://gave-up.example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://gave-up.example.com/users")
             let expectedMessages: [String] = [
                 "Sending request", "Request answered with an error status",
                 "Retrying a rate-limited request",

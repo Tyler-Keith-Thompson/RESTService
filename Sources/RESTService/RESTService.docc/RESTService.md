@@ -335,8 +335,7 @@ registered as a factory of its own. It injects the client with `@ConstructorInje
 ```swift
 /// The forecasts of a weather API.
 struct ForecastService {
-    // A literal that parses, so the unwrap can't fail.
-    static let api = URL(string: "https://api.weather.example/v1/")!
+    static let api = #URL("https://api.weather.example/v1/")
 
     @ConstructorInjected(Container.RESTService, RESTServiceConfiguration(baseURL: Self.api))
     var restService: any RESTService

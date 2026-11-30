@@ -28,6 +28,8 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
         // Not API vocabulary: the fuzzer silences the client's logs.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
+        // Not API vocabulary: `#URL` for the targets' literal URLs.
+        .package(url: "https://github.com/dodobrands/swift-url-macro", from: "1.0.0"),
     ],
     targets: [
         // libFuzzer's driver, declared in a C header (it is defined by the runtime -sanitize=fuzzer links).
@@ -40,6 +42,7 @@ let package = Package(
             .product(name: "DependencyInjection", package: "dependencyinjection"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
             .product(name: "Logging", package: "swift-log"),
+            .product(name: "URLMacro", package: "swift-url-macro"),
         ]),
         target("FuzzRetryAfter", ["RESTService"]),
         target("FuzzRateLimit", ["RESTService"]),
@@ -48,7 +51,10 @@ let package = Package(
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzLink", ["RESTService"]),
         target("FuzzAuthentication", ["RESTService"]),
-        target("FuzzProblemDetails", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
+        target("FuzzProblemDetails", ["RESTService"], [
+            .product(name: "HTTPTypes", package: "swift-http-types"),
+            .product(name: "URLMacro", package: "swift-url-macro"),
+        ]),
         target("FuzzContent", ["RESTService"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "HTTPTypes", package: "swift-http-types"),

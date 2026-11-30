@@ -619,7 +619,7 @@
           "REPO_MAPPING:rules_swift_package_manager+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:rules_swift_package_manager+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_swift_package_manager+,cgrindel_bazel_starlib cgrindel_bazel_starlib+",
-          "FILE:@@//swift/Package.resolved cbcd1fdd14b87bd1a2249eb1566655c5668b99721c62523397c80ada349bafac"
+          "FILE:@@//swift/Package.resolved 7f479c2cfa32e3cbe0125748aed995283ce7a12ccbe1750025bb7cd51a2094b7"
         ],
         "generatedRepoSpecs": {
           "swift_deps_info": {
@@ -635,7 +635,8 @@
                 "@swiftpkg_swift_log//:pkg_info.json": "swift-log",
                 "@swiftpkg_swift_clocks//:pkg_info.json": "swift-clocks",
                 "@swiftpkg_swift_parsing//:pkg_info.json": "swift-parsing",
-                "@swiftpkg_swift_http_structured_headers//:pkg_info.json": "swift-http-structured-headers"
+                "@swiftpkg_swift_http_structured_headers//:pkg_info.json": "swift-http-structured-headers",
+                "@swiftpkg_swift_url_macro//:pkg_info.json": "swift-url-macro"
               }
             }
           },
@@ -666,6 +667,7 @@
                 "swiftpkg_swift_property_based",
                 "swiftpkg_swift_service_context",
                 "swiftpkg_swift_syntax",
+                "swiftpkg_swift_url_macro",
                 "swiftpkg_swiftprng",
                 "swiftpkg_xctest_dynamic_overlay"
               ]
@@ -881,6 +883,27 @@
               "binary_target_deps": false
             }
           },
+          "swiftpkg_swift_url_macro": {
+            "repoRuleId": "@@rules_swift_package_manager+//swiftpkg/internal:swift_package.bzl%swift_package",
+            "attributes": {
+              "bazel_package_name": "swiftpkg_swift_url_macro",
+              "commit": "f269298f735521e3444e57299ca2a713241341bf",
+              "remote": "https://github.com/dodobrands/swift-url-macro",
+              "version": "1.0.0",
+              "env": {},
+              "env_inherit": [],
+              "cached_json_directory": "",
+              "make_files_read_only": false,
+              "replace_scm_with_registry": false,
+              "target_deps": {},
+              "module_aliases": {},
+              "dep_module_aliases": "",
+              "bazel_target_mods": "",
+              "package_repos": "@@rules_swift_package_manager++swift_deps+swift_deps_package_repos//:package_repos.json",
+              "system_sdk_deps": false,
+              "binary_target_deps": false
+            }
+          },
           "swiftpkg_swift_atomics": {
             "repoRuleId": "@@rules_swift_package_manager+//swiftpkg/internal:swift_package.bzl%swift_package",
             "attributes": {
@@ -1011,9 +1034,9 @@
             "repoRuleId": "@@rules_swift_package_manager+//swiftpkg/internal:swift_package.bzl%swift_package",
             "attributes": {
               "bazel_package_name": "swiftpkg_swift_syntax",
-              "commit": "79e4b74a295b6eb74a8b585e3a39d29e70c1dbd1",
+              "commit": "4799286537280063c85a32f09884cfbca301b1a1",
               "remote": "https://github.com/swiftlang/swift-syntax",
-              "version": "603.0.2",
+              "version": "602.0.0",
               "env": {},
               "env_inherit": [],
               "cached_json_directory": "",
@@ -1062,6 +1085,7 @@
             "swiftpkg_swift_clocks",
             "swiftpkg_swift_parsing",
             "swiftpkg_swift_http_structured_headers",
+            "swiftpkg_swift_url_macro",
             "swift_deps_info",
             "swift_package"
           ],

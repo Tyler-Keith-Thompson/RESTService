@@ -11,6 +11,7 @@ import RESTService
 import RESTServiceTestSupport
 import Synchronization
 import Testing
+import URLMacro
 
 @Suite("decode(type:decoder:)", .timeLimit(.minutes(1)))
 struct DecodeTests {
@@ -62,7 +63,7 @@ struct DecodeTests {
     @Test("A 200 application/json body decodes into the Decodable")
     func decodesJSON() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/1"))
+            let url = #URL("https://example.com/accounts/1")
             let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
             let expected = Account(id: 1, name: "Ada")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"], body: body)))
@@ -111,7 +112,7 @@ struct DecodeTests {
     @Test("A wrong Content-Type throws unsupportedMediaType with it, and the decoder never sees the body")
     func wrongContentTypeThrows() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/1"))
+            let url = #URL("https://example.com/accounts/1")
             let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
             let expectedMediaType = try MediaType("text/html; charset=utf-8")
             let expectedDecoded: Int = 0
@@ -210,8 +211,8 @@ struct DecodeTests {
 
     @Test("A body that doesn't decode throws decodingFailed, with the DecodingError reachable")
     func undecodableBodyThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/1"))
+        await withTestContainer {
+            let url = #URL("https://example.com/accounts/1")
             let body = Data(#"{"id":"one","name":"Ada"}"#.utf8)
             let expectedKey: String = "id"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"], body: body)))
@@ -288,8 +289,8 @@ struct DecodeTests {
 
     @Test("A 204 from the server throws noContent before its missing Content-Type is read")
     func noContentFromServerThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/1"))
+        await withTestContainer {
+            let url = #URL("https://example.com/accounts/1")
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .noContent)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -335,8 +336,8 @@ struct DecodeTests {
 
     @Test("A 404 with a JSON body throws HTTPClientError unchanged, without decoding")
     func errorStatusPassesThrough() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/9"))
+        await withTestContainer {
+            let url = #URL("https://example.com/accounts/9")
             let body = Data(#"{"id":9,"name":"Nobody"}"#.utf8)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound, headerFields: [.contentType: "application/json"], body: body)))
             Container.RESTService.useProduction()
@@ -353,8 +354,8 @@ struct DecodeTests {
 
     @Test("A transport failure throws RESTServiceError.transportFailed unchanged")
     func transportFailurePassesThrough() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/1"))
+        await withTestContainer {
+            let url = #URL("https://example.com/accounts/1")
             let expectedCode: URLError.Code = .notConnectedToInternet
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.notConnectedToInternet)))
             Container.RESTService.useProduction()
@@ -396,7 +397,7 @@ struct DecodeTests {
     @Test("decode composes over a mock client's work, which answers like a real one")
     func decodesMockOutput() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/4"))
+            let url = #URL("https://example.com/accounts/4")
             let body = Data(#"{"id":4,"name":"Barbara"}"#.utf8)
             let expected = Account(id: 4, name: "Barbara")
             let response = HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"])

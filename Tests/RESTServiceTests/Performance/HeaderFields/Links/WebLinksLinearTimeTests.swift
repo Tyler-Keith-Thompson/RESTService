@@ -2,6 +2,7 @@ import Foundation
 import HTTPTypes
 import RESTService
 import Testing
+import URLMacro
 
 @Suite("Link parses hostile input in linear time", .timeLimit(.minutes(1)))
 struct WebLinksLinearTimeTests {
@@ -12,7 +13,7 @@ struct WebLinksLinearTimeTests {
         let referenceByte: String = "a"
         let runs: Int = 5
         let maximumRatio: Double = 3
-        let base = try #require(URL(string: "https://api.example.com/v1/repos"))
+        let base = #URL("https://api.example.com/v1/repos")
         let fields = HTTPFields([HTTPField(name: WebLinks.fieldName, value: open + String(repeating: referenceByte, count: length))])
         let doubledFields = HTTPFields([HTTPField(name: WebLinks.fieldName, value: open + String(repeating: referenceByte, count: 2 * length))])
         // Elapsed time is what this test measures, not something it waits on, so it reads

@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("CacheControl", .timeLimit(.minutes(1)))
 struct CacheControlTests {
@@ -394,7 +395,7 @@ struct CacheControlTests {
     @Test("Cache-Control read from a stubbed response, set on a request in a modifier, is sent as its field value")
     func roundTripThroughClient() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/cached"))
+            let url = #URL("https://example.com/cached")
             let received: String = #"Max-Age=60 ,  must-revalidate, private="Set-Cookie", community="UCI""#
             let expectedFieldValue: String = #"max-age=60, must-revalidate, private="Set-Cookie", community="UCI""#
             let session = URLSession.stubbed(
@@ -427,7 +428,7 @@ struct CacheControlTests {
     @Test("A request directive set in a modifier is sent")
     func requestDirectiveSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/fresh"))
+            let url = #URL("https://example.com/fresh")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -449,7 +450,7 @@ struct CacheControlTests {
     @Test("A response without Cache-Control gives nil")
     func absentCacheControl() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/empty"))
+            let url = #URL("https://example.com/empty")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -465,7 +466,7 @@ struct CacheControlTests {
     @Test("A response with a malformed Cache-Control throws MalformedCacheControl when it is read")
     func malformedCacheControl() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/bad"))
+            let url = #URL("https://example.com/bad")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.cacheControl: "max-age = 5"])))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

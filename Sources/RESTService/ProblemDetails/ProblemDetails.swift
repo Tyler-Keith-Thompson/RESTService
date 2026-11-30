@@ -187,9 +187,9 @@ extension MediaType {
 }
 
 extension URL {
-    // A literal Foundation parses on every platform, so the force unwrap can't fire. The project
-    // has no URL macro package, and adding one for a single literal would pull in a compiler
-    // plugin for one line.
+    // A literal Foundation parses on every platform, so the force unwrap can't fire. The library
+    // doesn't depend on swift-url-macro, which the tests use for `#URL`: it caps swift-syntax
+    // below 603, and that cap would reach every adopter's graph for this one line.
     /// `about:blank`, the problem type a problem details object without a `type` has
     /// (RFC 9457 §3.1.1, §4.2.1).
     fileprivate static let aboutBlank = URL(string: "about:blank")!

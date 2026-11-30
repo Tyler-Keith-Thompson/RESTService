@@ -29,6 +29,7 @@ import FuzzSupport
 import HTTPTypes
 import RESTService
 import Synchronization
+import URLMacro
 
 extension FuzzRESTService {
     /// The clock the operator waits on, registered once and reset for each input.
@@ -145,8 +146,7 @@ extension FuzzRESTService {
 
         StubProtocol.reset(answering: answers.map { StubProtocol.Answer(status: $0.status, headerFields: $0.headerFields, body: Data()) })
         recordingClock.reset()
-        // A literal URL, so the request always builds; a trap here would fire on the first input.
-        let url = URL(string: "https://api.example.com/users")!
+        let url = #URL("https://api.example.com/users")
         let client = Container.RESTService(RESTServiceConfiguration(session: session))
         let attempts = Attempts()
         let work = client.request(url, method: method, body: nil) { request in

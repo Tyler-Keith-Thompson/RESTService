@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("Authorization", .timeLimit(.minutes(1)))
 struct AuthorizationTests {
@@ -16,7 +17,7 @@ struct AuthorizationTests {
     @Test("A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>")
     func bearerIsSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/me"))
+            let url = #URL("https://example.com/me")
             let token: String = "mF_9.B5f-4.1JqM"
             let expected: String = "Bearer mF_9.B5f-4.1JqM"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
@@ -39,7 +40,7 @@ struct AuthorizationTests {
     @Test("Proxy-Authorization is sent under its own name, in the same form")
     func proxyAuthorizationIsSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/me"))
+            let url = #URL("https://example.com/me")
             let expected: String = "Basic dGVzdDoxMjPCow=="
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()

@@ -9,13 +9,14 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: GET", .timeLimit(.minutes(1)))
 struct RESTServiceGetTests {
     @Test("A GET gives the stubbed body and status")
     func bodyAndStatus() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expected: RESTService.Output = (data: Data(#"[{"id":1}]"#.utf8), response: HTTPResponse(status: .ok))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok, body: expected.data)))
             let configuration = RESTServiceConfiguration(session: session)
@@ -32,7 +33,7 @@ struct RESTServiceGetTests {
     @Test("Nothing is sent until the work is executed, and each execution sends the request again")
     func lazyUntilExecuted() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedBefore: Int = 0
             let expectedAfterFirst: Int = 1
             let expectedAfterSecond: Int = 2
@@ -58,7 +59,7 @@ struct RESTServiceGetTests {
     @Test("Cancelling an execution while its request is in flight throws CancellationError, and the request is sent once")
     func cancelledInFlight() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
@@ -82,7 +83,7 @@ struct RESTServiceGetTests {
     @Test("Once its execution is cancelled, the same work throws CancellationError and sends nothing more")
     func cancellationIsPermanent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
@@ -135,7 +136,7 @@ struct RESTServiceGetTests {
     ])
     func successAndRedirectionAreResponses(status: HTTPResponse.Status) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expected: RESTService.Output = (data: Data("failure".utf8), response: HTTPResponse(status: status))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: status, body: expected.data)))
             let configuration = RESTServiceConfiguration(session: session)
@@ -152,7 +153,7 @@ struct RESTServiceGetTests {
     @Test("A response with no body has an empty body")
     func emptyBody() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/1"))
+            let url = #URL("https://example.com/users/1")
             let expected: RESTService.Output = (data: Data(), response: HTTPResponse(status: .noContent))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .noContent)))
             let configuration = RESTServiceConfiguration(session: session)
@@ -169,7 +170,7 @@ struct RESTServiceGetTests {
     @Test("The response's header fields are carried over")
     func headerFields() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let retryAfter = try #require(HTTPField.Name("Retry-After"))
             let expectedContentType: String = "application/json"
             let expectedETag: String = #""v1""#
@@ -192,7 +193,7 @@ struct RESTServiceGetTests {
     @Test("The request modifier's header fields are sent")
     func requestModifierFields() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedAuthorization: String = "Bearer token"
             let expectedAccept: String = "application/json"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
@@ -216,9 +217,9 @@ struct RESTServiceGetTests {
 
     @Test("A request no stub answers throws transportFailed with the session's URLError")
     func transportFailure() async throws {
-        try await withTestContainer {
-            let stubbedURL = try #require(URL(string: "https://example.com/users"))
-            let unstubbedURL = try #require(URL(string: "https://example.com/teams"))
+        await withTestContainer {
+            let stubbedURL = #URL("https://example.com/users")
+            let unstubbedURL = #URL("https://example.com/teams")
             let expectedCode = URLError.Code.resourceUnavailable
             let session = URLSession.stubbed(NetworkStub(stubbedURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
@@ -240,8 +241,8 @@ struct RESTServiceGetTests {
     @Test("An error the request modifier throws reaches the caller, and nothing is sent")
     func requestModifierThrows() async throws {
         struct ModifierFailure: Error, Equatable {}
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
@@ -262,8 +263,8 @@ struct RESTServiceGetTests {
     @Test("A request modifier can supply the host a URL lacks")
     func requestModifierSuppliesHost() async throws {
         try await withTestContainer {
-            let hostless = try #require(URL(string: "https:///users"))
-            let url = try #require(URL(string: "https://example.com/users"))
+            let hostless = #URL("https:///users")
+            let url = #URL("https://example.com/users")
             let expected: RESTService.Output = (data: Data("users".utf8), response: HTTPResponse(status: .ok))
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected.data)))
             let configuration = RESTServiceConfiguration(session: session)
@@ -310,8 +311,8 @@ struct RESTServiceGetTests {
 
     @Test("A request modifier that removes the scheme throws invalidRequest, and nothing is sent")
     func requestModifierRemovesURL() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))

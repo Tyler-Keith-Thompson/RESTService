@@ -9,13 +9,14 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: error statuses", .timeLimit(.minutes(1)))
 struct HTTPErrorStatusTests {
     @Test("A 404 throws HTTPClientError whose status, 404, is readable")
     func notFoundThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/1"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users/1")
             let expected: HTTPResponse.Status = .notFound
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound)))
             Container.RESTService.useProduction()
@@ -35,7 +36,7 @@ struct HTTPErrorStatusTests {
     @Test("A 204 and a 304 are responses, not errors", arguments: [HTTPResponse.Status.noContent, .notModified])
     func noContentAndNotModifiedAreResponses(expected: HTTPResponse.Status) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/1"))
+            let url = #URL("https://example.com/users/1")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expected)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -53,7 +54,7 @@ struct HTTPErrorStatusTests {
     ])
     func classBoundaries(code: Int, expected: HTTPResponse.Status.Kind) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let status = HTTPResponse.Status(code: code)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: status)))
             Container.RESTService.useProduction()
@@ -76,7 +77,7 @@ struct HTTPErrorStatusTests {
     @Test("An HTTPClientError carries the response's status, header fields and body", arguments: [400, 404, 429, 499])
     func clientErrorCarriesResponse(code: Int) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.contentType: "application/problem+json", .retryAfter: "30"]
             let expectedStatus = HTTPResponse.Status(code: code)
             let expectedData = Data(#"{"title":"failed"}"#.utf8)
@@ -101,7 +102,7 @@ struct HTTPErrorStatusTests {
     @Test("An HTTPServerError carries the response's status, header fields and body", arguments: [500, 503, 590, 599])
     func serverErrorCarriesResponse(code: Int) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.contentType: "text/plain", .retryAfter: "120"]
             let expectedStatus = HTTPResponse.Status(code: code)
             let expectedData = Data("down".utf8)
@@ -126,7 +127,7 @@ struct HTTPErrorStatusTests {
     @Test("An error status carries the request as sent, after the request modifier ran")
     func errorCarriesSentRequest() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedMethod: HTTPRequest.Method = .put
             let expectedAuthorization: String = "Bearer token"
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .conflict)))
@@ -153,8 +154,8 @@ struct HTTPErrorStatusTests {
 
     @Test("A HEAD answered with an error status carries an empty body")
     func headErrorHasNoBody() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expected = Data()
             let session = URLSession.stubbed(NetworkStub(url, method: .head, respond: StubbedResponse(status: .notFound, body: Data("not content".utf8))))
             Container.RESTService.useProduction()
@@ -173,7 +174,7 @@ struct HTTPErrorStatusTests {
     @Test("A catch naming a client error constant matches a thrown error with its status")
     func catchesClientErrorConstant() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/1"))
+            let url = #URL("https://example.com/users/1")
             let expected: String = "not found"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound)))
             Container.RESTService.useProduction()
@@ -197,7 +198,7 @@ struct HTTPErrorStatusTests {
     @Test("A catch naming a server error constant matches a thrown error with its status, and a client constant doesn't")
     func catchesServerErrorConstant() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expected: String = "unavailable"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable)))
             Container.RESTService.useProduction()
@@ -221,7 +222,7 @@ struct HTTPErrorStatusTests {
     @Test("A catch of any HTTPError takes both classes", arguments: [404, 500])
     func catchesAnyHTTPError(code: Int) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expected = HTTPResponse.Status(code: code)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expected)))
             Container.RESTService.useProduction()
@@ -242,7 +243,7 @@ struct HTTPErrorStatusTests {
     @Test("A thrown error equals its status's constant, whatever its response, and no other")
     func equalityByStatus() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, body: Data("slow down".utf8))))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -262,8 +263,8 @@ struct HTTPErrorStatusTests {
 
     @Test("A transport failure is not an error status: it throws RESTServiceError")
     func transportFailureIsNotAnErrorStatus() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

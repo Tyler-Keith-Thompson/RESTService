@@ -18,5 +18,6 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
         .package(url: "https://github.com/pointfreeco/swift-parsing", .upToNextMinor(from: "0.15.3")),
         .package(url: "https://github.com/apple/swift-http-structured-headers", from: "1.7.0"),
+        .package(url: "https://github.com/dodobrands/swift-url-macro", from: "1.0.0"),
     ]
 )

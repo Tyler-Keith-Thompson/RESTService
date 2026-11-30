@@ -10,6 +10,7 @@ import Mockable
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 // Building a service with its own configuration, The service's API: from here to the end of
 // `GitHubService`.
@@ -53,8 +54,7 @@ extension Container {
 // Building a service with its own configuration, The implementation: from here to the end of
 // `_GitHubService`.
 struct _GitHubService: GitHubService {
-    // A literal that parses, so the unwrap can't fail.
-    private static let api = URL(string: "https://api.github.com/")!
+    private static let api = #URL("https://api.github.com/")
 
     private static var configuration: RESTServiceConfiguration {
         var headerFields: HTTPFields = [.accept: "application/vnd.github+json"]
@@ -140,7 +140,7 @@ struct BuildingAServiceExamplesTests {
     @Test("The service decodes a repository from the client's JSON body, with Accept among its default fields")
     func decodesRepository() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.github.com/repos/apple/swift"))
+            let url = #URL("https://api.github.com/repos/apple/swift")
             let body = Data(#"{"name":"swift","stargazers_count":70000}"#.utf8)
             let expected = Repository(name: "swift", stargazersCount: 70000)
             let expectedAccept: String = "application/vnd.github+json"
@@ -163,8 +163,8 @@ struct BuildingAServiceExamplesTests {
     @Test("A caller resolving the service with @Injected follows the Link field's next page, each page carrying the registered Authorization")
     func listFollowsPages() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://api.github.com/users/octocat/repos"))
-            let second = try #require(URL(string: "https://api.github.com/users/octocat/repos?page=2"))
+            let first = #URL("https://api.github.com/users/octocat/repos")
+            let second = #URL("https://api.github.com/users/octocat/repos?page=2")
             let link: String = #"<https://api.github.com/users/octocat/repos?page=2>; rel="next""#
             let expected = [Repository(name: "one", stargazersCount: 1), Repository(name: "two", stargazersCount: 2)]
             let expectedAuthorization: [String?] = ["Bearer secret", "Bearer secret"]
@@ -230,7 +230,7 @@ struct BuildingAServiceExamplesTests {
     @Test("A transport's 304 to a request carrying its own If-None-Match comes back as the response, with empty data; the stub bypasses URLCache")
     func ownIfNoneMatchGetsTransportNotModified() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.github.com/repos/apple/swift"))
+            let url = #URL("https://api.github.com/repos/apple/swift")
             let storedTag = try EntityTag(opaqueTag: "v1")
             let expectedFieldValue: String = #""v1""#
             let expectedStatus: HTTPResponse.Status = .notModified
@@ -257,7 +257,7 @@ struct BuildingAServiceExamplesTests {
     @Test("bodyIfChanged gives nil for a transport's 304; the stub bypasses URLCache")
     func bodyIfChangedNotModified() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.github.com/repos/apple/swift"))
+            let url = #URL("https://api.github.com/repos/apple/swift")
             let storedTag = try EntityTag(opaqueTag: "v1", isWeak: true)
             let expectedFieldValue: String = #"W/"v1""#
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notModified)))
@@ -275,7 +275,7 @@ struct BuildingAServiceExamplesTests {
     @Test("bodyIfChanged gives a 200's body when the stored copy is no longer current")
     func bodyIfChangedModified() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.github.com/repos/apple/swift"))
+            let url = #URL("https://api.github.com/repos/apple/swift")
             let storedTag = try EntityTag(opaqueTag: "v1")
             let expected = Data(#"{"name":"swift","stargazers_count":70001}"#.utf8)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.eTag: #""v2""#], body: expected)))

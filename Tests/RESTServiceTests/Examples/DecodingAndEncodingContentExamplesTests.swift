@@ -10,6 +10,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 // Decoding and encoding content, Decoding a response: from here to the end of `user(at:from:)`.
 /// A user, as the API describes one.
@@ -99,7 +100,7 @@ struct DecodingAndEncodingContentExamplesTests {
     @Test("user decodes a 200's JSON, labeled with a charset")
     func userDecodes() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users/1"))
+            let url = #URL("https://api.example.com/users/1")
             let body = Data(#"{"id":1,"name":"Ada"}"#.utf8)
             let expected = User(id: 1, name: "Ada")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: body)))
@@ -116,7 +117,7 @@ struct DecodingAndEncodingContentExamplesTests {
     @Test("userIfAny gives nil for a 204")
     func userIfAnyGivesNilForNoContent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users/2"))
+            let url = #URL("https://api.example.com/users/2")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .noContent)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -130,8 +131,8 @@ struct DecodingAndEncodingContentExamplesTests {
 
     @Test("userIfAny throws UnreadableUser, carrying the DecodingError, for a member of the wrong type")
     func userIfAnyThrowsUnreadableUser() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users/3"))
+        await withTestContainer {
+            let url = #URL("https://api.example.com/users/3")
             let body = Data(#"{"id":3,"name":null}"#.utf8)
             let expectedKey: String = "name"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"], body: body)))
@@ -152,8 +153,8 @@ struct DecodingAndEncodingContentExamplesTests {
     @Test("users decodes every page's JSON, following the Link field's next page")
     func usersDecodesPages() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://api.example.com/users"))
-            let second = try #require(URL(string: "https://api.example.com/users?page=2"))
+            let first = #URL("https://api.example.com/users")
+            let second = #URL("https://api.example.com/users?page=2")
             let link: String = #"<https://api.example.com/users?page=2>; rel="next""#
             let expected: [[User]] = [[User(id: 1, name: "Ada")], [User(id: 2, name: "Grace")]]
             let session = URLSession.stubbed(
@@ -176,7 +177,7 @@ struct DecodingAndEncodingContentExamplesTests {
     @Test("users throws unsupportedMediaType for a page labeled text/html, as the operator would")
     func usersRefusesHTMLPage() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users-html"))
+            let url = #URL("https://api.example.com/users-html")
             let expectedMediaType = try MediaType("text/html")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "text/html"], body: Data("<html></html>".utf8))))
             Container.RESTService.useProduction()
@@ -198,7 +199,7 @@ struct DecodingAndEncodingContentExamplesTests {
     @Test("create posts the user as JSON, labeled application/json, and decodes the server's answer")
     func createPostsJSON() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let newUser = User(id: 0, name: "Grace")
             let stored = Data(#"{"id":7,"name":"Grace"}"#.utf8)
             let expected = User(id: 7, name: "Grace")
@@ -222,7 +223,7 @@ struct DecodingAndEncodingContentExamplesTests {
     @Test("update puts a property list, labeled application/x-plist, and decodes the server's property list")
     func updatePutsPropertyList() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/settings"))
+            let url = #URL("https://api.example.com/settings")
             let settings = Settings(theme: "dark")
             let storedSettings = Settings(theme: "dark-high-contrast")
             let stored = try PropertyListEncoder().encode(storedSettings)
@@ -245,8 +246,8 @@ struct DecodingAndEncodingContentExamplesTests {
 
     @Test("update throws unsupportedMediaType for a JSON answer, as the property list format doesn't read JSON")
     func updateRefusesJSON() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/settings"))
+        await withTestContainer {
+            let url = #URL("https://api.example.com/settings")
             let settings = Settings(theme: "dark")
             let expectedMediaType: MediaType = .applicationJSON
             let session = URLSession.stubbed(

@@ -34,7 +34,7 @@ reads it.
 @Test("A repository decodes from GitHub's JSON")
 func decodesRepository() async throws {
     try await withTestContainer {
-        let url = try #require(URL(string: "https://api.github.com/repos/apple/swift"))
+        let url = #URL("https://api.github.com/repos/apple/swift")
         let body = Data(#"{"name":"swift","stargazers_count":70000}"#.utf8)
         let expected = Repository(name: "swift", stargazersCount: 70000)
         let mock = MockRESTService()
@@ -69,7 +69,7 @@ waits out the `Retry-After` of a 429 made this way.
 @Test("A missing repository throws HTTPClientError.notFound")
 func missingRepositoryThrows() async throws {
     try await withTestContainer {
-        let url = try #require(URL(string: "https://api.github.com/repos/apple/nothing"))
+        let url = #URL("https://api.github.com/repos/apple/nothing")
         let notFound = try HTTPClientError(
             request: HTTPRequest(method: .get, url: url),
             response: HTTPResponse(status: .notFound),
@@ -170,8 +170,8 @@ Every one of them can opt into production with `useProduction()` instead.
 @Test("The list follows the Link field's next page until there is none")
 func listFollowsPages() async throws {
     try await withTestContainer {
-        let first = try #require(URL(string: "https://api.github.com/users/stubbed-pages/repos"))
-        let second = try #require(URL(string: "https://api.github.com/users/stubbed-pages/repos?page=2"))
+        let first = #URL("https://api.github.com/users/stubbed-pages/repos")
+        let second = #URL("https://api.github.com/users/stubbed-pages/repos?page=2")
         StubURLProtocol.stub(first, with: .init(
             headerFields: ["Content-Type": "application/json", "Link": #"<https://api.github.com/users/stubbed-pages/repos?page=2>; rel="next""#],
             body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8)
@@ -212,7 +212,7 @@ test clock it checks; add Afluent's `AfluentTesting` product to the test target 
 @Test("A 429 is sent again once the clock passes its Retry-After")
 func waitsOutRetryAfter() async throws {
     try await withTestContainer {
-        let url = try #require(URL(string: "https://api.github.com/users/rate-limited/repos"))
+        let url = #URL("https://api.github.com/users/rate-limited/repos")
         StubURLProtocol.stub(
             url,
             with: .init(status: 429, headerFields: ["Retry-After": "30"]),

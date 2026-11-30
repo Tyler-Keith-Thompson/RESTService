@@ -18,6 +18,7 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: retrying transport failures, properties", .timeLimit(.minutes(1)))
 struct RetryTransportFailuresPropertyTests {
@@ -44,8 +45,8 @@ struct RetryTransportFailuresPropertyTests {
         let retries = Gen.int(in: 0 ... 5)
         let method = Gen.int(in: 0 ... methods.count - 1)
         let optIn = Gen.bool
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

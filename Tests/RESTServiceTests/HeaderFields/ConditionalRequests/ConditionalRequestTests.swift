@@ -9,13 +9,14 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: conditional requests", .timeLimit(.minutes(1)))
 struct ConditionalRequestTests {
     @Test("A modifier's If-None-Match list is sent, and a 304 comes back as the response")
     func ifNoneMatchGetsNotModified() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/1"))
+            let url = #URL("https://example.com/users/1")
             let storedTags = try [EntityTag(opaqueTag: "v1"), EntityTag(opaqueTag: "v2", isWeak: true)]
             let expectedFieldValue: String = #""v1", W/"v2""#
             let expectedStatus: HTTPResponse.Status = .notModified
@@ -45,7 +46,7 @@ struct ConditionalRequestTests {
     @Test("A PUT with If-Match whose tag changed throws preconditionFailed carrying the 412 response")
     func ifMatchGetsPreconditionFailed() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/documents/1"))
+            let url = #URL("https://example.com/documents/1")
             let readTag = try EntityTag(opaqueTag: "rev-1")
             let expectedFieldValue: String = #""rev-1""#
             let expectedStatus: HTTPResponse.Status = .preconditionFailed
@@ -77,7 +78,7 @@ struct ConditionalRequestTests {
     @Test("If-Match * is sent as *")
     func ifMatchAny() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/documents/1"))
+            let url = #URL("https://example.com/documents/1")
             let expectedFieldValue: String = "*"
             let session = URLSession.stubbed(NetworkStub(url, method: .delete, respond: StubbedResponse(status: .noContent)))
             Container.RESTService.useProduction()
@@ -98,7 +99,7 @@ struct ConditionalRequestTests {
     @Test("A response's Last-Modified is read, and sent back as If-Modified-Since")
     func lastModifiedThenIfModifiedSince() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/report"))
+            let url = #URL("https://example.com/report")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let expectedLastModified = Date(timeIntervalSince1970: 784_111_777)
             let expectedFieldValue: String = "Sun, 06 Nov 1994 08:49:37 GMT"
@@ -129,7 +130,7 @@ struct ConditionalRequestTests {
     @Test("A PUT with If-Unmodified-Since sends the date, and a 412 throws preconditionFailed")
     func ifUnmodifiedSinceGetsPreconditionFailed() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/documents/1"))
+            let url = #URL("https://example.com/documents/1")
             let expectedFieldValue: String = "Sun, 06 Nov 1994 08:49:37 GMT"
             let expectedStatus: HTTPResponse.Status = .preconditionFailed
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .preconditionFailed)))
@@ -155,7 +156,7 @@ struct ConditionalRequestTests {
     @Test("A malformed ETag in a response throws MalformedEntityTag when read, while the response still arrives")
     func malformedETagInResponse() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users/1"))
+            let url = #URL("https://example.com/users/1")
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.eTag: "unquoted"])))
             Container.RESTService.useProduction()

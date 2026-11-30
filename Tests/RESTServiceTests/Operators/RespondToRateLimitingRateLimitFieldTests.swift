@@ -11,6 +11,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: responding to rate limiting with the RateLimit field", .timeLimit(.minutes(1)))
 struct RespondToRateLimitingRateLimitFieldTests {
@@ -19,7 +20,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     ])
     func waitsEffectiveWindow(status: HTTPResponse.Status) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [RateLimit.fieldName: "\"default\";a=0;w=5"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -52,7 +53,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     ])
     func retryAfterTakesPrecedence(retryAfter: String, rateLimit: String, seconds: Int) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.retryAfter: retryAfter, RateLimit.fieldName: rateLimit]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -83,7 +84,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     @Test("A Retry-After that doesn't parse leaves the RateLimit field's effective window as the wait")
     func malformedRetryAfterFallsBackToRateLimit() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.retryAfter: "soon", RateLimit.fieldName: "\"default\";a=0;w=5"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -114,7 +115,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     @Test("With several policies out of quota, the longest effective window is waited, and policies with quota left don't count")
     func longestExhaustedWindow() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [RateLimit.fieldName: "minute;a=0;w=3, hour;a=0;w=7, day;a=5;w=60"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -147,7 +148,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     ])
     func waitsFallbackWithoutExhaustedWindow(rateLimit: String) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [RateLimit.fieldName: rateLimit]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -183,7 +184,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             func finish() { isFinished = true }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let expectedRateLimit: String = "\"daily\";a=0;w=36000"
             let session = URLSession.stubbed(
@@ -232,7 +233,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     @Test("An effective window of 0 on a policy out of quota retries at once the first time, then waits the fallback")
     func zeroWindowRetriesAtOnceOnce() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [RateLimit.fieldName: "\"default\";a=0;w=0"]
             let expectedAfterImmediate: Int = 2
             let expectedBeforeFallback: Int = 2
@@ -269,7 +270,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     ])
     func cachedResponseWaitsFallback(age: String) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.age: age, RateLimit.fieldName: "\"default\";a=0;w=30"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -302,7 +303,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     ])
     func zeroAgeWaitsEffectiveWindow(age: String) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.age: age, RateLimit.fieldName: "\"default\";a=0;w=30"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -333,7 +334,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     @Test("A Retry-After on a response from a cache is still waited, as Age makes only the RateLimit field stale")
     func cachedResponseKeepsRetryAfter() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [.age: "5", .retryAfter: "10", RateLimit.fieldName: "\"default\";a=0;w=30"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
@@ -364,7 +365,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
     @Test("An effective window past 2^31 seconds waits 2^31 seconds, rather than a wait a real clock can't sleep")
     func effectiveWindowCapped() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerFields: HTTPFields = [RateLimit.fieldName: "\"default\";a=0;w=999999999999999"]
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2

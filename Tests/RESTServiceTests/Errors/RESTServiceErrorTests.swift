@@ -11,6 +11,7 @@ import RESTService
 import RESTServiceTestSupport
 import Synchronization
 import Testing
+import URLMacro
 
 @Suite("RESTService: errors", .timeLimit(.minutes(1)))
 struct RESTServiceErrorTests {
@@ -19,8 +20,8 @@ struct RESTServiceErrorTests {
         .secureConnectionFailed,
     ])
     func transportFailed(code: URLError.Code) async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedCode = code
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(code)))
@@ -43,7 +44,7 @@ struct RESTServiceErrorTests {
     @Test("A transport failure carries the request as sent, after the request modifier ran")
     func transportFailedCarriesRequest() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedMethod: HTTPRequest.Method = .put
             let expectedField: String = "modified"
             let field = try #require(HTTPField.Name("X-Modified"))
@@ -72,8 +73,8 @@ struct RESTServiceErrorTests {
 
     @Test("A URLError cancelled the task didn't ask for, as from an invalidated session, is a transport failure")
     func cancelledWithoutTaskCancellation() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedCode = URLError.Code.cancelled
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.cancelled)))
             let configuration = RESTServiceConfiguration(session: session)
@@ -95,8 +96,8 @@ struct RESTServiceErrorTests {
         HTTPRequest.Method.get, .head, .post,
     ])
     func notHTTPResponse(method: HTTPRequest.Method) async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expected: RESTServiceError = .notHTTPResponse
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, method: method, respondWithoutHTTP: Data("not HTTP".utf8)))
@@ -116,8 +117,8 @@ struct RESTServiceErrorTests {
 
     @Test("An answer without HTTP and with no body throws notHTTPResponse")
     func notHTTPResponseWithoutBody() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expected: RESTServiceError = .notHTTPResponse
             let session = URLSession.stubbed(NetworkStub(url, respondWithoutHTTP: Data()))
             let configuration = RESTServiceConfiguration(session: session)
@@ -136,7 +137,7 @@ struct RESTServiceErrorTests {
     @Test("A retry around work cancelled in flight throws CancellationError, makes no second attempt and sends the request once")
     func retryDoesNotRetryCancellation() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedAttempts: Int = 1
             let expectedSent: Int = 1
             let gate = ResponseGate()
@@ -169,7 +170,7 @@ struct RESTServiceErrorTests {
     @Test("A retry retries a transport failure, and the next attempt's response arrives")
     func retryRetriesTransportFailure() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expected: RESTService.Output = (data: Data("users".utf8), response: HTTPResponse(status: .ok))
             let expectedSent: Int = 2
             let session = URLSession.stubbed(
@@ -200,8 +201,8 @@ struct RESTServiceErrorTests {
         ]
         let code = Gen.int(in: 0 ... codes.count - 1)
         let method = Gen.int(in: 0 ... methods.count - 1)
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 

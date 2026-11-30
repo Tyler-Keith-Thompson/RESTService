@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 extension Container {
     // The session the consumers below configure their clients with, so each test registers a stub
@@ -17,8 +18,7 @@ extension Container {
 
 /// A consumer that injects its client once, when it is made, with a configuration of its own.
 private struct ConstructorInjectedConsumer {
-    // A literal that parses, so the unwrap can't fail.
-    static let baseURL = URL(string: "https://api.example.com/v1/")!
+    static let baseURL = #URL("https://api.example.com/v1/")
 
     @ConstructorInjected(
         Container.RESTService,
@@ -29,8 +29,7 @@ private struct ConstructorInjectedConsumer {
 
 /// A consumer that injects its client on its first read, with a configuration of its own.
 private final class LazyInjectedConsumer {
-    // A literal that parses, so the unwrap can't fail.
-    static let baseURL = URL(string: "https://api.example.com/v2/")!
+    static let baseURL = #URL("https://api.example.com/v2/")
 
     @LazyInjected(
         Container.RESTService,
@@ -44,8 +43,8 @@ struct RESTServiceInjectionTests {
     @Test("A client injected with @ConstructorInjected and a configuration sends over its session, to a URL resolved against its base URL, with its default fields")
     func constructorInjectedClientUsesConfiguration() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "users"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users"))
+            let url = #URL("users")
+            let expected = #URL("https://api.example.com/v1/users")
             let expectedURLs: [String] = [expected.absoluteString]
             let expectedAccept: String = "application/json"
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
@@ -65,8 +64,8 @@ struct RESTServiceInjectionTests {
     @Test("A client injected with @LazyInjected and a configuration sends over its session, to a URL resolved against its base URL, with its default fields")
     func lazyInjectedClientUsesConfiguration() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "greeting"))
-            let expected = try #require(URL(string: "https://api.example.com/v2/greeting"))
+            let url = #URL("greeting")
+            let expected = #URL("https://api.example.com/v2/greeting")
             let expectedURLs: [String] = [expected.absoluteString]
             let expectedAccept: String = "text/plain"
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))

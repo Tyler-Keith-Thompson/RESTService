@@ -11,13 +11,14 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: retrying transport failures", .timeLimit(.minutes(1)))
 struct RetryTransportFailuresTests {
     @Test("A GET that times out is sent again only once the clock has advanced past the backoff, and returns the success")
     func timedOutGetRetriedAfterBackoff() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedBeforeWait: Int = 1
             let expectedAfterWait: Int = 2
             let expected = Data("users".utf8)
@@ -48,7 +49,7 @@ struct RetryTransportFailuresTests {
     @Test("The default backoff waits no more than a second before the one retry")
     func defaultBackoffWaitsAtMostOneSecond() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .ok
@@ -76,8 +77,8 @@ struct RetryTransportFailuresTests {
 
     @Test("A POST that times out throws transportFailed unretried, as it may have been applied")
     func timedOutPostNotRetried() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/orders"))
+        await withTestContainer {
+            let url = #URL("https://example.com/orders")
             let expectedCode: URLError.Code = .timedOut
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
@@ -103,7 +104,7 @@ struct RetryTransportFailuresTests {
     @Test("A POST that times out is sent again when the caller opts in")
     func timedOutPostRetriedWhenOptedIn() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/orders"))
+            let url = #URL("https://example.com/orders")
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .created
             let session = URLSession.stubbed(
@@ -127,7 +128,7 @@ struct RetryTransportFailuresTests {
     @Test("A POST whose host can't be found is sent again without opting in, as it never reached the server")
     func neverSentPostRetried() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/orders"))
+            let url = #URL("https://example.com/orders")
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .created
             let session = URLSession.stubbed(
@@ -158,8 +159,8 @@ struct RetryTransportFailuresTests {
         (.dataLengthExceedsMaximum, false, false), (.resourceUnavailable, false, false), (.unknown, false, false),
     ])
     func classification(code: URLError.Code, retriedForGet: Bool, retriedForPost: Bool) async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedGetSent: Int = retriedForGet ? 2 : 1
             let expectedPostSent: Int = retriedForPost ? 2 : 1
             let getSession = URLSession.stubbed(
@@ -189,7 +190,7 @@ struct RetryTransportFailuresTests {
     ])
     func idempotentMethodsRetried(method: HTTPRequest.Method) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 2
             let session = URLSession.stubbed(
                 NetworkStub(url, method: method, fail: URLError(.timedOut)),
@@ -211,8 +212,8 @@ struct RetryTransportFailuresTests {
         HTTPRequest.Method.post, .patch, HTTPRequest.Method("PURGE")!,
     ])
     func nonIdempotentMethodsNotRetried(method: HTTPRequest.Method) async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, method: method, fail: URLError(.networkConnectionLost)),
@@ -235,7 +236,7 @@ struct RetryTransportFailuresTests {
     @Test("A 408 to a GET is sent again, and returns the success")
     func requestTimeoutGetRetried() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 2
             let expected = Data("users".utf8)
             let session = URLSession.stubbed(
@@ -257,7 +258,7 @@ struct RetryTransportFailuresTests {
     @Test("A 408 to a POST throws HTTPClientError.requestTimeout unretried, and is sent again when the caller opts in", arguments: [false, true])
     func requestTimeoutPost(retryingNonIdempotentMethods: Bool) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/orders"))
+            let url = #URL("https://example.com/orders")
             let expectedSent: Int = retryingNonIdempotentMethods ? 2 : 1
             let expectedStatus: HTTPResponse.Status = retryingNonIdempotentMethods ? .created : .requestTimeout
             let session = URLSession.stubbed(
@@ -286,8 +287,8 @@ struct RetryTransportFailuresTests {
 
     @Test("Once the retries are spent, the last failure is thrown")
     func throwsLastErrorAfterLimit() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 3
             let expectedCode: URLError.Code = .cannotConnectToHost
             let session = URLSession.stubbed(
@@ -314,8 +315,8 @@ struct RetryTransportFailuresTests {
 
     @Test("With no retries, a timeout is thrown at once")
     func zeroRetries() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.timedOut)),
@@ -337,8 +338,8 @@ struct RetryTransportFailuresTests {
 
     @Test("By default the work retries once, so a failed retry is not retried")
     func defaultRetries() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 2
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.timedOut)),
@@ -361,8 +362,8 @@ struct RetryTransportFailuresTests {
 
     @Test("When the backoff strategy declines, the failure is thrown though retries remain")
     func backoffDeclining() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.timedOut)),
@@ -386,7 +387,7 @@ struct RetryTransportFailuresTests {
     @Test("Cancelling during the wait throws CancellationError and sends no other request")
     func cancelledDuringWait() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.timedOut)),
@@ -413,7 +414,7 @@ struct RetryTransportFailuresTests {
     @Test("Cancelling while the request is in flight throws CancellationError and sends no other request")
     func cancelledDuringRequest() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let gate = ResponseGate()
             let session = URLSession.stubbed(
@@ -439,8 +440,8 @@ struct RetryTransportFailuresTests {
 
     @Test("A request that can't be sent throws invalidRequest at once, sending nothing")
     func invalidRequestPassesThrough() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "users"))
+        await withTestContainer {
+            let url = #URL("users")
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
@@ -461,8 +462,8 @@ struct RetryTransportFailuresTests {
 
     @Test("An answer that isn't an HTTP response throws notHTTPResponse unretried")
     func notHTTPResponsePassesThrough() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expected: RESTServiceError = .notHTTPResponse
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
@@ -487,7 +488,7 @@ struct RetryTransportFailuresTests {
     @Test("Another error status passes through unchanged, without a retry", arguments: [400, 404, 429, 500, 502, 503, 504])
     func otherErrorStatusesPassThrough(code: Int) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedStatus = HTTPResponse.Status(code: code)
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
@@ -553,7 +554,7 @@ struct RetryTransportFailuresTests {
             }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerField = try #require(HTTPField.Name("Attempt"))
             let expectedValues: [String?] = ["1", "2"]
             let session = URLSession.stubbed(
@@ -583,7 +584,7 @@ struct RetryTransportFailuresTests {
     @Test("Each execution of one work gets the retries and a backoff strategy afresh")
     func eachExecutionStartsAfresh() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 4
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(
@@ -611,7 +612,7 @@ struct RetryTransportFailuresTests {
     @Test("Stacked with respondToRateLimiting in either order, a 429 and a timeout are both retried", arguments: [true, false])
     func stackedWithRateLimiting(rateLimitingInside: Bool) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 3
             let expected = Data("users".utf8)
             let session = URLSession.stubbed(
@@ -647,7 +648,7 @@ struct RetryTransportFailuresTests {
     ])
     func retryLogsInfo(response: StubbedResponse?, code: URLError.Code, expectedCause: String) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let logs = RecordedLogs()
             let expectedMessage: String = "Retrying a request after a transport failure"
             let expectedMetadata: Logger.Metadata = ["method": "GET", "host": "api.example.com", "cause": .string(expectedCause)]
@@ -671,8 +672,8 @@ struct RetryTransportFailuresTests {
 
     @Test("Giving up logs no record of its own, and nothing at error")
     func givingUpLogsNothing() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://api.example.com/users")
             let logs = RecordedLogs()
             let expectedInfoCount: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))

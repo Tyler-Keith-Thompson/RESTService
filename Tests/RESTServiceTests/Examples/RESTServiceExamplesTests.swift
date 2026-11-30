@@ -5,12 +5,12 @@ import Foundation
 import Mockable
 import RESTService
 import Testing
+import URLMacro
 
 // A service with its own configuration: from here to the end of `ForecastService`.
 /// The forecasts of a weather API.
 struct ForecastService {
-    // A literal that parses, so the unwrap can't fail.
-    static let api = URL(string: "https://api.weather.example/v1/")!
+    static let api = #URL("https://api.weather.example/v1/")
 
     @ConstructorInjected(Container.RESTService, RESTServiceConfiguration(baseURL: Self.api))
     var restService: any RESTService

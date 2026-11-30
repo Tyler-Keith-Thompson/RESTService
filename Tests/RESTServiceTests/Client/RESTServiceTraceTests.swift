@@ -10,15 +10,16 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: TRACE", .timeLimit(.minutes(1)))
 struct RESTServiceTraceTests {
     @Test("A TRACE to the base URL's origin carries none of the configured header fields")
     func traceGetsNoDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users"))
-            let sent = try #require(URL(string: "https://api.example.com/v1/users"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users")
+            let sent = #URL("https://api.example.com/v1/users")
             let clientName = try #require(HTTPField.Name("X-Client"))
             let expectedMethods: [HTTPRequest.Method] = [.trace]
             let expectedFields: [String?] = [nil, nil, nil]
@@ -43,9 +44,9 @@ struct RESTServiceTraceTests {
     @Test("A GET to the base URL's origin still carries the configured header fields")
     func getStillGetsDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users"))
-            let sent = try #require(URL(string: "https://api.example.com/v1/users"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users")
+            let sent = #URL("https://api.example.com/v1/users")
             let clientName = try #require(HTTPField.Name("X-Client"))
             let expectedAuthorization: String = "Bearer secret"
             let expectedCookie: String = "session=abc"
@@ -72,7 +73,7 @@ struct RESTServiceTraceTests {
     @Test("A modifier that turns a GET into a TRACE has the configured header fields it was handed removed")
     func modifierTurningGetIntoTraceDropsDefaults() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let clientName = try #require(HTTPField.Name("X-Client"))
             let expectedMethods: [HTTPRequest.Method] = [.trace]
             let expectedFields: [String?] = [nil, nil, nil]
@@ -100,7 +101,7 @@ struct RESTServiceTraceTests {
     @Test("A modifier that turns a GET into a TRACE keeps the fields it set itself, a configured name given a value of its own included")
     func modifierTurningGetIntoTraceKeepsItsOwnFields() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let traceName = try #require(HTTPField.Name("X-Trace"))
             let expectedAuthorization: String = "Bearer chosen"
             let expectedTrace: String = "probe"
@@ -131,7 +132,7 @@ struct RESTServiceTraceTests {
     @Test("A field the modifier of a TRACE sets is sent")
     func traceModifierFieldIsSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let traceName = try #require(HTTPField.Name("X-Trace"))
             let expectedTrace: String = "probe"
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
@@ -154,8 +155,8 @@ struct RESTServiceTraceTests {
 
     @Test("A TRACE with a body throws invalidRequest and sends nothing")
     func traceWithBodyThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://api.example.com/users")
             let body = Data("echo me".utf8)
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
@@ -177,8 +178,8 @@ struct RESTServiceTraceTests {
 
     @Test("A request with a body that the modifier turns into a TRACE throws invalidRequest and sends nothing")
     func modifierTurningBodyRequestIntoTraceThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://api.example.com/users")
             let body = Data("echo me".utf8)
             let expected: RESTServiceError = .invalidRequest
             let expectedSent: Int = 0
@@ -205,7 +206,7 @@ struct RESTServiceTraceTests {
     @Test("A TRACE with an empty body is no content, so it is sent")
     func traceWithEmptyBodyIsSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let expectedMethods: [HTTPRequest.Method] = [.trace]
             let expectedBodies: [Data] = [Data()]
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
@@ -224,7 +225,7 @@ struct RESTServiceTraceTests {
     @Test("A TRACE with a body that the modifier turns into a POST is sent with its body")
     func modifierTurningTraceIntoPostSendsBody() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let body = Data("payload".utf8)
             let expectedMethods: [HTTPRequest.Method] = [.post]
             let expectedBodies: [Data] = [body]
@@ -257,7 +258,7 @@ struct RESTServiceTraceTests {
         let changedNames = Gen.int(in: 0 ... names.count - 1).array(of: 0 ... 6)
         let changedValues = Gen.letterOrNumber.string(of: 1 ... 1).optional().array(of: 6)
         let asksForTrace = Gen.bool()
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         await withTestContainer {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

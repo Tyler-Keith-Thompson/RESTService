@@ -10,6 +10,7 @@ import RESTService
 import RESTServiceTestSupport
 import Synchronization
 import Testing
+import URLMacro
 
 // The stubs redirect with every header field of the request they redirect, as
 // swift-corelibs-foundation does, so a field missing from the redirected request is one the
@@ -20,10 +21,10 @@ struct RESTServiceRedirectTests {
     @Test("A redirect to another origin carries none of the configured header fields and no Cookie, Authorization or Proxy-Authorization")
     func crossOriginRedirectDropsDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users"))
-            let requested = try #require(URL(string: "https://api.example.com/v1/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users")
+            let requested = #URL("https://api.example.com/v1/users")
+            let location = #URL("https://cdn.example.net/users")
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let expectedBody = Data("users".utf8)
             let expectedURLs: [URL?] = [requested, location]
@@ -62,8 +63,8 @@ struct RESTServiceRedirectTests {
     @Test("A redirect to another origin carries none of the fields the request modifier set")
     func crossOriginRedirectDropsModifierFields() async throws {
         try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
             let sessionToken = try #require(HTTPField.Name("X-Session-Token"))
             let expectedSentToken: String = "secret"
             let session = URLSession.stubbed(
@@ -93,8 +94,8 @@ struct RESTServiceRedirectTests {
     @Test("With no base URL, a redirect to another origin still carries none of the configured header fields")
     func crossOriginRedirectWithoutBaseDropsDefaults() async throws {
         try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let session = URLSession.stubbed(
                 NetworkStub(requested, redirect: .permanentRedirect, to: location),
@@ -116,10 +117,10 @@ struct RESTServiceRedirectTests {
     @Test("A redirect within the base URL's origin keeps the configured header fields")
     func sameOriginRedirectKeepsDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users"))
-            let requested = try #require(URL(string: "https://api.example.com/v1/users"))
-            let location = try #require(URL(string: "https://api.example.com/v2/users"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users")
+            let requested = #URL("https://api.example.com/v1/users")
+            let location = #URL("https://api.example.com/v2/users")
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let expectedAccept: String = "application/json"
             let expectedCookie: String = "session=abc"
@@ -150,8 +151,8 @@ struct RESTServiceRedirectTests {
     @Test("A redirect within the origin keeps the Authorization a stub hands on, as the client removes none")
     func sameOriginRedirectKeepsAuthorization() async throws {
         try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://api.example.com/people"))
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://api.example.com/people")
             let expected: String = "Bearer token"
             let session = URLSession.stubbed(
                 NetworkStub(requested, to: location),
@@ -176,8 +177,8 @@ struct RESTServiceRedirectTests {
     ])
     func otherPortOrSchemeIsAnotherOrigin(location: String) async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/"))
-            let requested = try #require(URL(string: "https://api.example.com/users"))
+            let baseURL = #URL("https://api.example.com/")
+            let requested = #URL("https://api.example.com/users")
             let location = try #require(URL(string: location))
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let session = URLSession.stubbed(
@@ -203,8 +204,8 @@ struct RESTServiceRedirectTests {
     ])
     func defaultPortIsTheSameOrigin(location: String) async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/"))
-            let requested = try #require(URL(string: "https://api.example.com/users"))
+            let baseURL = #URL("https://api.example.com/")
+            let requested = #URL("https://api.example.com/users")
             let location = try #require(URL(string: location))
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let expected: String = "key"
@@ -227,9 +228,9 @@ struct RESTServiceRedirectTests {
     @Test("A request to another server loses the modifier's credentials when redirected to the base URL's origin")
     func redirectFromAnotherServerToTheBaseDropsFields() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/"))
-            let requested = try #require(URL(string: "https://uploads.example.net/files"))
-            let location = try #require(URL(string: "https://api.example.com/files"))
+            let baseURL = #URL("https://api.example.com/")
+            let requested = #URL("https://uploads.example.net/files")
+            let location = #URL("https://api.example.com/files")
             let session = URLSession.stubbed(
                 NetworkStub(requested, to: location),
                 NetworkStub(location, respond: StubbedResponse())
@@ -253,10 +254,10 @@ struct RESTServiceRedirectTests {
     @Test("Fields a redirect to another origin removed don't come back when a second redirect returns to the base URL's origin")
     func removedFieldsStayRemoved() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/"))
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let away = try #require(URL(string: "https://cdn.example.net/users"))
-            let back = try #require(URL(string: "https://api.example.com/people"))
+            let baseURL = #URL("https://api.example.com/")
+            let requested = #URL("https://api.example.com/users")
+            let away = #URL("https://cdn.example.net/users")
+            let back = #URL("https://api.example.com/people")
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let expectedURLs: [URL?] = [requested, away, back]
             let session = URLSession.stubbed(
@@ -280,8 +281,8 @@ struct RESTServiceRedirectTests {
     @Test("A 307 to another origin resends the body with its Content-Type")
     func crossOriginRedirectKeepsContentFields() async throws {
         try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
             let expectedBody = Data(#"{"name":"Ada"}"#.utf8)
             let expectedContentType: String = "application/json"
             let expectedMethods: [HTTPRequest.Method] = [.post, .post]
@@ -310,9 +311,9 @@ struct RESTServiceRedirectTests {
 
     @Test("A redirect whose target answers with an error status throws that status's error")
     func redirectTargetErrorStatusThrows() async throws {
-        try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+        await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
             let expected: HTTPResponse.Status = .serviceUnavailable
             let session = URLSession.stubbed(
                 NetworkStub(requested, to: location),
@@ -333,9 +334,9 @@ struct RESTServiceRedirectTests {
 
     @Test("A redirect whose target fails to load throws transportFailed")
     func redirectTargetTransportFailureThrows() async throws {
-        try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+        await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
             let expected = URLError.Code.timedOut
             let session = URLSession.stubbed(
                 NetworkStub(requested, to: location),
@@ -361,8 +362,8 @@ struct RESTServiceRedirectTests {
     @Test("A session delegate's redirect policy still decides, on the request with the fields removed")
     func sessionDelegateDecidesRedirect() async throws {
         try await withTestContainer {
-            let requested = try #require(URL(string: "https://api.example.com/users"))
-            let location = try #require(URL(string: "https://cdn.example.net/users"))
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
             let apiKey = try #require(HTTPField.Name("X-Api-Key"))
             let expectedStatus: HTTPResponse.Status = .temporaryRedirect
             let expectedURLs: [URL?] = [requested]

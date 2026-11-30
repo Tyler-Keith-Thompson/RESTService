@@ -9,6 +9,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 // Retrying transport failures, Overview: from here to the end of `profileRetryingOnce(at:from:)`.
 func profileRetryingOnce(at url: URL, from client: any RESTService) async throws -> Data {
@@ -61,7 +62,7 @@ struct RetryingTransportFailuresExamplesTests {
     @Test("Overview: a GET that times out is sent once more and returns the success")
     func retriesOnce() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let expected = Data("Ada".utf8)
             let expectedSent: Int = 2
             let session = URLSession.stubbed(
@@ -83,7 +84,7 @@ struct RetryingTransportFailuresExamplesTests {
     @Test("How many times, and how long to wait: three lost connections are retried, then the feed arrives")
     func retriesThreeTimes() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/feed"))
+            let url = #URL("https://api.example.com/feed")
             let expected = Data("feed".utf8)
             let expectedSent: Int = 4
             let session = URLSession.stubbed(
@@ -107,7 +108,7 @@ struct RetryingTransportFailuresExamplesTests {
     @Test("Methods that aren't idempotent: a POST with an idempotency key that times out is sent again with the same key")
     func paymentRetried() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/payments"))
+            let url = #URL("https://api.example.com/payments")
             let key = "4f1b"
             let expected: HTTPResponse.Status = .created
             let expectedKeys: [String?] = [key, key]
@@ -130,7 +131,7 @@ struct RetryingTransportFailuresExamplesTests {
     @Test("With rate limiting: a 429, then a lost connection, then the profile")
     func stackedWithRateLimiting() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let expected = Data("Ada".utf8)
             let expectedSent: Int = 3
             let session = URLSession.stubbed(
@@ -153,7 +154,7 @@ struct RetryingTransportFailuresExamplesTests {
     @Test("Logging: each retry logs an info record with the method, host and cause")
     func retryLogsInfo() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let logs = RecordedLogs()
             let expectedMessage: String = "Retrying a request after a transport failure"
             let expectedMetadata: Logger.Metadata = ["method": "GET", "host": "api.example.com", "cause": "timedOut"]

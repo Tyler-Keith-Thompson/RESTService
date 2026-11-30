@@ -11,13 +11,14 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: responding to rate limiting", .timeLimit(.minutes(1)))
 struct RespondToRateLimitingTests {
     @Test("A 429 with Retry-After: 5 is sent again only once the clock has advanced 5 seconds")
     func waitsRetryAfterSeconds() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedBeforeWait: Int = 1
             let expectedAfterWait: Int = 2
             let expected = Data("users".utf8)
@@ -47,8 +48,8 @@ struct RespondToRateLimitingTests {
 
     @Test("Once the retries are spent, the last 429 is thrown with its response")
     func throwsLastErrorAfterLimit() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 3
             let expectedStatus: HTTPResponse.Status = .tooManyRequests
             let expectedBody = Data("third".utf8)
@@ -78,7 +79,7 @@ struct RespondToRateLimitingTests {
     @Test("Without the operator, a 429 throws HTTPClientError.tooManyRequests and is never sent again")
     func withoutOperatorNeverResends() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "0"])),
@@ -104,7 +105,7 @@ struct RespondToRateLimitingTests {
     @Test("Cancelling during the wait throws CancellationError and sends no other request")
     func cancelledDuringWait() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "5"])),
@@ -131,7 +132,7 @@ struct RespondToRateLimitingTests {
     @Test("A 503 with a Retry-After is sent again after its wait")
     func waitsServiceUnavailableRetryAfter() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .ok
@@ -164,7 +165,7 @@ struct RespondToRateLimitingTests {
     ])
     func waitsFallbackWhenRetryAfterUnreadable(status: HTTPResponse.Status, retryAfter: String?) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             var headerFields = HTTPFields()
             headerFields[.retryAfter] = retryAfter
             let expectedBeforeWait: Int = 1
@@ -196,7 +197,7 @@ struct RespondToRateLimitingTests {
     @Test("A Retry-After date is measured from the response's Date field, not the client's clock")
     func measuresRetryAfterDateFromDateField() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             // The server's Date is ten seconds before the date asked for. Measured from when the
             // response arrived, the real date, the wait would be some other length.
             let headerFields: HTTPFields = [.date: "Fri, 15 Jan 2027 08:00:00 GMT", .retryAfter: "Fri, 15 Jan 2027 08:00:10 GMT"]
@@ -236,7 +237,7 @@ struct RespondToRateLimitingTests {
             func finish() { isFinished = true }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             // Decades before any date the test runs on, so the real date it is measured from
             // can't make it a wait.
             var headerFields: HTTPFields = [.retryAfter: "Sun, 06 Nov 1994 08:49:37 GMT"]
@@ -293,7 +294,7 @@ struct RespondToRateLimitingTests {
             func finish() { isFinished = true }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             // Centuries after any date the test runs on, so measured from the real date it is
             // always longer than the maximum wait.
             let expectedRetryAfter: String = "Fri, 31 Dec 9999 23:59:59 GMT"
@@ -351,7 +352,7 @@ struct RespondToRateLimitingTests {
             func finish() { isFinished = true }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             // The server's Date is a day after the date asked for.
             let headerFields: HTTPFields = [.date: "Fri, 15 Jan 2027 08:00:00 GMT", .retryAfter: retryAfter]
             let expectedSent: Int = 2
@@ -400,7 +401,7 @@ struct RespondToRateLimitingTests {
     @Test("Only the first Retry-After asking for no wait retries at once; the next waits the fallback")
     func immediateRetryOnlyOnce() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedAfterImmediate: Int = 2
             let expectedBeforeFallback: Int = 2
             let expectedSent: Int = 3
@@ -439,7 +440,7 @@ struct RespondToRateLimitingTests {
             func finish() { isFinished = true }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let expectedRetryAfter: String = "3600"
             let session = URLSession.stubbed(
@@ -489,7 +490,7 @@ struct RespondToRateLimitingTests {
     @Test("A Retry-After of exactly maximumWait is waited out")
     func maximumWaitBoundary() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(
@@ -510,8 +511,8 @@ struct RespondToRateLimitingTests {
 
     @Test("When the fallback declines, the 429 is thrown though retries remain")
     func fallbackDeclining() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests)),
@@ -534,8 +535,8 @@ struct RespondToRateLimitingTests {
 
     @Test("With no retries, a 429 is thrown at once")
     func zeroRetries() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "0"])),
@@ -557,9 +558,9 @@ struct RespondToRateLimitingTests {
 
     @Test("By default the work retries three times")
     func defaultRetries() async throws {
-        try await withTestContainer {
+        await withTestContainer {
             let expectedSent: Int = 4
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "1"])))
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
@@ -580,7 +581,7 @@ struct RespondToRateLimitingTests {
     ])
     func idempotentMethodsRetried(method: HTTPRequest.Method) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 2
             let session = URLSession.stubbed(
                 NetworkStub(url, method: method, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "1"])),
@@ -604,7 +605,7 @@ struct RespondToRateLimitingTests {
     ])
     func nonIdempotentMethodsNotRetried(method: HTTPRequest.Method, status: HTTPResponse.Status) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, method: method, respond: StubbedResponse(status: status, headerFields: [.retryAfter: "1"])),
@@ -630,7 +631,7 @@ struct RespondToRateLimitingTests {
     @Test("A POST answered 429 is retried when the caller opts in")
     func nonIdempotentOptIn() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/orders"))
+            let url = #URL("https://example.com/orders")
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .created
             let session = URLSession.stubbed(
@@ -654,7 +655,7 @@ struct RespondToRateLimitingTests {
     @Test("Another error status passes through unchanged, without a retry", arguments: [400, 404, 500, 502, 504])
     func otherErrorStatusesPassThrough(code: Int) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expected = HTTPResponse.Status(code: code)
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
@@ -681,7 +682,7 @@ struct RespondToRateLimitingTests {
     @Test("A response with no error status is returned without a retry")
     func successPassesThrough() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let expected = Data("users".utf8)
             let session = URLSession.stubbed(
@@ -702,8 +703,8 @@ struct RespondToRateLimitingTests {
 
     @Test("A transport failure passes through unchanged, without a retry")
     func transportFailurePassesThrough() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedCode: URLError.Code = .notConnectedToInternet
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
@@ -740,7 +741,7 @@ struct RespondToRateLimitingTests {
             }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let headerField = try #require(HTTPField.Name("Attempt"))
             let expectedValues: [String?] = ["1", "2"]
             let session = URLSession.stubbed(
@@ -769,7 +770,7 @@ struct RespondToRateLimitingTests {
     @Test("A Retry-After past 2^31 seconds waits 2^31 seconds, rather than a wait a real clock can't sleep")
     func hugeRetryAfterWaitsBound() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedBeforeWait: Int = 1
             let expectedSent: Int = 2
             let expectedStatus: HTTPResponse.Status = .ok
@@ -799,7 +800,7 @@ struct RespondToRateLimitingTests {
     @Test("Two works built with one stored fallback closure each get the fallback's whole budget")
     func storedFallbackBuildsFreshStrategyPerWork() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 4
             let expectedStatus: HTTPResponse.Status = .ok
             let session = URLSession.stubbed(
@@ -832,7 +833,7 @@ struct RespondToRateLimitingTests {
     @Test("Each execution of one work gets the retries, the fallback's budget and the immediate retry afresh")
     func eachExecutionStartsAfresh() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 6
             let expectedStatus: HTTPResponse.Status = .ok
             // Each execution: an immediate retry, a fallback retry, then the answer, so it spends
@@ -862,8 +863,8 @@ struct RespondToRateLimitingTests {
 
     @Test("Cancelled before an immediate retry, the work throws CancellationError and sends no other request")
     func cancelledBeforeImmediateRetry() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "0"])),
@@ -891,7 +892,7 @@ struct RespondToRateLimitingTests {
     @Test("Cancelling during the fallback's sleep throws CancellationError and sends no other request")
     func cancelledDuringFallbackSleep() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests)),

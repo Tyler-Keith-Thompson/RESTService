@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 // README, Usage: from here to the end of `profile(at:token:configuration:)`.
 func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Data {
@@ -26,7 +27,7 @@ struct READMEExamplesTests {
     @Test("Usage: a GET with a header field gives the server's body")
     func usage() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/me"))
+            let url = #URL("https://api.example.com/me")
             let expected = Data(#"{"name":"Ada"}"#.utf8)
             let token: String = "secret"
             let expectedAuthorization: String = "Bearer secret"

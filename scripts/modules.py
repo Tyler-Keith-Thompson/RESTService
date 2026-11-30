@@ -59,6 +59,8 @@ PACKAGES = [
     ("swift-parsing", "https://github.com/pointfreeco/swift-parsing", "minor:0.15.3"),
     # Structured Field Values (RFC 9651), which the RateLimit fields are written in.
     ("swift-http-structured-headers", "https://github.com/apple/swift-http-structured-headers", "1.7.0"),
+    # `#URL("…")`: a literal URL checked at compile time, giving a non-optional URL.
+    ("swift-url-macro", "https://github.com/dodobrands/swift-url-macro", "1.0.0"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -240,7 +242,7 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased"]),
+    (f"{PROJECT}Tests", [PROJECT, TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "swift-url-macro/URLMacro"]),
 ]
 
 # The modules the test-support target depends on (fixtures are usually written against the

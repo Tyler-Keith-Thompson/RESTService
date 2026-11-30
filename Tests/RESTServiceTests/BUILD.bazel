@@ -28,6 +28,7 @@ swift_library(
         "@swiftpkg_swift_http_types//:HTTPTypes",
         "@swiftpkg_swift_log//:Logging",
         "@swiftpkg_swift_property_based//:PropertyBased",
+        "@swiftpkg_swift_url_macro//:URLMacro",
     ],
 )
 
@@ -76,6 +77,7 @@ swift_library(
         "@swiftpkg_swift_http_types//:HTTPTypes",
         "@swiftpkg_swift_log//:Logging",
         "@swiftpkg_swift_property_based//:PropertyBased",
+        "@swiftpkg_swift_url_macro//:URLMacro",
     ],
 )
 

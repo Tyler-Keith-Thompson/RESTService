@@ -8,6 +8,7 @@ import Mockable
 import RESTService
 import Synchronization
 import Testing
+import URLMacro
 
 /// A small consumer of the client, as a service built on it would be: it resolves the client from
 /// its factory with a configuration of its own when it is made, reads greetings as text and posts
@@ -34,7 +35,7 @@ struct RESTServiceMockTests {
     @Test("A MockRESTService registered on the factory replaces the client in a consumer, its get reaching the mock's request")
     func mockReplacesClient() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/greeting"))
+            let url = #URL("https://example.com/greeting")
             let expected: String = "Hello"
             let response: RESTService.Output = (data: Data(expected.utf8), response: HTTPResponse(status: .ok))
             let mock = MockRESTService()
@@ -55,7 +56,7 @@ struct RESTServiceMockTests {
     @Test("A consumer's post reaches the mock's request with its method and body")
     func postReachesMock() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/greetings"))
+            let url = #URL("https://example.com/greetings")
             let greeting: String = "Hello"
             let expectedBody = Data(greeting.utf8)
             let expected = HTTPResponse.Status.created
@@ -77,7 +78,7 @@ struct RESTServiceMockTests {
     @Test("The factory hands a registration the configuration the consumer resolves the client with")
     func registrationReceivesConfiguration() {
         withTestContainer {
-            let expected = RESTServiceConfiguration(baseURL: URL(string: "https://greetings.example.com/"), headerFields: [.accept: "text/plain"])
+            let expected = RESTServiceConfiguration(baseURL: #URL("https://greetings.example.com/"), headerFields: [.accept: "text/plain"])
             let expectedReceived: [RESTServiceConfiguration] = [expected]
             let received = Mutex<[RESTServiceConfiguration]>([])
             Container.RESTService.register { configuration in
@@ -95,7 +96,7 @@ struct RESTServiceMockTests {
     @Test("A mock throwing a 429 made with its request, response and Retry-After is retried by respondToRateLimiting, as a real one is")
     func mockThrowsRetriableRateLimit() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/greeting"))
+            let url = #URL("https://example.com/greeting")
             let expected: String = "Hello"
             let expectedRuns: Int = 2
             let rateLimited = try HTTPClientError(

@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("MediaType", .timeLimit(.minutes(1)))
 struct MediaTypeTests {
@@ -466,7 +467,7 @@ struct MediaTypeTests {
     @Test("A media type read from a stubbed response, set on a request in a modifier, is sent as its field value")
     func roundTripThroughClient() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/echo"))
+            let url = #URL("https://example.com/echo")
             let received: String = #"application/vnd.example+json; Charset="UTF-8"; title="a \"b\"""#
             let expectedFieldValue: String = #"application/vnd.example+json;Charset=UTF-8;title="a \"b\"""#
             let session = URLSession.stubbed(
@@ -498,7 +499,7 @@ struct MediaTypeTests {
     @Test("A response without Content-Type gives nil")
     func absentContentType() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/empty"))
+            let url = #URL("https://example.com/empty")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -514,7 +515,7 @@ struct MediaTypeTests {
     @Test("A response with a malformed Content-Type throws MalformedMediaType when it is read")
     func malformedContentType() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/bad"))
+            let url = #URL("https://example.com/bad")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "json"])))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

@@ -16,6 +16,7 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: properties", .timeLimit(.minutes(1)))
 struct RESTServicePropertyTests {
@@ -36,8 +37,8 @@ struct RESTServicePropertyTests {
         let body = Gen.uint8().array(of: 0 ... 64).map { Data($0) }
         let values = Gen.letterOrNumber.string(of: 1 ... 12).array(of: names.count)
         let present = Gen.bool().array(of: names.count)
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
@@ -85,15 +86,15 @@ struct RESTServicePropertyTests {
         let defaultValues = Gen.letterOrNumber.string(of: 1 ... 8).optional().array(of: names.count)
         let changedNames = Gen.int(in: 0 ... names.count - 1).array(of: 0 ... 6)
         let changedValues = Gen.letterOrNumber.string(of: 1 ... 8).optional().array(of: 6)
-        let url = try #require(URL(string: "https://example.com/users"))
+        let url = #URL("https://example.com/users")
         // Each the base URL, the URL asked for, and whether the request is for the base's origin;
         // every one sends to `url`.
         let targets: [(baseURL: URL?, requested: URL, sameOrigin: Bool)] = [
             (nil, url, true),
-            (URL(string: "https://example.com/"), try #require(URL(string: "users")), true),
-            (URL(string: "https://EXAMPLE.com:443/v1/"), url, true),
-            (URL(string: "https://api.example.org/"), url, false),
-            (URL(string: "http://example.com/"), try #require(URL(string: "https://example.com/users")), false),
+            (#URL("https://example.com/"), #URL("users"), true),
+            (#URL("https://EXAMPLE.com:443/v1/"), url, true),
+            (#URL("https://api.example.org/"), url, false),
+            (#URL("http://example.com/"), #URL("https://example.com/users"), false),
         ]
         let target = Gen.int(in: 0 ... targets.count - 1)
         await withTestContainer {

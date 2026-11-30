@@ -9,6 +9,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: configuration", .timeLimit(.minutes(1)))
 struct RESTServiceConfigurationTests {
@@ -26,9 +27,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative path resolves against the configured base URL")
     func relativePathResolvesAgainstBase() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users")
+            let expected = #URL("https://api.example.com/v1/users")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -46,9 +47,9 @@ struct RESTServiceConfigurationTests {
     @Test("A nested relative path resolves below a base URL that ends in a slash")
     func nestedPathResolvesBelowBase() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users/42/posts"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users/42/posts"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users/42/posts")
+            let expected = #URL("https://api.example.com/v1/users/42/posts")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -66,9 +67,9 @@ struct RESTServiceConfigurationTests {
     @Test("A base URL without a trailing slash loses its last path segment, as RFC 3986 resolves it")
     func baseWithoutTrailingSlashDropsLastSegment() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1"))
-            let url = try #require(URL(string: "users"))
-            let expected = try #require(URL(string: "https://api.example.com/users"))
+            let baseURL = #URL("https://api.example.com/v1")
+            let url = #URL("users")
+            let expected = #URL("https://api.example.com/users")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -86,9 +87,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative path starting with a slash replaces the base URL's whole path")
     func absolutePathReplacesBasePath() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "/status"))
-            let expected = try #require(URL(string: "https://api.example.com/status"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("/status")
+            let expected = #URL("https://api.example.com/status")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -106,9 +107,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative URL's query is kept when it resolves against the base URL")
     func relativeQueryIsKept() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "users?page=2&sort=name"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users?page=2&sort=name"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users?page=2&sort=name")
+            let expected = #URL("https://api.example.com/v1/users?page=2&sort=name")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -126,8 +127,8 @@ struct RESTServiceConfigurationTests {
     @Test("A URL with a scheme is sent as it is, whatever the base URL")
     func absoluteURLIgnoresBase() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "https://other.example.com/users"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("https://other.example.com/users")
             let expectedURLs: [String] = [url.absoluteString]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -145,9 +146,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative URL starting with two slashes takes the base URL's scheme alone")
     func networkPathTakesBaseScheme() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "//cdn.example.com/logo.png"))
-            let expected = try #require(URL(string: "https://cdn.example.com/logo.png"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("//cdn.example.com/logo.png")
+            let expected = #URL("https://cdn.example.com/logo.png")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -164,9 +165,9 @@ struct RESTServiceConfigurationTests {
 
     @Test("A relative URL with no base URL configured throws invalidRequest and sends nothing")
     func relativeURLWithoutBaseThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "users"))
-            let anyURL = try #require(URL(string: "https://api.example.com/users"))
+        await withTestContainer {
+            let url = #URL("users")
+            let anyURL = #URL("https://api.example.com/users")
             let expectedReceived: [HTTPRequest] = []
             let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
@@ -187,7 +188,7 @@ struct RESTServiceConfigurationTests {
     @Test("The configured header fields are sent with a request")
     func defaultHeaderFieldsAreSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let clientName = try #require(HTTPField.Name("X-Client"))
             let expectedAccept: String = "application/json"
             let expectedClient: String = "weather/1.0"
@@ -211,7 +212,7 @@ struct RESTServiceConfigurationTests {
     @Test("A per-request header field with a configured field's name replaces it")
     func perRequestFieldOverridesDefault() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let expectedAccept: [String] = ["text/plain"]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(headerFields: [.accept: "application/json"], session: session)
@@ -233,7 +234,7 @@ struct RESTServiceConfigurationTests {
     @Test("A configured header field the request modifier removes isn't sent")
     func removedDefaultIsNotSent() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let clientName = try #require(HTTPField.Name("X-Client"))
             let expectedAccept: String = "application/json"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
@@ -260,7 +261,7 @@ struct RESTServiceConfigurationTests {
     @Test("The configured header fields are sent with every method that can be sent but TRACE")
     func defaultsApplyToEveryMethod() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let methods: [HTTPRequest.Method] = [
                 .get, .head, .post, .put, .patch, .delete, .options, try #require(HTTPRequest.Method("PURGE")),
             ]
@@ -293,7 +294,7 @@ struct RESTServiceConfigurationTests {
     @Test("A retry starts again from the configured header fields, not from the fields the modifier returned before")
     func retryStartsFromDefaults() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let traceName = try #require(HTTPField.Name("X-Trace"))
             let expectedTraces: [String?] = ["root.child", "root.child"]
             let session = URLSession.stubbed(
@@ -321,8 +322,8 @@ struct RESTServiceConfigurationTests {
     @Test("Two clients built side by side with different configurations send to their own sessions with their own defaults")
     func twoClientsKeepTheirConfigurations() async throws {
         try await withTestContainer {
-            let weatherURL = try #require(URL(string: "https://weather.example.com/v2/forecast"))
-            let mapsURL = try #require(URL(string: "https://maps.example.com/tiles/1"))
+            let weatherURL = #URL("https://weather.example.com/v2/forecast")
+            let mapsURL = #URL("https://maps.example.com/tiles/1")
             let clientName = try #require(HTTPField.Name("X-Client"))
             let expectedWeatherURLs: [String] = [weatherURL.absoluteString]
             let expectedMapsURLs: [String] = [mapsURL.absoluteString]
@@ -331,12 +332,12 @@ struct RESTServiceConfigurationTests {
             let weatherSession = URLSession.stubbed(NetworkStub(weatherURL, respond: StubbedResponse()))
             let mapsSession = URLSession.stubbed(NetworkStub(mapsURL, respond: StubbedResponse()))
             let weatherConfiguration = RESTServiceConfiguration(
-                baseURL: URL(string: "https://weather.example.com/v2/"),
+                baseURL: #URL("https://weather.example.com/v2/"),
                 headerFields: [clientName: "weather"],
                 session: weatherSession
             )
             let mapsConfiguration = RESTServiceConfiguration(
-                baseURL: URL(string: "https://maps.example.com/tiles/"),
+                baseURL: #URL("https://maps.example.com/tiles/"),
                 headerFields: [clientName: "maps"],
                 session: mapsSession
             )
@@ -344,8 +345,8 @@ struct RESTServiceConfigurationTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let weatherClient = Container.RESTService(weatherConfiguration)
             let mapsClient = Container.RESTService(mapsConfiguration)
-            let forecast = try #require(URL(string: "forecast"))
-            let tile = try #require(URL(string: "1"))
+            let forecast = #URL("forecast")
+            let tile = #URL("1")
 
             _ = try await weatherClient.get(forecast).execute()
             _ = try await mapsClient.get(tile).execute()
@@ -362,8 +363,8 @@ struct RESTServiceConfigurationTests {
     @Test("An absolute URL to another origin than the base URL's gets none of the configured header fields")
     func crossOriginAbsoluteURLGetsNoDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "https://evil.example.com/x"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("https://evil.example.com/x")
             let expectedAuthorization: [String?] = [nil]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
@@ -380,9 +381,9 @@ struct RESTServiceConfigurationTests {
     @Test("A // reference to another host gets none of the configured header fields")
     func networkPathToAnotherHostGetsNoDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "//evil.example.com/x"))
-            let resolved = try #require(URL(string: "https://evil.example.com/x"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("//evil.example.com/x")
+            let resolved = #URL("https://evil.example.com/x")
             let expectedAuthorization: [String?] = [nil]
             let session = URLSession.stubbed(NetworkStub(resolved, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
@@ -399,8 +400,8 @@ struct RESTServiceConfigurationTests {
     @Test("An absolute URL to the base URL's origin, its default port written out and its host in capitals, gets the configured header fields")
     func sameOriginAbsoluteURLGetsDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "https://API.example.com:443/status"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("https://API.example.com:443/status")
             let expectedAuthorization: [String?] = ["Bearer secret"]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
@@ -417,8 +418,8 @@ struct RESTServiceConfigurationTests {
     @Test("Another port is another origin, so it gets none of the configured header fields")
     func otherPortGetsNoDefaults() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "https://api.example.com:8443/status"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("https://api.example.com:8443/status")
             let expectedAuthorization: [String?] = [nil]
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.authorization: "Bearer secret"], session: session)
@@ -435,8 +436,8 @@ struct RESTServiceConfigurationTests {
     @Test("With no base URL, the configured header fields go to every host")
     func noBaseSendsDefaultsEverywhere() async throws {
         try await withTestContainer {
-            let firstURL = try #require(URL(string: "https://api.example.com/users"))
-            let secondURL = try #require(URL(string: "http://other.example.org:8080/users"))
+            let firstURL = #URL("https://api.example.com/users")
+            let secondURL = #URL("http://other.example.org:8080/users")
             let expectedAuthorization: [String?] = ["Bearer secret", "Bearer secret"]
             let session = URLSession.stubbed(
                 NetworkStub(firstURL, respond: StubbedResponse()),
@@ -457,9 +458,9 @@ struct RESTServiceConfigurationTests {
     @Test("A URL made relative to a relative URL of its own keeps that part when it resolves against the base URL")
     func relativeToRelativeKeepsItsOwnBase() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/"))
-            let url = try #require(URL(string: "b", relativeTo: URL(string: "a/")))
-            let expected = try #require(URL(string: "https://api.example.com/v1/a/b"))
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = try #require(URL(string: "b", relativeTo: #URL("a/")))
+            let expected = #URL("https://api.example.com/v1/a/b")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -477,9 +478,9 @@ struct RESTServiceConfigurationTests {
     @Test("The base URL's own query is dropped when a relative path resolves against it")
     func baseQueryIsDropped() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/?key=1"))
-            let url = try #require(URL(string: "users"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users"))
+            let baseURL = #URL("https://api.example.com/v1/?key=1")
+            let url = #URL("users")
+            let expected = #URL("https://api.example.com/v1/users")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -497,9 +498,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative path with a query of its own drops the base URL's query for it")
     func referenceQueryReplacesBaseQuery() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/items?page=2"))
-            let url = try #require(URL(string: "users?q=1"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users?q=1"))
+            let baseURL = #URL("https://api.example.com/v1/items?page=2")
+            let url = #URL("users?q=1")
+            let expected = #URL("https://api.example.com/v1/users?q=1")
             let expectedTargets: [String] = ["https://api.example.com/v1/users?q=1"]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -517,9 +518,9 @@ struct RESTServiceConfigurationTests {
     @Test("A fragment-only reference keeps the base URL's path and query, and its fragment isn't sent")
     func fragmentOnlyKeepsBaseQuery() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/items?page=2"))
-            let url = try #require(URL(string: "#section"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/items?page=2"))
+            let baseURL = #URL("https://api.example.com/v1/items?page=2")
+            let url = #URL("#section")
+            let expected = #URL("https://api.example.com/v1/items?page=2")
             let expectedTargets: [String] = ["https://api.example.com/v1/items?page=2"]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -537,9 +538,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative path starting with ../ climbs out of the base URL's directory")
     func dotDotClimbsOutOfBase() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/users/"))
-            let url = try #require(URL(string: "../status"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/status"))
+            let baseURL = #URL("https://api.example.com/v1/users/")
+            let url = #URL("../status")
+            let expected = #URL("https://api.example.com/v1/status")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -557,9 +558,9 @@ struct RESTServiceConfigurationTests {
     @Test("A query-only reference keeps the base URL's whole path")
     func queryOnlyKeepsBasePath() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "https://api.example.com/v1/users"))
-            let url = try #require(URL(string: "?q=1"))
-            let expected = try #require(URL(string: "https://api.example.com/v1/users?q=1"))
+            let baseURL = #URL("https://api.example.com/v1/users")
+            let url = #URL("?q=1")
+            let expected = #URL("https://api.example.com/v1/users?q=1")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -577,9 +578,9 @@ struct RESTServiceConfigurationTests {
     @Test("A relative path resolves below a base URL with an empty path")
     func emptyBasePath() async throws {
         try await withTestContainer {
-            let baseURL = try #require(URL(string: "http://localhost:8080"))
-            let url = try #require(URL(string: "users"))
-            let expected = try #require(URL(string: "http://localhost:8080/users"))
+            let baseURL = #URL("http://localhost:8080")
+            let url = #URL("users")
+            let expected = #URL("http://localhost:8080/users")
             let expectedURLs: [String] = [expected.absoluteString]
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -596,10 +597,10 @@ struct RESTServiceConfigurationTests {
 
     @Test("A relative URL resolved against a base URL without a scheme throws invalidRequest and sends nothing")
     func baseWithoutSchemeThrows() async throws {
-        try await withTestContainer {
-            let baseURL = try #require(URL(string: "api.example.com/v1/"))
-            let url = try #require(URL(string: "users"))
-            let anyURL = try #require(URL(string: "https://api.example.com/v1/users"))
+        await withTestContainer {
+            let baseURL = #URL("api.example.com/v1/")
+            let url = #URL("users")
+            let anyURL = #URL("https://api.example.com/v1/users")
             let expectedReceived: [HTTPRequest] = []
             let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -619,10 +620,10 @@ struct RESTServiceConfigurationTests {
 
     @Test("A relative URL resolved against a base URL with a scheme but no host throws invalidRequest and sends nothing")
     func baseWithoutHostThrows() async throws {
-        try await withTestContainer {
-            let baseURL = try #require(URL(string: "https:///v1/"))
-            let url = try #require(URL(string: "users"))
-            let anyURL = try #require(URL(string: "https://api.example.com/v1/users"))
+        await withTestContainer {
+            let baseURL = #URL("https:///v1/")
+            let url = #URL("users")
+            let anyURL = #URL("https://api.example.com/v1/users")
             let expectedReceived: [HTTPRequest] = []
             let session = URLSession.stubbed(NetworkStub(anyURL, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
@@ -643,7 +644,7 @@ struct RESTServiceConfigurationTests {
     @Test("A configured field with several values is replaced whole when the modifier sets its name")
     func severalDefaultValuesOverridden() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://api.example.com/users"))
+            let url = #URL("https://api.example.com/users")
             let expectedAccept: [String] = ["text/plain"]
             var defaults = HTTPFields()
             defaults.append(HTTPField(name: .accept, value: "application/json"))

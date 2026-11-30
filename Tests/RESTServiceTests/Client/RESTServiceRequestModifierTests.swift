@@ -9,6 +9,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: request modifiers", .timeLimit(.minutes(1)))
 struct RESTServiceRequestModifierTests {
@@ -26,7 +27,7 @@ struct RESTServiceRequestModifierTests {
             }
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/posts"))
+            let url = #URL("https://example.com/posts")
             let headerField = try #require(HTTPField.Name("Custom-Header-Field"))
             let firstValue: String = "first"
             let secondValue: String = "second"
@@ -63,7 +64,7 @@ struct RESTServiceRequestModifierTests {
     @Test("The modifier's header fields and the call's body reach the server")
     func modifierFieldsAndBodyReachServer() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let expectedAccept: String = "application/json"
             let expectedAuthorization: String = "Bearer token"
             let body = Data(#"{"name":"Ada"}"#.utf8)
@@ -91,8 +92,8 @@ struct RESTServiceRequestModifierTests {
     @Test("A modifier that throws after adding fields sends nothing, and its error reaches the caller")
     func chainedModifierThrows() async throws {
         struct ModifierFailure: Error, Equatable {}
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedReceived: [HTTPRequest] = []
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             let configuration = RESTServiceConfiguration(session: session)
@@ -117,8 +118,8 @@ struct RESTServiceRequestModifierTests {
 
     @Test("Without a retry, a transport failure reaches the caller as transportFailed with the session's URLError")
     func transportFailureReachesCaller() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             let expectedCode = URLError.Code.notConnectedToInternet
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.notConnectedToInternet)))

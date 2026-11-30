@@ -13,13 +13,14 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: error statuses, properties", .timeLimit(.minutes(1)))
 struct HTTPErrorStatusPropertyTests {
     @Test("A status is thrown exactly when it is 400 through 599, as its class's error", .tags(.randomized))
     func thrownByClass() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 

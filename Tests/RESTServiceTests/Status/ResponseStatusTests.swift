@@ -9,6 +9,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("HTTPResponse: status", .timeLimit(.minutes(1)))
 struct ResponseStatusTests {
@@ -17,7 +18,7 @@ struct ResponseStatusTests {
     ])
     func statusFromServer(expected: HTTPResponse.Status) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expected)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()

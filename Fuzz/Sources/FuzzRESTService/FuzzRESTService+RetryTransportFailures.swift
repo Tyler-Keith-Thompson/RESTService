@@ -25,6 +25,7 @@ import FoundationNetworking
 import FuzzSupport
 import HTTPTypes
 import RESTService
+import URLMacro
 
 extension FuzzRESTService {
     /// An answer the session can give, and whether the operator may send its request again: for
@@ -84,8 +85,7 @@ extension FuzzRESTService {
 
         StubProtocol.reset(answering: answers.map { StubProtocol.Answer(status: $0.status, headerFields: [:], body: Data(), form: $0.form) })
         recordingClock.reset()
-        // A literal URL, so the request always builds; a trap here would fire on the first input.
-        let url = URL(string: "https://api.example.com/users")!
+        let url = #URL("https://api.example.com/users")
         let client = Container.RESTService(RESTServiceConfiguration(session: session))
         let attempts = Attempts()
         let work = client.request(url, method: method, body: nil) { request in

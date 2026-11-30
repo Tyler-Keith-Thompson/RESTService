@@ -18,6 +18,7 @@ import Foundation
 import FuzzSupport
 import HTTPTypes
 import RESTService
+import URLMacro
 
 @main
 enum FuzzProblemDetails {
@@ -25,8 +26,7 @@ enum FuzzProblemDetails {
         runFuzzer(fuzz)
     }
 
-    // A literal URL Foundation parses, so the force unwrap can't fire.
-    static let base = URL(string: "https://api.example.org/foo/bar/123")!
+    static let base = #URL("https://api.example.org/foo/bar/123")
     static let problemJSON = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
 
     static let names = ["type", "title", "status", "detail", "instance", "balance", "accounts", "Type", "TITLE", "a", "", "é"]

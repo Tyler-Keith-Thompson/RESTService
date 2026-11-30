@@ -21,6 +21,7 @@ for its callers' tests.
 import Foundation
 import Mockable
 import RESTService
+import URLMacro
 
 /// A repository, as GitHub's REST API describes one.
 struct Repository: Decodable, Equatable, Sendable {
@@ -90,8 +91,7 @@ checks. See "Following pages" below for how the next page is found.
 
 ```swift
 struct _GitHubService: GitHubService {
-    // A literal that parses, so the unwrap can't fail.
-    private static let api = URL(string: "https://api.github.com/")!
+    private static let api = #URL("https://api.github.com/")
 
     private static var configuration: RESTServiceConfiguration {
         var headerFields: HTTPFields = [.accept: "application/vnd.github+json"]
@@ -180,7 +180,7 @@ func signIn(token: String) throws {
 ### How the configuration applies
 
 A URL without a scheme resolves against the base URL as RFC 3986 describes, so with
-`https://api.github.com/`, `URL(string: "rate_limit")` goes to `https://api.github.com/rate_limit`.
+`https://api.github.com/`, `#URL("rate_limit")` goes to `https://api.github.com/rate_limit`.
 A base that doesn't end in a slash loses its last path segment: `https://api.example.com/v2` with
 `forecast` gives `https://api.example.com/forecast`. A reference with a path drops the base's
 query and keeps only its own. A reference with no path keeps the base's path and, unless it

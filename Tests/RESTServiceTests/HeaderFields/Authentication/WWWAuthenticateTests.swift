@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("WWWAuthenticate", .timeLimit(.minutes(1)))
 struct WWWAuthenticateTests {
@@ -16,7 +17,7 @@ struct WWWAuthenticateTests {
     @Test("A 401's WWW-Authenticate with two challenges parses into both, read from the thrown HTTPClientError")
     func unauthorizedCarriesChallenges() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/me"))
+            let url = #URL("https://example.com/me")
             let fieldValue: String = #"Basic realm="a", Bearer realm="b", error="invalid_token""#
             let expected = try [
                 Challenge(scheme: "Basic", parameters: [AuthenticationParameter(name: "realm", value: "a")]),
@@ -45,7 +46,7 @@ struct WWWAuthenticateTests {
     @Test("A 407's Proxy-Authenticate parses into its challenges, read from the thrown HTTPClientError")
     func proxyAuthenticationRequiredCarriesChallenges() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/me"))
+            let url = #URL("https://example.com/me")
             let expected = try [Challenge(scheme: "Basic", parameters: [
                 AuthenticationParameter(name: "realm", value: "proxy"),
                 AuthenticationParameter(name: "charset", value: "UTF-8"),

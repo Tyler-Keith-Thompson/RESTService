@@ -8,6 +8,7 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("WebLinks: properties")
 struct WebLinksPropertyTests {
@@ -33,7 +34,7 @@ struct WebLinksPropertyTests {
         )
 
         await propertyCheck(count: 500, input: link.array(of: 0 ... 4), Gen.int(in: 0 ... 255).array(of: 8)) { links, separators in
-            let base = try #require(URL(string: "https://example.com/dir/page?x=1"))
+            let base = #URL("https://example.com/dir/page?x=1")
             var fieldValue = Self.whitespace[separators[0] % 4]
             var expectedReferences: [String] = []
             var expectedRelationTypes: [[String]] = []
@@ -90,7 +91,7 @@ struct WebLinksPropertyTests {
                       "title", "\"a, b\"", "title*", "UTF-8''%C3%A4", "type", "text", "x", "\"", "\\"]
 
         await propertyCheck(count: 1000, input: Gen.int(in: 0 ... pieces.count - 1).array(of: 0 ... 24)) { indices in
-            let base = try #require(URL(string: "https://example.com/dir/"))
+            let base = #URL("https://example.com/dir/")
             let fieldValue = indices.map { pieces[$0] }.joined()
             guard let expected = try? WebLinks(fieldValue, context: base) else { return }
 

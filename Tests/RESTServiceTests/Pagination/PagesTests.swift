@@ -11,15 +11,16 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: following pages", .timeLimit(.minutes(1)))
 struct PagesTests {
     @Test("Three pages linked by rel=next give three outputs in order, then end")
     func followsThreePages() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
-            let third = try #require(URL(string: "https://example.com/items?page=3"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
+            let third = #URL("https://example.com/items?page=3")
             let expected = ["one", "two", "three"]
             let expectedURLs: [String] = [first, second, third].map(\.absoluteString)
             let session = URLSession.stubbed(
@@ -46,7 +47,7 @@ struct PagesTests {
     @Test("A first page with no next one gives one output, then ends")
     func singlePage() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/items"))
+            let url = #URL("https://example.com/items")
             let expected = ["only"]
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: Data("only".utf8))))
@@ -67,8 +68,8 @@ struct PagesTests {
 
     @Test("Nothing is sent before the sequence is iterated, even once its iterator is made")
     func nothingSentBeforeIterating() throws {
-        try withTestContainer {
-            let url = try #require(URL(string: "https://example.com/items"))
+        withTestContainer {
+            let url = #URL("https://example.com/items")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -84,8 +85,8 @@ struct PagesTests {
     @Test("Breaking after the first page sends only its request")
     func breakingSendsNothingMore() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
             let expectedURLs: [String] = [first].map(\.absoluteString)
             let session = URLSession.stubbed(
                 NetworkStub(first, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"<https://example.com/items?page=2>; rel="next""#])),
@@ -108,8 +109,8 @@ struct PagesTests {
     @Test("A relative next link resolves against the URL its page was read from")
     func relativeNextResolvesAgainstPage() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/v1/catalog/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+            let first = #URL("https://example.com/v1/catalog/items")
+            let second = #URL("https://example.com/items?page=2")
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let session = URLSession.stubbed(
                 NetworkStub(first, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"</items?page=2>; rel="next""#])),
@@ -130,9 +131,9 @@ struct PagesTests {
     @Test("A per-page respondToRateLimiting waits out a 429 on page 2, sends it again and goes on")
     func perPageRateLimiting() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
-            let third = try #require(URL(string: "https://example.com/items?page=3"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
+            let third = #URL("https://example.com/items?page=3")
             let expected = ["one", "two", "three"]
             let expectedURLs: [String] = [first, second, second, third].map(\.absoluteString)
             let session = URLSession.stubbed(
@@ -170,9 +171,9 @@ struct PagesTests {
 
     @Test("A next link back to a page already read throws PageCycle after the pages before it, sending nothing more")
     func cycleThrows() async throws {
-        try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+        await withTestContainer {
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
             let expected = ["one", "two"]
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let session = URLSession.stubbed(
@@ -203,8 +204,8 @@ struct PagesTests {
 
     @Test("A page linking to itself throws PageCycle after it, sending one request")
     func selfLinkThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/items"))
+        await withTestContainer {
+            let url = #URL("https://example.com/items")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"<https://example.com/items>; rel="next""#]))
@@ -229,8 +230,8 @@ struct PagesTests {
             let next: URL?
         }
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?cursor=abc"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?cursor=abc")
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let session = URLSession.stubbed(
                 NetworkStub(first, respond: StubbedResponse(body: Data(#"{"next":"https://example.com/items?cursor=abc"}"#.utf8))),
@@ -256,7 +257,7 @@ struct PagesTests {
             let next: URL?
         }
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/items"))
+            let url = #URL("https://example.com/items")
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: Data("not JSON".utf8))))
             Container.RESTService.useProduction()
@@ -286,8 +287,8 @@ struct PagesTests {
     @Test("A Link field's relation type is matched case-insensitively, so REL=\"Next\" is followed")
     func caseInsensitiveRelation() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let session = URLSession.stubbed(
                 NetworkStub(first, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"<https://example.com/items?page=2>; REL="Next""#])),
@@ -308,8 +309,8 @@ struct PagesTests {
     @Test("A next link with an anchor has another context, so it isn't followed and the sequence ends")
     func anchoredLinkIgnored() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
             let expectedURLs: [String] = [first].map(\.absoluteString)
             let session = URLSession.stubbed(
                 NetworkStub(first, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"<https://example.com/items?page=2>; rel="next"; anchor="https://example.com/other""#])),
@@ -329,8 +330,8 @@ struct PagesTests {
 
     @Test("A malformed Link field throws MalformedWebLink from the call after its page, which is still given")
     func malformedLinkThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/items"))
+        await withTestContainer {
+            let url = #URL("https://example.com/items")
             let expected = ["one"]
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
@@ -360,9 +361,9 @@ struct PagesTests {
     @Test("A next link to another origin is sent without the client's default header fields")
     func crossOriginGetsNoDefaults() async throws {
         try await withTestContainer {
-            let base = try #require(URL(string: "https://api.example.com/"))
-            let first = try #require(URL(string: "https://api.example.com/items"))
-            let second = try #require(URL(string: "https://cdn.example.org/items?page=2"))
+            let base = #URL("https://api.example.com/")
+            let first = #URL("https://api.example.com/items")
+            let second = #URL("https://cdn.example.org/items?page=2")
             let expectedAuthorization: [String?] = ["Bearer secret", nil]
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let session = URLSession.stubbed(
@@ -386,9 +387,9 @@ struct PagesTests {
     @Test("Cancelling while page 2 is in flight throws CancellationError and sends nothing more")
     func cancelledInFlight() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
-            let third = try #require(URL(string: "https://example.com/items?page=3"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
+            let third = #URL("https://example.com/items?page=3")
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let gate = ResponseGate()
             let session = URLSession.stubbed(
@@ -419,8 +420,8 @@ struct PagesTests {
 
     @Test("An iteration in a task already cancelled throws CancellationError and sends nothing")
     func cancelledBeforeIterating() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/items"))
+        await withTestContainer {
+            let url = #URL("https://example.com/items")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -443,8 +444,8 @@ struct PagesTests {
     @Test("A 500 on page 2 throws HTTPServerError from its call and ends the sequence")
     func errorOnSecondPageEnds() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
             let expectedStatus: HTTPResponse.Status = .internalServerError
             let expectedURLs: [String] = [first, second].map(\.absoluteString)
             let session = URLSession.stubbed(
@@ -477,8 +478,8 @@ struct PagesTests {
     @Test("Each iteration starts again from the first page")
     func iteratesAgainFromFirst() async throws {
         try await withTestContainer {
-            let first = try #require(URL(string: "https://example.com/items"))
-            let second = try #require(URL(string: "https://example.com/items?page=2"))
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items?page=2")
             let expectedURLs: [String] = [first, second, first, second].map(\.absoluteString)
             let link: HTTPFields = [WebLinks.fieldName: #"<https://example.com/items?page=2>; rel="next""#]
             let session = URLSession.stubbed(

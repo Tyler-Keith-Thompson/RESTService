@@ -43,6 +43,7 @@ import HTTPTypes
 import Logging
 import RESTService
 import Synchronization
+import URLMacro
 
 @main
 enum FuzzRESTService {
@@ -76,7 +77,7 @@ enum FuzzRESTService {
 
     // With and without a trailing slash, and one with an empty path, so the base's last segment
     // is kept, dropped, or there is none.
-    static let baseURLs: [URL?] = [nil, URL(string: "https://api.example.com/v1/"), URL(string: "https://api.example.com/v1"), URL(string: "http://localhost:8080")]
+    static let baseURLs: [URL?] = [nil, #URL("https://api.example.com/v1/"), #URL("https://api.example.com/v1"), #URL("http://localhost:8080")]
     static let schemes = ["https", "http", "ftp", ""]
     // The base URLs' hosts too, in other cases and with the default port written out, so an absolute
     // URL is sometimes for the base's origin.
@@ -308,8 +309,7 @@ enum FuzzRESTService {
     /// Applies `steps` to a request carrying `defaults`, checking each step against the model, and
     /// returns the fields the last request should have.
     static func checkChain(_ steps: [Step], defaults: HTTPFields) -> [HTTPField] {
-        // A literal URL, so the request always builds; a trap here would fire on the first input.
-        var request = HTTPRequest(method: .post, url: URL(string: "https://example.com/model")!, headerFields: defaults)
+        var request = HTTPRequest(method: .post, url: #URL("https://example.com/model"), headerFields: defaults)
         var expectedFields: [HTTPField] = Array(defaults)
         for step in steps {
             let before = request

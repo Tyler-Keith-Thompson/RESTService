@@ -9,13 +9,14 @@ import Logging
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("HTTPResponse: rate limits", .timeLimit(.minutes(1)))
 struct ResponseRateLimitTests {
     @Test("A 429 with Retry-After: 30 throws HTTPClientError whose response is rate limited, with a retryAfter of 30 seconds")
     func tooManyRequestsWithRetryAfter() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let expectedRetryAfter = RetryAfter.delaySeconds(30)
             let expectedDelay = Duration.seconds(30)
@@ -41,7 +42,7 @@ struct ResponseRateLimitTests {
     @Test("A 429 without Retry-After throws HTTPClientError whose response is rate limited, with a nil retryAfter")
     func tooManyRequestsWithoutRetryAfter() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests)))
             let configuration = RESTServiceConfiguration(session: session)
@@ -63,7 +64,7 @@ struct ResponseRateLimitTests {
     @Test("A 200 is not rate limited")
     func okIsNotRateLimited() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok)))
             let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
@@ -79,7 +80,7 @@ struct ResponseRateLimitTests {
     @Test("A 200 carrying Retry-After is not rate limited, and still gives its retryAfter")
     func okWithRetryAfterIsNotRateLimited() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let expectedRetryAfter = RetryAfter.delaySeconds(30)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok, headerFields: [.retryAfter: "30"])))
@@ -98,7 +99,7 @@ struct ResponseRateLimitTests {
     @Test("A 503 with a Retry-After date throws HTTPServerError, not rate limited, whose response waits until that date")
     func serviceUnavailableWithRetryAfter() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             // 2026-11-29 00:00:00 UTC; the date is two minutes later.
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let expectedRetryAfter = RetryAfter.httpDate(Date(timeIntervalSince1970: 1_795_910_520))
@@ -125,7 +126,7 @@ struct ResponseRateLimitTests {
     @Test("A malformed Retry-After throws MalformedRetryAfter", arguments: ["soon", "-30", "30.5", "Sun, 29 Nov 2026 00:02:00 UTC"])
     func malformedRetryAfter(fieldValue: String) async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/users"))
+            let url = #URL("https://example.com/users")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: fieldValue])))
             let configuration = RESTServiceConfiguration(session: session)

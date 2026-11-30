@@ -11,6 +11,7 @@ import RESTService
 import RESTServiceTestSupport
 import Synchronization
 import Testing
+import URLMacro
 
 @Suite("Encodable request bodies", .timeLimit(.minutes(1)))
 struct EncodedBodyTests {
@@ -41,7 +42,7 @@ struct EncodedBodyTests {
     @Test("post encodes the body with JSONEncoder and sends Content-Type: application/json")
     func postSendsJSON() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts"))
+            let url = #URL("https://example.com/accounts")
             let account = Account(id: 1, name: "Ada")
             // Sorted keys, so two encodings of one value are the same bytes.
             let encoder = JSONEncoder()
@@ -63,7 +64,7 @@ struct EncodedBodyTests {
     @Test("put, patch and request send the method asked for, with the encoded body and its Content-Type")
     func otherMethodsSendJSON() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts/1"))
+            let url = #URL("https://example.com/accounts/1")
             let account = Account(id: 1, name: "Ada")
             // Sorted keys, so two encodings of one value are the same bytes.
             let encoder = JSONEncoder()
@@ -94,7 +95,7 @@ struct EncodedBodyTests {
     @Test("The encoder's Content-Type replaces a default one, and the request modifier sees it and may change it")
     func modifierSeesAndChangesContentType() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts"))
+            let url = #URL("https://example.com/accounts")
             let account = Account(id: 1, name: "Ada")
             let expectedSeen: String? = "application/json"
             let expectedContentTypes: [String?] = ["application/vnd.example+json"]
@@ -118,8 +119,8 @@ struct EncodedBodyTests {
 
     @Test("A body that doesn't encode throws the encoder's EncodingError and sends nothing")
     func encodingFailureThrows() async throws {
-        try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/measurements"))
+        await withTestContainer {
+            let url = #URL("https://example.com/measurements")
             let notANumber: Double = .nan
             let expectedRequests: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
@@ -138,7 +139,7 @@ struct EncodedBodyTests {
     @Test("Nothing is sent before the work is executed, and the body is encoded once however often it is sent")
     func encodedOnceSentPerExecution() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts"))
+            let url = #URL("https://example.com/accounts")
             let account = Account(id: 1, name: "Ada")
             let encoder = CountingEncoder()
             let expectedBefore: Int = 0
@@ -165,7 +166,7 @@ struct EncodedBodyTests {
     @Test("A retried encoded request calls the requirement once and re-runs its work, as the Data overloads do")
     func retryCallsRequirementOnce() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts"))
+            let url = #URL("https://example.com/accounts")
             let account = Account(id: 1, name: "Ada")
             // Sorted keys, so two encodings of one value are the same bytes.
             let encoder = JSONEncoder()
@@ -202,7 +203,7 @@ struct EncodedBodyTests {
     @Test("A mock stubbing request receives the encoded body, as the named methods call it")
     func mockReceivesEncodedBody() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/accounts"))
+            let url = #URL("https://example.com/accounts")
             let account = Account(id: 1, name: "Ada")
             // Sorted keys, so two encodings of one value are the same bytes.
             let encoder = JSONEncoder()
@@ -224,7 +225,7 @@ struct EncodedBodyTests {
     @Test("A Data body passed without an encoder is sent as it is, with no Content-Type set")
     func dataBodyIsUnchanged() async throws {
         try await withTestContainer {
-            let url = try #require(URL(string: "https://example.com/raw"))
+            let url = #URL("https://example.com/raw")
             let body = Data([0, 1, 2])
             let expectedBodies: [Data] = [body]
             let expectedContentTypes: [String?] = [nil]
