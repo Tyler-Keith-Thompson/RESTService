@@ -71,12 +71,15 @@ extension Container {
 
 ### The implementation
 
-The implementation resolves its client from ``DependencyInjection/Container/RESTService`` in its
-initializer, with a ``RESTServiceConfiguration`` holding GitHub's base URL, the default header
-fields and the session. The injection macros of DependencyInjection 1.0.23, the lowest version
-RESTService accepts, don't take a factory's parameter, so the initializer calls the factory
-itself. The default fields hold an `Accept` field and, once the app has signed in, an
-``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``.
+The implementation injects its client from ``DependencyInjection/Container/RESTService`` with
+`@ConstructorInjected`, passing a ``RESTServiceConfiguration`` after the factory. The macro
+resolves the client once, when the service is made, in the container that makes it. It evaluates
+the configuration as it would a stored property's initial value, so the configuration can't read
+the service's own properties. Here it is a static property that reads GitHub's base URL, the
+credentials and the session. The default fields hold an `Accept` field and, once the app has
+signed in, an ``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``. A service whose
+instances each need a different configuration calls `Container.RESTService(configuration)` in its
+initializer instead.
 
 Each method describes its result as a chain of operators. A repository decodes the response's
 JSON with ``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)``, which checks that its
@@ -90,19 +93,16 @@ struct _GitHubService: GitHubService {
     // A literal that parses, so the unwrap can't fail.
     private static let api = URL(string: "https://api.github.com/")!
 
-    private let restService: any RESTService
-
-    init() {
+    private static var configuration: RESTServiceConfiguration {
         var headerFields: HTTPFields = [.accept: "application/vnd.github+json"]
         if let authorization = Container.gitHubAuthorization() {
             headerFields.setValue(authorization)
         }
-        restService = Container.RESTService(RESTServiceConfiguration(
-            baseURL: Self.api,
-            headerFields: headerFields,
-            session: Container.gitHubSession()
-        ))
+        return RESTServiceConfiguration(baseURL: api, headerFields: headerFields, session: Container.gitHubSession())
     }
+
+    @ConstructorInjected(Container.RESTService, Self.configuration)
+    private var restService: any RESTService
 
     func repository(owner: String, name: String) -> any AsynchronousUnitOfWork<Repository> {
         restService.get(Self.api.appending(path: "repos/\(owner)/\(name)"))

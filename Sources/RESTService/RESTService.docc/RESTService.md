@@ -329,7 +329,23 @@ do {
 ### A service with its own configuration
 
 A service built on the client holds one, built from the configuration its requests share, and is
-registered as a factory of its own. <doc:BuildingAService> builds one, and
+registered as a factory of its own. It injects the client with `@ConstructorInjected`,
+`@LazyInjected` or `@Injected`, passing the configuration after the factory:
+
+```swift
+/// The forecasts of a weather API.
+struct ForecastService {
+    // A literal that parses, so the unwrap can't fail.
+    static let api = URL(string: "https://api.weather.example/v1/")!
+
+    @ConstructorInjected(Container.RESTService, RESTServiceConfiguration(baseURL: Self.api))
+    var restService: any RESTService
+}
+```
+
+The configuration is evaluated as a stored property's initial value is, when the service is made,
+so it can be a literal or read static properties and other factories, but not the service's own
+properties. <doc:BuildingAService> builds one, and
 <doc:TestingCodeThatUsesTheClient> tests it with a mock client or over a stubbed session.
 
 ### Logging

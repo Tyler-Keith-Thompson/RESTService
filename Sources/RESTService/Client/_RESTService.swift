@@ -87,9 +87,11 @@ struct _RESTService: RESTService {
 // The configuration is the factory's parameter, so each client carries its own and clients with
 // different configurations live side by side. A configuration (or session) registered on a
 // factory of its own was rejected: it gives one configuration per container, not per client.
-// Consumers resolve the client by calling the factory in their init, as DependencyInjection's
-// injection macros (`@Injected`, `@ConstructorInjected`) don't support parameterized factories;
-// once they do, a consumer could declare it with one.
+// Consumers inject the client with the configuration after the factory,
+// `@ConstructorInjected(Container.RESTService, configuration) var client: any RESTService`, or
+// `@Injected`/`@LazyInjected` the same way. The macro evaluates the configuration as a stored
+// property's initial value, so it can't read `self`; a consumer whose instances each need a
+// different configuration calls `Container.RESTService(configuration)` in its init instead.
 extension Container {
     /// The default ``RESTService/RESTService``, sending its requests with the configuration it
     /// is resolved with.

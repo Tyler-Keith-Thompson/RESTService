@@ -56,19 +56,16 @@ struct _GitHubService: GitHubService {
     // A literal that parses, so the unwrap can't fail.
     private static let api = URL(string: "https://api.github.com/")!
 
-    private let restService: any RESTService
-
-    init() {
+    private static var configuration: RESTServiceConfiguration {
         var headerFields: HTTPFields = [.accept: "application/vnd.github+json"]
         if let authorization = Container.gitHubAuthorization() {
             headerFields.setValue(authorization)
         }
-        restService = Container.RESTService(RESTServiceConfiguration(
-            baseURL: Self.api,
-            headerFields: headerFields,
-            session: Container.gitHubSession()
-        ))
+        return RESTServiceConfiguration(baseURL: api, headerFields: headerFields, session: Container.gitHubSession())
     }
+
+    @ConstructorInjected(Container.RESTService, Self.configuration)
+    private var restService: any RESTService
 
     func repository(owner: String, name: String) -> any AsynchronousUnitOfWork<Repository> {
         restService.get(Self.api.appending(path: "repos/\(owner)/\(name)"))
