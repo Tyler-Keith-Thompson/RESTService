@@ -132,7 +132,10 @@ its own configuration.
   A module of its own is only for code a caller opts into, or code that brings in a dependency
   the core shouldn't carry: the transports (D5), content encoding and decoding (D7) and the
   `#URL` macro.
+- D12. The API is free to change (owner, REST-54: "You can change the API"). Nothing from the
+  SlackTakeHome concept (the `requestModifier` closure, `urlSession` as a settable protocol
+  requirement) is kept only for its existing callers. Before 1.0 a breaking change ships in a
+  patch release, and the commit message names what callers must change.
 
 ## Open questions
-- Should the concept's API shape (the `requestModifier` closure, `urlSession` as a settable
-  protocol requirement) be preserved for existing callers, or is the API free to change?
+None.
