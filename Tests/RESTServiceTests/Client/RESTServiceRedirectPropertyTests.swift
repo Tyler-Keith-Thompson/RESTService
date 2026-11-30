@@ -1,7 +1,8 @@
 // A property test against a naive reference: a redirect keeps the fields the client sent when the
 // URL redirected and the redirect's target have the same origin, as a string of the scheme, the
 // lowercased host and the port (the scheme's default when none is written) models it, and loses
-// them otherwise.
+// them otherwise; and it loses the content-specific fields exactly when it changes the method to
+// GET, as a table of the statuses that change it models.
 
 import Afluent
 import DependencyInjection
@@ -15,6 +16,7 @@ import PropertyBased
 import RESTService
 import RESTServiceTestSupport
 import Testing
+import URLMacro
 
 @Suite("RESTService: redirect properties", .timeLimit(.minutes(1)))
 struct RESTServiceRedirectPropertyTests {
@@ -61,6 +63,56 @@ struct RESTServiceRedirectPropertyTests {
                 #expect(actual.headerFields[apiKey] == expected)
                 #expect(actual.headerFields[.authorization] == expected)
                 #expect(actual.headerFields[sessionToken] == expected)
+            }
+        }
+    }
+
+    // The naive reference: a 303 turns any method but HEAD into GET, a 301 or 302 turns a POST into
+    // one, and any other redirect keeps the method; the content-specific fields go exactly when
+    // that made a GET of a method other than GET or HEAD (RFC 9110 §15.4 step 5).
+    @Test("A redirect drops the content-specific fields exactly when it turns another method into GET, whatever the method and redirect status", .tags(.randomized))
+    func redirectDropsContentFieldsExactlyOnAChangeToGET() async throws {
+        let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options]
+        let statuses: [HTTPResponse.Status] = [.movedPermanently, .found, .seeOther, .temporaryRedirect, .permanentRedirect]
+        let digest = try #require(HTTPField.Name("Digest"))
+        func naiveMethod(after status: HTTPResponse.Status, from method: HTTPRequest.Method) -> HTTPRequest.Method {
+            let makesGET = status == .seeOther && method != .head || [.movedPermanently, .found].contains(status) && method == .post
+            return makesGET ? .get : method
+        }
+        await withTestContainer {
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+
+            await propertyCheck(count: 100, input: Gen.int(in: 0 ... methods.count - 1), Gen.int(in: 0 ... statuses.count - 1)) { methodIndex, statusIndex in
+                let method = methods[methodIndex]
+                let status = statuses[statusIndex]
+                let requested = #URL("https://api.example.com/users")
+                let location = #URL("https://api.example.com/people")
+                let redirectedMethod = naiveMethod(after: status, from: method)
+                let changedToGET = redirectedMethod != method && method != .get && method != .head
+                let expectedContentType: String? = changedToGET ? nil : "application/json"
+                let expectedContentLanguage: String? = changedToGET ? nil : "en"
+                let expectedDigest: String? = changedToGET ? nil : "sha-256=AAAA"
+                let expectedMethods: [HTTPRequest.Method] = [method, redirectedMethod]
+                let session = URLSession.stubbed(
+                    NetworkStub(requested, method: method, redirect: status, to: location),
+                    NetworkStub(location, method: redirectedMethod, respond: StubbedResponse())
+                )
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+                _ = try await sut.request(requested, method: method, body: nil) { request in
+                    var request = request
+                    request.headerFields[.contentType] = "application/json"
+                    request.headerFields[.contentLanguage] = "en"
+                    request.headerFields[digest] = "sha-256=AAAA"
+                    return request
+                }.execute()
+
+                let actual = try #require(session.receivedRequests.last)
+                #expect(session.receivedRequests.map(\.method) == expectedMethods)
+                #expect(actual.headerFields[.contentType] == expectedContentType)
+                #expect(actual.headerFields[.contentLanguage] == expectedContentLanguage)
+                #expect(actual.headerFields[digest] == expectedDigest)
             }
         }
     }

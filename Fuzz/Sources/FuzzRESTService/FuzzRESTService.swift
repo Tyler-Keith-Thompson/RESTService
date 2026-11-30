@@ -5,8 +5,8 @@
 // input picks a URL built from small pieces (with and without a scheme or host, with queries, fragments,
 // credentials and characters that need escaping), a method (the nine RFC 9110 names and an
 // extension token), a body or none, a request modifier, the stub's answer (an HTTP response, a
-// plain URLResponse or a transport failure), up to two redirects before it (a 307 or 308 to another
-// path on the same origin, by a relative Location) and a configuration: a base URL or none, and default
+// plain URLResponse or a transport failure), up to two redirects before it (a 301, 302, 303, 307 or
+// 308 to another path on the same origin, by a relative Location) and a configuration: a base URL or none, and default
 // header fields, which only a request for the base's origin (or any, with no base)
 // starts with, and never a TRACE (RFC 9110 §9.3.8). A modifier may be a chain of settings and
 // removals of a header field, which is first checked step by step against a model (the fields as
@@ -23,9 +23,12 @@
 // sent, and every CONNECT (RFC 9110 §9.3.6 sends one to an authority alone, which URLSession
 // can't); none of those sends anything. Otherwise one request per redirect and one more reach the
 // session, each the same but for its URL, each redirect's at the path it named on the first
-// request's origin; a transport failure throws
+// request's origin, except where a redirect changes the method: a 303 makes a GET of any method
+// but HEAD, and a 301 or 302 of a POST, without a body, and once a method other than GET or HEAD
+// has become a GET the requests carry no content-specific field (RFC 9110 §15.4 step 5); a
+// transport failure throws
 // transportFailed with its code (URLError(.cancelled) too, as no task is cancelled), and a plain
-// URLResponse throws notHTTPResponse. Answered with HTTP, the request has the method asked for
+// URLResponse throws notHTTPResponse. Answered with HTTP, the first request has the method asked for
 // (or the modifier's), to the host, carrying the modelled fields (and no field removed or never
 // set), the modifier's path and the body asked for, and the response and body (returned for 1xx
 // through 3xx, carried by HTTPClientError for 4xx and HTTPServerError for 5xx along with the
@@ -91,8 +94,13 @@ enum FuzzRESTService {
     // Literal tokens, so they are valid field names and methods; a trap here would fire on the
     // first input.
     static let fuzzField = HTTPField.Name("X-Fuzz")!
-    // Case variants of one name, so a chain replaces across them.
-    static let chainNames: [HTTPField.Name] = [HTTPField.Name("X-Fuzz")!, HTTPField.Name("x-fuzz")!, HTTPField.Name("X-Fuzz-Two")!, .accept]
+    // Case variants of one name, so a chain replaces across them, and a content-specific field,
+    // which a redirect that makes a GET removes.
+    static let chainNames: [HTTPField.Name] = [HTTPField.Name("X-Fuzz")!, HTTPField.Name("x-fuzz")!, HTTPField.Name("X-Fuzz-Two")!, .accept, .contentLanguage]
+    // The content-specific fields RFC 9110 §15.4 step 5 lists.
+    static let contentFields: Set<HTTPField.Name> = [
+        .contentEncoding, .contentLanguage, .contentLocation, .contentType, .contentLength, HTTPField.Name("Digest")!, .lastModified,
+    ]
     static let failureCodes: [URLError.Code] = [.timedOut, .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cancelled, .unknown]
     static let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, HTTPRequest.Method("PURGE")!]
 
@@ -134,7 +142,7 @@ enum FuzzRESTService {
         case 1: .failure(failureCodes[input.int(below: failureCodes.count)])
         default: .http
         }
-        let redirectStatuses = (0 ..< input.int(in: 0 ... 2)).map { _ in [307, 308][input.int(below: 2)] }
+        let redirectStatuses = (0 ..< input.int(in: 0 ... 2)).map { _ in [301, 302, 303, 307, 308][input.int(below: 5)] }
         let baseURL = baseURLs[input.int(below: baseURLs.count)]
         // Set in turn, so a later spelling of a name replaces an earlier one, as HTTPFields does.
         var defaults = HTTPFields()
@@ -163,6 +171,15 @@ enum FuzzRESTService {
         }
         // The modifier can't change the body, so the one asked for is the one sent.
         let expectedRequestBody = requestBody
+        // The method and body of each request sent, the first and then each redirect's, as the
+        // stub redirects them: a 303 makes a GET of any method but HEAD, and a 301 or 302 of a
+        // POST, without a body; any other redirect keeps both.
+        var expectedHops: [(method: HTTPRequest.Method, body: Data?)] = [(expectedMethod, expectedRequestBody)]
+        for status in redirectStatuses {
+            let last = expectedHops[expectedHops.count - 1]
+            let makesGET = status == 303 && last.method != .head || [301, 302].contains(status) && last.method == .post
+            expectedHops.append(makesGET ? (.get, nil) : last)
+        }
 
         let client = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, session: session))
         let work = client.request(url, method: method, body: requestBody) { request in
@@ -264,9 +281,9 @@ enum FuzzRESTService {
         let sentURLs = received.map { $0.request.url?.absoluteString ?? "" }
         check(sentURLs == expectedURLs, "\(url): redirected through \(sentURLs), modelled \(expectedURLs)")
         check(output.url.absoluteString == expectedURLs.last, "\(url): the output's URL is \(output.url), the last sent \(expectedURLs.last ?? "")")
-        for sent in received {
-            check(sent.request.httpMethod == expectedMethod.rawValue, "\(url): \(expectedMethod) sent as \(sent.request.httpMethod ?? "no method")")
-            check(sent.body == expectedRequestBody ?? Data(), "\(url): body \(Array(sent.body)), sent \(expectedRequestBody.map(Array.init) ?? [])")
+        for (sent, hop) in zip(received, expectedHops) {
+            check(sent.request.httpMethod == hop.method.rawValue, "\(url): \(hop.method) sent as \(sent.request.httpMethod ?? "no method")")
+            check(sent.body == hop.body ?? Data(), "\(url): body \(Array(sent.body)), modelled \(hop.body.map(Array.init) ?? [])")
         }
         check(request.url?.host == expectedHost, "\(url) against \(baseURL?.absoluteString ?? "no base") went to \(request.url?.absoluteString ?? "no URL")")
         check(request.url?.scheme == target.scheme, "\(url) against \(baseURL?.absoluteString ?? "no base") went to \(request.url?.absoluteString ?? "no URL")")
@@ -278,14 +295,18 @@ enum FuzzRESTService {
             check(request.value(forHTTPHeaderField: "X-Fuzz") == "1", "\(url): the modifier's field was not sent")
         }
         // A redirect on the same origin keeps every field (RFC 9110 §15.4 removes them only on
-        // leaving it).
-        for sent in received.map(\.request) {
-            for field in expectedFields {
+        // leaving it), but for the content-specific ones once a method other than GET or HEAD has
+        // become a GET (§15.4 step 5).
+        let readsOnly: Set<HTTPRequest.Method> = [.get, .head]
+        for (sent, hop) in zip(received.map(\.request), expectedHops) {
+            let changedToGET = readsOnly.contains(hop.method) && !readsOnly.contains(expectedMethod)
+            let hopFields = changedToGET ? expectedFields.filter { !contentFields.contains($0.name) } : expectedFields
+            for field in hopFields {
                 let actual = sent.value(forHTTPHeaderField: field.name.rawName)
                 check(actual == field.value, "\(url): \(field.name) sent as \(actual ?? "missing"), chained \(field.value)")
             }
             // Accept is left out: the session may supply one of its own.
-            for name in chainNames where name != .accept && !expectedFields.contains(where: { $0.name == name }) {
+            for name in chainNames where name != .accept && !hopFields.contains(where: { $0.name == name }) {
                 let actual = sent.value(forHTTPHeaderField: name.rawName)
                 check(actual == nil, "\(url): \(name) sent as \(actual ?? ""), removed or never set")
             }

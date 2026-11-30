@@ -42,7 +42,7 @@ final class StubURLProtocol<Key>: URLProtocol {
             return
         }
         guard let gate = stub.gate else {
-            answer(client, with: stub)
+            answer(request, client: client, with: stub)
             return
         }
         // startLoading can't await, so the wait happens in a task. URLProtocol isn't Sendable,
@@ -57,14 +57,17 @@ final class StubURLProtocol<Key>: URLProtocol {
                 } catch {
                     return
                 }
-                unsafeSelf.answer(client, with: stub)
+                unsafeSelf.answer(request, client: client, with: stub)
             }
         }
     }
 }
 
 extension StubURLProtocol {
-    fileprivate func answer(_ client: any URLProtocolClient, with stub: NetworkStub) {
+    // Answers `request` rather than `self.request`: on Linux one instance loads every request of a
+    // redirect chain, and a redirect starts from the request it answers, as
+    // swift-corelibs-foundation's starts from the task's current request.
+    fileprivate func answer(_ request: URLRequest, client: any URLProtocolClient, with stub: NetworkStub) {
         let response: URLResponse
         let body: Data
         switch stub.answer {

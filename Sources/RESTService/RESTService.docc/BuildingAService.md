@@ -204,7 +204,15 @@ field the request was sent with, the defaults and the modifier's alike, and any 
 `Content-Type`, stay. The session then adds its own fields, and on Apple platforms the cookies
 its cookie storage holds for the new URL. A redirect within the origin keeps what the session
 keeps: on Apple platforms URLSession drops `Authorization` from every redirect, and on Linux it
-keeps every field. ``RESTServiceConfiguration/headerFields`` lists exactly what crosses.
+keeps every field. A `Cookie` the request set itself goes with it, rather than the cookies the
+session stores, until a redirect leaves the origin.
+
+A redirect that changes the method to GET (a 303, or a 301 or 302 answering a POST) sends no
+body and none of the fields that describe one, such as `Content-Type`, as RFC 9110 §15.4 says.
+A 307 or 308 keeps the method and resends the body. On Linux it resends an empty one:
+swift-corelibs-foundation follows every redirect without the body, and no delegate can give it
+back. ``RESTServiceConfiguration/headerFields`` lists exactly what crosses, and what Linux does
+differently.
 
 A TRACE never gets the default header fields, because its response echoes the request, and
 RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored

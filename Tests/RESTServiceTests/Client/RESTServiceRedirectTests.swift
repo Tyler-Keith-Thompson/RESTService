@@ -309,6 +309,143 @@ struct RESTServiceRedirectTests {
         }
     }
 
+    @Test("A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body", arguments: [
+        HTTPResponse.Status.movedPermanently,
+        .found,
+        .seeOther,
+    ])
+    func methodChangedToGETDropsContentFields(status: HTTPResponse.Status) async throws {
+        try await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://api.example.com/users/1")
+            let apiKey = try #require(HTTPField.Name("X-Api-Key"))
+            let digest = try #require(HTTPField.Name("Digest"))
+            let body = Data(#"{"name":"Ada"}"#.utf8)
+            let expectedAPIKey: String = "key"
+            let expectedMethods: [HTTPRequest.Method] = [.post, .get]
+            let expectedBody = Data()
+            let session = URLSession.stubbed(
+                NetworkStub(requested, method: .post, redirect: status, to: location),
+                NetworkStub(location, respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(headerFields: [apiKey: expectedAPIKey], session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.post(requested, body: body) { request in
+                var request = request
+                request.headerFields[.contentType] = "application/json"
+                request.headerFields[.contentEncoding] = "identity"
+                request.headerFields[.contentLanguage] = "en"
+                request.headerFields[.contentLocation] = "/users/new"
+                request.headerFields[.contentLength] = "\(body.count)"
+                request.headerFields[digest] = "sha-256=X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE="
+                request.headerFields[.lastModified] = "Tue, 15 Nov 1994 12:45:26 GMT"
+                return request
+            }.execute()
+
+            let actual = try #require(session.receivedRequests.last)
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies.last == expectedBody)
+            #expect(actual.headerFields[.contentType] == nil)
+            #expect(actual.headerFields[.contentEncoding] == nil)
+            #expect(actual.headerFields[.contentLanguage] == nil)
+            #expect(actual.headerFields[.contentLocation] == nil)
+            #expect(actual.headerFields[.contentLength] == nil)
+            #expect(actual.headerFields[digest] == nil)
+            #expect(actual.headerFields[.lastModified] == nil)
+            #expect(actual.headerFields[apiKey] == expectedAPIKey)
+        }
+    }
+
+    @Test("A 308 within the origin resends the body with its content-specific fields")
+    func methodKeptKeepsContentFields() async throws {
+        try await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://api.example.com/people")
+            let expectedBody = Data(#"{"name":"Ada"}"#.utf8)
+            let expectedContentType: String = "application/json"
+            let expectedContentLanguage: String = "en"
+            let expectedMethods: [HTTPRequest.Method] = [.put, .put]
+            let session = URLSession.stubbed(
+                NetworkStub(requested, method: .put, redirect: .permanentRedirect, to: location),
+                NetworkStub(location, method: .put, respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.put(requested, body: expectedBody) { request in
+                var request = request
+                request.headerFields[.contentType] = expectedContentType
+                request.headerFields[.contentLanguage] = expectedContentLanguage
+                return request
+            }.execute()
+
+            let actual = try #require(session.receivedRequests.last)
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedBodies.last == expectedBody)
+            #expect(actual.headerFields[.contentType] == expectedContentType)
+            #expect(actual.headerFields[.contentLanguage] == expectedContentLanguage)
+        }
+    }
+
+    @Test("A redirect within the origin sends the request's own Cookie, not the cookies the session stores for its URL")
+    func sameOriginRedirectKeepsTheRequestsCookie() async throws {
+        try await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://api.example.com/people")
+            let expected: String = "session=explicit"
+            let stored = try #require(HTTPCookie(properties: [.domain: "api.example.com", .path: "/", .name: "stored", .value: "1"]))
+            let session = URLSession.stubbed(
+                NetworkStub(requested, to: location),
+                NetworkStub(location, respond: StubbedResponse())
+            )
+            let cookieStorage = try #require(session.configuration.httpCookieStorage)
+            cookieStorage.setCookie(stored)
+            let configuration = RESTServiceConfiguration(headerFields: [.cookie: expected], session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(requested).execute()
+
+            let actual = try #require(session.receivedRequests.last)
+            #expect(actual.url == location)
+            #expect(actual.headerFields[.cookie] == expected)
+        }
+    }
+
+    @Test("The request's own Cookie isn't sent again when a redirect returns to its origin after leaving it")
+    func cookieStaysRemovedAfterLeavingTheOrigin() async throws {
+        try await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let away = #URL("https://cdn.example.net/users")
+            let back = #URL("https://api.example.com/people")
+            let again = #URL("https://api.example.com/people/1")
+            let expectedURLs: [URL?] = [requested, away, back, again]
+            let expectedCookies: [String?] = [nil, nil, nil]
+            let session = URLSession.stubbed(
+                NetworkStub(requested, to: away),
+                NetworkStub(away, to: back),
+                NetworkStub(back, to: again),
+                NetworkStub(again, respond: StubbedResponse())
+            )
+            let configuration = RESTServiceConfiguration(headerFields: [.cookie: "session=explicit"], session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(requested).execute()
+
+            let actual = session.receivedRequests.dropFirst().map { $0.headerFields[.cookie] }
+            #expect(session.receivedRequests.map(\.url) == expectedURLs)
+            #expect(actual == expectedCookies)
+        }
+    }
+
     @Test("A redirect whose target answers with an error status throws that status's error")
     func redirectTargetErrorStatusThrows() async throws {
         await withTestContainer {

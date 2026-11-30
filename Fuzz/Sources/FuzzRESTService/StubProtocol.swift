@@ -13,7 +13,8 @@ import Synchronization
 final class StubProtocol: URLProtocol {
     /// What a request is answered with: an HTTP response's status, header fields and body,
     /// or, by `form`, the body alone in a plain URLResponse, a transport failure, or a redirect
-    /// with `status` (a 307 or 308, which keep the method and body).
+    /// with `status` (a 301, 302 or 303, which may make a GET, or a 307 or 308, which keep the
+    /// method and body).
     struct Answer: Sendable {
         var status: Int
         var headerFields: [String: String]
@@ -95,11 +96,20 @@ final class StubProtocol: URLProtocol {
                 client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
                 return
             }
-            // A 307 or 308 keeps the method and the body, which reading the stream used up.
+            // Every header field kept, as swift-corelibs-foundation keeps them, and the method and
+            // body changed as both platforms change them: a 303, or a 301 or 302 answering a POST,
+            // makes a GET without a body; any other redirect keeps the method and the body, which
+            // reading the stream used up.
             var redirected = request
             redirected.url = target
             redirected.httpBodyStream = nil
-            redirected.httpBody = received.body.isEmpty ? nil : received.body
+            let method = request.httpMethod ?? "GET"
+            if answer.status == 303 && method != "HEAD" || [301, 302].contains(answer.status) && method == "POST" {
+                redirected.httpMethod = "GET"
+                redirected.httpBody = nil
+            } else {
+                redirected.httpBody = received.body.isEmpty ? nil : received.body
+            }
             self.redirect(client, with: redirect, to: redirected)
             return
         }

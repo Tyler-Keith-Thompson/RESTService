@@ -69,9 +69,23 @@ public struct RESTServiceConfiguration: Sendable, Hashable {
     ///
     /// A redirect within the origin keeps what the session keeps. On Apple platforms that is every
     /// field but `Authorization` and `Proxy-Authorization`, which URLSession removes from every
-    /// redirect. On Linux it is every field, though swift-corelibs-foundation resends a 307 or 308
-    /// without its content. Either way, the session's own delegate still decides whether a
-    /// redirect is followed, and receives the request with the fields removed.
+    /// redirect. On Linux it is every field. A `Cookie` the request set itself is sent rather than
+    /// the cookies the session's cookie storage holds, until a redirect leaves the origin. On
+    /// Linux the first request is the exception: when the storage holds cookies for its URL,
+    /// swift-corelibs-foundation sends those instead of the request's own, unless the session's
+    /// configuration sets `httpShouldSetCookies` to `false`.
+    ///
+    /// RFC 9110 §15.4 says that when a redirect changes the method to GET or HEAD, the client
+    /// removes "content-specific header fields". So a redirect that makes a GET (a 303, or a 301
+    /// or 302 answering a POST) sends no body, and none of `Content-Type`, `Content-Encoding`,
+    /// `Content-Language`, `Content-Location`, `Content-Length`, `Digest` or `Last-Modified`. A 307
+    /// or 308 keeps the method, the body and those fields. On Linux, swift-corelibs-foundation
+    /// resends a 307 or 308 with the fields but an empty body, because it drops the body from
+    /// every redirect it follows, whatever request the delegate returns. So the body reaches a
+    /// 307's or 308's new URL only on Apple platforms.
+    ///
+    /// On every platform, the session's own delegate still decides whether a redirect is
+    /// followed, and receives the request with the fields removed.
     public var headerFields: HTTPFields
     /// The session requests are sent over.
     public var session: URLSession
