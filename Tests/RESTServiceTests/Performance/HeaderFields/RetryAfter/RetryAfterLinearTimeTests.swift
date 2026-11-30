@@ -13,7 +13,7 @@ struct RetryAfterLinearTimeTests {
         let length: Int = 1 << 20
         let dayName: String = "Sun"
         let letter: String = "a"
-        let runs: Int = 5
+        let runs: Int = 9
         let maximumRatio: Double = 3
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
         let fields = HTTPFields([HTTPField(name: .retryAfter, value: dayName + String(repeating: letter, count: length))])
@@ -27,8 +27,11 @@ struct RetryAfterLinearTimeTests {
         parse(fields)
         parse(doubledFields)
 
-        let durations = (0 ..< runs).map { _ in clock.measure { parse(fields) } }
-        let doubledDurations = (0 ..< runs).map { _ in clock.measure { parse(doubledFields) } }
+        // Each round times both sizes back to back, so a burst of load from elsewhere slows both
+        // sizes' runs alike rather than one size's, and the fastest of each still escapes it.
+        let rounds = (0 ..< runs).map { _ in (clock.measure { parse(fields) }, clock.measure { parse(doubledFields) }) }
+        let durations = rounds.map(\.0)
+        let doubledDurations = rounds.map(\.1)
 
         let fastest = try #require(durations.min())
         let doubledFastest = try #require(doubledDurations.min())

@@ -10,7 +10,7 @@ struct ConditionalRequestsLinearTimeTests {
         // milliseconds, long enough that timer noise and scheduling barely move the ratio.
         let length: Int = 1 << 20
         let comma: String = ","
-        let runs: Int = 5
+        let runs: Int = 9
         let maximumRatio: Double = 3
         let fields = HTTPFields([HTTPField(name: .ifNoneMatch, value: String(repeating: comma, count: length))])
         let doubledFields = HTTPFields([HTTPField(name: .ifNoneMatch, value: String(repeating: comma, count: 2 * length))])
@@ -23,8 +23,11 @@ struct ConditionalRequestsLinearTimeTests {
         parse(fields)
         parse(doubledFields)
 
-        let durations = (0 ..< runs).map { _ in clock.measure { parse(fields) } }
-        let doubledDurations = (0 ..< runs).map { _ in clock.measure { parse(doubledFields) } }
+        // Each round times both sizes back to back, so a burst of load from elsewhere slows both
+        // sizes' runs alike rather than one size's, and the fastest of each still escapes it.
+        let rounds = (0 ..< runs).map { _ in (clock.measure { parse(fields) }, clock.measure { parse(doubledFields) }) }
+        let durations = rounds.map(\.0)
+        let doubledDurations = rounds.map(\.1)
 
         let fastest = try #require(durations.min())
         let doubledFastest = try #require(doubledDurations.min())
@@ -38,7 +41,7 @@ struct ConditionalRequestsLinearTimeTests {
         // keeps a busy machine from failing it.
         let length: Int = 1 << 20
         let comma: String = ","
-        let runs: Int = 5
+        let runs: Int = 9
         let maximumDuration: Duration = .milliseconds(100)
         let fields = HTTPFields([HTTPField(name: .ifNoneMatch, value: String(repeating: comma, count: length))])
         // Elapsed time is what this test measures, not something it waits on, so it reads
@@ -63,7 +66,7 @@ struct ConditionalRequestsLinearTimeTests {
         let length: Int = 1 << 20
         let quote: String = "\""
         let escapedQuote: String = "\\\""
-        let runs: Int = 5
+        let runs: Int = 9
         let maximumRatio: Double = 3
         let fields = HTTPFields([HTTPField(name: .eTag, value: quote + String(repeating: escapedQuote, count: length / 2))])
         let doubledFields = HTTPFields([HTTPField(name: .eTag, value: quote + String(repeating: escapedQuote, count: length))])
@@ -76,8 +79,11 @@ struct ConditionalRequestsLinearTimeTests {
         parse(fields)
         parse(doubledFields)
 
-        let durations = (0 ..< runs).map { _ in clock.measure { parse(fields) } }
-        let doubledDurations = (0 ..< runs).map { _ in clock.measure { parse(doubledFields) } }
+        // Each round times both sizes back to back, so a burst of load from elsewhere slows both
+        // sizes' runs alike rather than one size's, and the fastest of each still escapes it.
+        let rounds = (0 ..< runs).map { _ in (clock.measure { parse(fields) }, clock.measure { parse(doubledFields) }) }
+        let durations = rounds.map(\.0)
+        let doubledDurations = rounds.map(\.1)
 
         let fastest = try #require(durations.min())
         let doubledFastest = try #require(doubledDurations.min())
