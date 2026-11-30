@@ -49,8 +49,8 @@ let package = Package(
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzLink", ["RESTService"]),
         target("FuzzAuthentication", ["RESTService"]),
-        target("FuzzProblemDetails", ["RESTService", "URLMacro"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
-        target("FuzzContent", ["RESTService", "URLMacro"], [
+        target("FuzzProblemDetails", ["RESTService", "RESTServiceContent", "URLMacro"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
+        target("FuzzContent", ["RESTService", "RESTServiceContent", "URLMacro"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
         ]),

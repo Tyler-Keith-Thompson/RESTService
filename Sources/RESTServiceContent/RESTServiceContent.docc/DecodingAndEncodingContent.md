@@ -37,8 +37,9 @@ func user(at url: URL, from client: any RESTService) async throws -> User {
 }
 ```
 
-Only an answer reaches the decoder. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError``
-first, and a transport failure throws ``RESTServiceError``, each unchanged.
+Only an answer reaches the decoder. A 4xx or 5xx throws ``/RESTService/HTTPClientError`` or
+``/RESTService/HTTPServerError`` first, and a transport failure throws
+``/RESTService/RESTServiceError``, each unchanged.
 
 ### When the content isn't decoded
 
@@ -52,7 +53,7 @@ first that fails throws:
   on more than one line.
 - ``ContentDecodingError/unsupportedMediaType(_:)``: the decoder doesn't read the media type the
   response is labeled with, which the case carries. A response with no `Content-Type` reads as
-  ``MediaType/applicationOctetStream``, as RFC 9110 §8.3 lets a recipient assume. It's never
+  ``/RESTService/MediaType/applicationOctetStream``, as RFC 9110 §8.3 lets a recipient assume. It's never
   sniffed, as §8.3 warns that guessing a type from the bytes can draw the wrong conclusion.
 - ``ContentDecodingError/decodingFailed(_:)``: the decoder threw, and the case carries what it
   threw. For `JSONDecoder` that's a `DecodingError`, whose context holds the coding path to the
@@ -80,7 +81,7 @@ func userIfAny(at url: URL, from client: any RESTService) async throws -> User? 
 
 The operator can't set the request's `Accept` field, as it runs after the request is built. A
 service that wants to ask for JSON sets `Accept` once, in its configuration's
-``RESTServiceConfiguration/headerFields``.
+``/RESTService/RESTServiceConfiguration/headerFields``.
 
 Afluent's `retry` retries every error but cancellation, a ``ContentDecodingError`` included. Put
 `retry` before `decode`, or limit it to the errors worth sending again with `retry(_:on:)`, or a
@@ -88,7 +89,7 @@ Afluent's `retry` retries every error but cancellation, a ``ContentDecodingError
 
 ### Decoding outputs in a map
 
-Where outputs arrive one at a time, as ``Pages`` gives one per page,
+Where outputs arrive one at a time, as ``/RESTService/Pages`` gives one per page,
 ``ContentDecoder/decode(_:from:)`` decodes each in a `map`. It takes a request's whole output,
 runs the same checks as the operator and throws the same ``ContentDecodingError``:
 
@@ -106,8 +107,8 @@ error unwrapped.
 
 ### Encoding a request's body
 
-``RESTService/post(_:body:encoder:requestModifier:)``, its `put` and `patch` twins and
-``RESTService/request(_:method:body:encoder:requestModifier:)`` take an `Encodable` body and the
+``RESTService/RESTService/post(_:body:encoder:requestModifier:)``, its `put` and `patch` twins and
+``RESTService/RESTService/request(_:method:body:encoder:requestModifier:)`` take an `Encodable` body and the
 encoder to encode it with. The encoder's ``ContentEncoder/mediaType`` becomes the request's
 `Content-Type`, `application/json` for `JSONEncoder`, and replaces a default field of that
 name. It's set before the request modifier runs, so a modifier sees it and can change it. The body is encoded

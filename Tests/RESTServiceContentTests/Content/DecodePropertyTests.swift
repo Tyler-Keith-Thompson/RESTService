@@ -9,6 +9,7 @@ import Foundation
 import HTTPTypes
 import PropertyBased
 import RESTService
+import RESTServiceContent
 import RESTServiceTestSupport
 import Testing
 import URLMacro

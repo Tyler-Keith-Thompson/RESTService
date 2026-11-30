@@ -8,6 +8,7 @@ import HTTPTypes
 import Logging
 import Mockable
 import RESTService
+import RESTServiceContent
 import RESTServiceTestSupport
 import Synchronization
 import Testing

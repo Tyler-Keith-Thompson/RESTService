@@ -2,8 +2,7 @@
 // type RFC 9457 §3.1 gives it or of another JSON type, in any order and spacing and beside
 // extension members, reads as a naive reference says: a member of the wrong type ignored, `type`
 // about:blank unless it is a URI-reference, references resolved by a table worked out by hand
-// from RFC 3986 §5.2, `status` kept only as a whole number from 100 through 599, and the
-// extension members decoded into a caller's type.
+// from RFC 3986 §5.2, and `status` kept only as a whole number from 100 through 599.
 
 import Foundation
 import HTTPTypes
@@ -43,12 +42,6 @@ struct ProblemDetailsPropertyTests {
     static let spaces = ["", " ", "\n", "\t", "\r\n  "]
     static let names = ["type", "title", "status", "detail", "instance"]
 
-    /// Extension members, which every object below carries: RFC 9457's out-of-credit ones.
-    struct OutOfCredit: Decodable, Equatable {
-        let balance: Int?
-        let accounts: [String]?
-    }
-
     @Test("Any set of members, of the right type or not, reads as the naive reference says", .tags(.randomized))
     func membersReadAsReference() async {
         // Per standard member: 0 absent, then a value of its type, then one of another type.
@@ -64,7 +57,6 @@ struct ProblemDetailsPropertyTests {
                 members.append((name, json))
                 read(&expected)
             }
-            let expectedExtensions = OutOfCredit(balance: balance, accounts: ["/account/\(balance)"])
             members.append(("balance", "\(balance)"))
             members.append(("accounts", #"["/account/\#(balance)"]"#))
             // Members in an order the input picks; RFC 8259 §4 gives order no meaning.
@@ -83,7 +75,6 @@ struct ProblemDetailsPropertyTests {
             #expect(actual.status?.code == expected.status, "\(text)")
             #expect(actual.detail == expected.detail, "\(text)")
             #expect(actual.instance?.absoluteString == expected.instance, "\(text)")
-            #expect(try actual.extensions(as: OutOfCredit.self) == expectedExtensions, "\(text)")
         }
     }
 

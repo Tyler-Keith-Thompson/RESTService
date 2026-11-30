@@ -8,6 +8,7 @@ import HTTPTypes
 import Logging
 import Mockable
 import RESTService
+import RESTServiceContent
 import RESTServiceTestSupport
 import Synchronization
 import Testing
@@ -92,7 +93,7 @@ struct DecodeTests {
         #expect(actual == expected)
     }
 
-    @Test("A decoder's configuration applies, as Afluent's decode runs the decoder given")
+    @Test("The decoder decodes with its own configuration, such as a key decoding strategy")
     func decoderConfigurationApplies() async throws {
         struct Profile: Decodable, Equatable, Sendable {
             let displayName: String

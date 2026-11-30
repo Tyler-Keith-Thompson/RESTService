@@ -1,5 +1,6 @@
 import Afluent
 import Foundation
+import RESTService
 
 // A refinement of Afluent's `TopLevelDecoder`, so a decoder that already decodes `Data`
 // (JSONDecoder, a CBOR or YAML package's) conforms by saying which media types it reads, and its
@@ -45,7 +46,7 @@ extension JSONDecoder: ContentDecoder {
     /// has no effect on compliant recipients, as JSON exchanged between systems is UTF-8 (§8.1).
     ///
     /// - Parameter mediaType: The response's `Content-Type`.
-    /// - Returns: ``MediaType/isJSON``.
+    /// - Returns: ``/RESTService/MediaType/isJSON``.
     /// - Complexity: O(*n*), where *n* is the length of the type and subtype.
     public func canDecode(_ mediaType: MediaType) -> Bool {
         mediaType.isJSON

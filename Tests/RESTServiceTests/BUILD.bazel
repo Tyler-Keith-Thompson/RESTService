@@ -19,6 +19,7 @@ swift_library(
     visibility = ["//:__pkg__"],
     deps = [
         "//Sources/RESTService",
+        "//Sources/RESTServiceContent",
         "//Tests/RESTServiceTestSupport",
         "@swiftpkg_afluent//:Afluent",
         "@swiftpkg_afluent//:AfluentTesting",
@@ -68,6 +69,7 @@ swift_library(
     visibility = ["//:__pkg__"],
     deps = [
         "//Sources/RESTService",
+        "//Sources/RESTServiceContent",
         "//Tests/RESTServiceTestSupport",
         "@swiftpkg_afluent//:Afluent",
         "@swiftpkg_afluent//:AfluentTesting",

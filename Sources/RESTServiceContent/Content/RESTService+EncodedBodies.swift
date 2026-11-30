@@ -1,5 +1,6 @@
 import Afluent
 import Foundation
+import RESTService
 import HTTPTypes
 
 // Overloads of the methods that take a body, each calling the protocol's one requirement with the
@@ -31,7 +32,7 @@ extension RESTService {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response. It throws the encoder's error, unchanged, sending nothing, when
     ///   `body` doesn't encode, and otherwise throws as
-    ///   ``request(_:method:body:requestModifier:)`` does.
+    ///   ``/RESTService/RESTService/request(_:method:body:requestModifier:)`` does.
     public func request(
         _ url: URL,
         method: HTTPRequest.Method,

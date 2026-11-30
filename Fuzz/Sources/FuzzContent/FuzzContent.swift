@@ -21,6 +21,7 @@ import Foundation
 import FuzzSupport
 import HTTPTypes
 import RESTService
+import RESTServiceContent
 import Synchronization
 import URLMacro
 

@@ -1,5 +1,6 @@
 import Afluent
 import Foundation
+import RESTService
 
 // A refinement of Afluent's `TopLevelEncoder`, for the reasons `ContentDecoder` refines
 // `TopLevelDecoder`; named after Vapor's `ContentEncoder`. Not `Sendable`, unlike the decoder:
@@ -7,7 +8,7 @@ import Foundation
 /// A format a request's content encodes to: an encoder to `Data`, and the media type it writes.
 ///
 /// The methods that take an `Encodable` body, such as
-/// ``RESTService/post(_:body:encoder:requestModifier:)``, encode it with one and send
+/// ``RESTService/RESTService/post(_:body:encoder:requestModifier:)``, encode it with one and send
 /// ``mediaType`` as the request's `Content-Type`. `JSONEncoder` conforms, writing
 /// `application/json`. Another format conforms in its own module, as ``ContentDecoder`` shows.
 public protocol ContentEncoder: TopLevelEncoder where Output == Data {

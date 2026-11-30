@@ -23,7 +23,7 @@ import HTTPTypes
 /// The members RFC 9457 §3.1 defines are properties. A member whose JSON value isn't of the type
 /// §3.1 gives it is ignored, as that section requires, so reading never fails over one. The
 /// members a problem type adds (§3.2), such as the `balance` of RFC 9457's out-of-credit example,
-/// are decoded into a type of the caller's with ``extensions(as:decoder:)``.
+/// are decoded into a type of the caller's with `extensions(as:decoder:)`, from RESTServiceContent.
 ///
 /// The JSON format alone is read; the XML format of RFC 9457 Appendix B
 /// (`application/problem+xml`) is not.
@@ -59,8 +59,9 @@ public struct ProblemDetails: Hashable, Sendable {
     /// URL the problem was read with, or `nil` when the member is absent, is not a string, or holds
     /// a string that is not a URI-reference, as for ``type``.
     public let instance: URL?
-    /// The JSON text the members were read from, which ``extensions(as:decoder:)`` decodes.
-    let document: Data
+    /// The JSON text the members were read from, which RESTServiceContent's
+    /// `extensions(as:decoder:)` decodes.
+    package let document: Data
 }
 
 extension ProblemDetails {
@@ -108,41 +109,6 @@ extension ProblemDetails {
         detail = members.detail
         instance = members.instance.flatMap { URL(uriReference: $0, resolvedAgainst: context) }
         document = data
-    }
-
-    // Untyped, unlike the rest of the library: `Decodable` initializers throw any error, and a
-    // caller needs the `DecodingError`'s coding path to know which member didn't decode, which a
-    // payload-free error would lose.
-    /// Decodes the problem details object into `extensionsType`, a type of the caller's holding
-    /// the extension members its problem type defines (RFC 9457 §3.2).
-    ///
-    /// The whole object is decoded, so the type takes the members it names and leaves the rest,
-    /// as §3.2 has a client ignore the extensions it doesn't recognize. It may name the standard
-    /// members too, though they are decoded as its own properties say, without §3.1's rule that a
-    /// member of the wrong type is ignored.
-    ///
-    /// RFC 9457's out-of-credit example adds a `balance` and a list of `accounts`:
-    ///
-    /// ```swift
-    /// struct OutOfCredit: Decodable {
-    ///     let balance: Int
-    ///     let accounts: [String]
-    /// }
-    ///
-    /// let credit = try problem.extensions(as: OutOfCredit.self)
-    /// ```
-    ///
-    /// - Parameters:
-    ///   - extensionsType: The type to decode.
-    ///   - decoder: The decoder to decode with, configured as the problem type needs (its key and
-    ///     date decoding strategies, say); a default `JSONDecoder` unless given.
-    /// - Returns: The decoded value.
-    /// - Throws: What `decoder` throws, a `DecodingError` when a member `extensionsType` requires
-    ///   is missing or doesn't decode, or what `extensionsType`'s initializer throws.
-    /// - Complexity: O(*n*), where *n* is the length of the body, plus what `extensionsType`'s
-    ///   decoding costs.
-    public func extensions<Extensions: Decodable>(as extensionsType: Extensions.Type, decoder: JSONDecoder = JSONDecoder()) throws -> Extensions {
-        try decoder.decode(extensionsType, from: document)
     }
 }
 

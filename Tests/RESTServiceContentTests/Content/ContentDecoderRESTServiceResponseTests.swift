@@ -1,6 +1,7 @@
 import Foundation
 import HTTPTypes
 import RESTService
+import RESTServiceContent
 import Testing
 import URLMacro
 

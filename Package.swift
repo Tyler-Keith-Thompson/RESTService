@@ -14,6 +14,7 @@ let bazelFiles = ["BUILD.bazel"]
 // the type checker.
 let products: [Product] = [
     .library(name: "RESTService", targets: ["RESTService"]),
+    .library(name: "RESTServiceContent", targets: ["RESTServiceContent"]),
     .library(name: "URLMacro", targets: ["URLMacro"]),
 ]
 
@@ -33,6 +34,8 @@ let dependencies: [Package.Dependency] = [
 let targets: [Target] = [
     // Client
     .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "RawStructuredFieldValues", package: "swift-http-structured-headers"), .product(name: "Logging", package: "swift-log"), .product(name: "Parsing", package: "swift-parsing")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
+    // Content
+    .target(name: "RESTServiceContent", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types")], exclude: bazelFiles),
     // Macros
     .target(name: "URLMacro", dependencies: ["URLMacros"], exclude: bazelFiles),
     // Macros: compiler plugin
@@ -41,12 +44,13 @@ let targets: [Target] = [
     // Shared fixtures (data only) for every test target.
     .target(name: "RESTServiceTestSupport", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "Logging", package: "swift-log")], path: "Tests/RESTServiceTestSupport", exclude: bazelFiles),
 
-    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based"), "URLMacro"], exclude: ["BUILD.bazel", "Performance"]),
+    .testTarget(name: "RESTServiceTests", dependencies: ["RESTService", "RESTServiceContent", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based"), "URLMacro"], exclude: ["BUILD.bazel", "Performance"]),
+    .testTarget(name: "RESTServiceContentTests", dependencies: ["RESTService", "RESTServiceContent", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based"), "URLMacro"], exclude: bazelFiles),
     .testTarget(name: "URLMacroTests", dependencies: ["URLMacro"], exclude: bazelFiles),
     .testTarget(name: "URLMacrosTests", dependencies: ["URLMacros", "RESTServiceTestSupport", .product(name: "PropertyBased", package: "swift-property-based"), .product(name: "SwiftSyntax", package: "swift-syntax"), .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"), .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax")], exclude: bazelFiles),
 
     // Speed-reliant tests, split from the target of the same module (PERFORMANCE_TESTS in scripts/modules.py).
-    .testTarget(name: "RESTServicePerformanceTests", dependencies: ["RESTService", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based"), "URLMacro"], path: "Tests/RESTServiceTests/Performance"),
+    .testTarget(name: "RESTServicePerformanceTests", dependencies: ["RESTService", "RESTServiceContent", "RESTServiceTestSupport", .product(name: "Afluent", package: "afluent"), .product(name: "AfluentTesting", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "PropertyBased", package: "swift-property-based"), "URLMacro"], path: "Tests/RESTServiceTests/Performance"),
 ]
 
 let package = Package(

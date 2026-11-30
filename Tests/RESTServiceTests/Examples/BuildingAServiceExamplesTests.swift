@@ -8,6 +8,7 @@ import FoundationNetworking
 import Logging
 import Mockable
 import RESTService
+import RESTServiceContent
 import RESTServiceTestSupport
 import Testing
 import URLMacro

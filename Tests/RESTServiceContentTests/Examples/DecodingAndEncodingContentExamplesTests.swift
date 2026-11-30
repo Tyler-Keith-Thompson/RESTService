@@ -1,5 +1,5 @@
 // The examples of the "Decoding and encoding content" article, verbatim, so the article cannot
-// drift from the code. PropertyListContent conforms here, outside RESTService, as a consumer's
+// drift from the code. PropertyListContent conforms here, outside RESTServiceContent, as a consumer's
 // format would.
 
 import Foundation
@@ -8,6 +8,7 @@ import FoundationNetworking
 #endif
 import Logging
 import RESTService
+import RESTServiceContent
 import RESTServiceTestSupport
 import Testing
 import URLMacro

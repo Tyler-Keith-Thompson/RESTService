@@ -5,7 +5,7 @@ RESTService is an HTTP client for Swift that supports every HTTP method and mode
 [Documentation](https://tyler-keith-thompson.github.io/RESTService/documentation/)
 
 Guides: [Building a service with its own configuration](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/buildingaservice),
-[Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/decodingandencodingcontent),
+[Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent),
 [Testing code that uses the client](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/testingcodethatusestheclient),
 [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits)
 and [Retrying transport failures](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/retryingtransportfailures).
@@ -67,6 +67,7 @@ built with.
 | Module | Holds |
 |---|---|
 | `RESTService` | The HTTP client |
+| `RESTServiceContent` | Response content decoded into `Decodable` values and `Encodable` request bodies, by media type (its own product) |
 | `URLMacro` | `#URL("…")`, a URL literal checked when the code compiles (its own product, so only code that imports it builds swift-syntax) |
 
 ## Development

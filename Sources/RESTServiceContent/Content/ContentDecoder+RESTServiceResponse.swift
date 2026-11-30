@@ -1,4 +1,5 @@
 import Foundation
+import RESTService
 import HTTPTypes
 
 // The one place a response's content is checked and decoded, so the operator and a `map` over

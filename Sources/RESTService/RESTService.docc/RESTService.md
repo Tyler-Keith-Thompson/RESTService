@@ -60,13 +60,14 @@ let work = client.get(url) {
 
 ### Decoding and encoding content
 
-``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)`` decodes a response's content into a
+[RESTServiceContent](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent), a product of its own, encodes and decodes bodies.
+Its `decode(type:decoder:)` decodes a response's content into a
 `Decodable` value, once its `Content-Type` is a media type the decoder reads, and throws
-``ContentDecodingError`` when there is no content, the media type is another or the content
+`ContentDecodingError` when there is no content, the media type is another or the content
 doesn't decode. The methods that take a body also take an `Encodable` one with an encoder, such as
-``RESTService/post(_:body:encoder:requestModifier:)``, and send the encoder's media type as the
-`Content-Type`. JSON comes built in. ``ContentDecoder`` and ``ContentEncoder`` let you add any
-other format in your own module. <doc:DecodingAndEncodingContent> covers all three.
+`post(_:body:encoder:requestModifier:)`, and send the encoder's media type as the
+`Content-Type`. JSON comes built in. `ContentDecoder` and `ContentEncoder` let you add any
+other format in your own module. [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent) covers all three.
 
 ### Handling error statuses
 
@@ -102,7 +103,7 @@ generated, which is only advisory and may disagree with the response's. Its `typ
 redirects, as a `Location` does. A problem without a `type` has `about:blank`, the type that means
 nothing beyond the status. A member whose JSON value has the wrong type is ignored, as RFC 9457
 §3.1 requires. The members a problem type adds, such as a balance, decode into a type of yours with
-``ProblemDetails/extensions(as:decoder:)``. A body under any other media type gives `nil`, and one
+`extensions(as:decoder:)`, from [RESTServiceContent](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent). A body under any other media type gives `nil`, and one
 labeled `application/problem+json` that isn't a JSON object throws ``MalformedProblemDetails``.
 Only the JSON format is read, not RFC 9457's XML one.
 
@@ -415,7 +416,6 @@ Container.RESTServiceLogger.register {
 ### Essentials
 
 - <doc:BuildingAService>
-- <doc:DecodingAndEncodingContent>
 - <doc:TestingCodeThatUsesTheClient>
 - <doc:HandlingRateLimits>
 - <doc:RetryingTransportFailures>
@@ -436,13 +436,6 @@ Container.RESTServiceLogger.register {
 - ``HTTPError/problemDetails()``
 - ``ProblemDetails``
 - ``MalformedProblemDetails``
-
-### Content
-
-- ``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)``
-- ``ContentDecoder``
-- ``ContentEncoder``
-- ``ContentDecodingError``
 
 ### Changing a request
 
@@ -466,10 +459,6 @@ Container.RESTServiceLogger.register {
 - ``RESTService/post(_:body:requestModifier:)``
 - ``RESTService/put(_:body:requestModifier:)``
 - ``RESTService/patch(_:body:requestModifier:)``
-- ``RESTService/request(_:method:body:encoder:requestModifier:)``
-- ``RESTService/post(_:body:encoder:requestModifier:)``
-- ``RESTService/put(_:body:encoder:requestModifier:)``
-- ``RESTService/patch(_:body:encoder:requestModifier:)``
 
 ### Status
 

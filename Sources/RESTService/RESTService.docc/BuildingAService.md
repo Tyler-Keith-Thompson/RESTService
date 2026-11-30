@@ -21,6 +21,7 @@ for its callers' tests.
 import Foundation
 import Mockable
 import RESTService
+import RESTServiceContent
 import URLMacro
 
 /// A repository, as GitHub's REST API describes one.
@@ -83,10 +84,11 @@ instances each need a different configuration calls `Container.RESTService(confi
 initializer instead.
 
 Each method describes its result as a chain of operators. A repository decodes the response's
-JSON with ``Afluent/AsynchronousUnitOfWork/decode(type:decoder:)``, which checks that its
-`Content-Type` is JSON first (see <doc:DecodingAndEncodingContent>). An owner's repositories are ``Pages`` from the first
+JSON with `decode(type:decoder:)` from
+[RESTServiceContent](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent), which checks that its
+`Content-Type` is JSON first (see [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent)). An owner's repositories are ``Pages`` from the first
 page's URL, each read by a GET that responds to rate limiting (see <doc:HandlingRateLimits>),
-and `map` decodes each page's output with ``ContentDecoder/decode(_:from:)``, which runs the same
+and `map` decodes each page's output with `ContentDecoder`'s `decode(_:from:)`, which runs the same
 checks. See "Following pages" below for how the next page is found.
 
 ```swift
@@ -121,8 +123,8 @@ struct _GitHubService: GitHubService {
 }
 ```
 
-A repository that doesn't decode throws ``ContentDecodingError``, carrying the decoder's
-`DecodingError` in ``ContentDecodingError/decodingFailed(_:)``, and so does a page, so the service
+A repository that doesn't decode throws `ContentDecodingError`, carrying the decoder's
+`DecodingError` in `decodingFailed(_:)`, and so does a page, so the service
 throws one family of errors for content. A `Link` field that breaks the grammar throws ``MalformedWebLink``. A 4xx or 5xx never reaches the decoder: it throws
 ``HTTPClientError`` or ``HTTPServerError`` first, so `catch HTTPClientError.notFound` handles a
 repository that doesn't exist.

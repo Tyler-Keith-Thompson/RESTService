@@ -1,3 +1,5 @@
+import RESTService
+
 // Two cases carry a payload, departing from the payload-free rule on purpose. `decodingFailed`
 // carries the decoder's error, as it alone says what didn't decode (a DecodingError's coding path
 // and the key or type that was wrong), and folding a decoder's errors into cases here would copy
