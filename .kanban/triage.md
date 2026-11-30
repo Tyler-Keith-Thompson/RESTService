@@ -34,8 +34,9 @@ its own configuration.
   the projects that use them.
 - N2. Servers, routing and HTTP serving. This is a client. Server work belongs in a `server`-type
   project (Hummingbird).
-- N3. A transport of its own (sockets, swift-nio, AsyncHTTPClient). `URLSession` is the
-  transport. The seam is the protocol, not a pluggable network stack.
+- N3. A network stack of its own (sockets, a hand-written HTTP/1.1 or HTTP/2 implementation).
+  Transports wrap an existing client, `URLSession` or AsyncHTTPClient, behind the transport seam
+  (D5); a transport over any other client is out of scope.
 - N4. UI, view models or app code. This is a library with no views.
 - N5. Global mutable configuration or singletons beyond the DI factory. Configuration travels
   with the service value (house rules: value types, no shared mutable state through globals).
@@ -87,8 +88,17 @@ its own configuration.
 - D3. Network stubbing in tests goes through a `URLProtocol` registered on a supplied
   `URLSessionConfiguration`, not OHHTTPStubs' global swizzling. That approach exercises the
   supplied-session path, lets suites run in parallel, and doesn't pull in an Apple-only package.
+  The AsyncHTTPClient transport, which has no `URLProtocol`, is tested against an in-process
+  NIO HTTP server bound to a Unix domain socket (`http+unix://`), never a TCP port. Core tests
+  mock the transport seam.
 - D4. Automatic behavior (retrying on 429/503, following `Retry-After`) is an opt-in composable
   operator, never built into the base request.
+- D5. The owner asked for transport modules to choose from, so RESTService also serves server-side
+  code (REST-47). The core reaches the network through a `@Mockable` transport protocol, modeled
+  on swift-openapi-runtime's `ClientTransport`. `RESTServiceURLSession` and
+  `RESTServiceAsyncHTTPClient` each implement it, register a DI factory and re-export the core.
+  Only the AsyncHTTPClient module depends on AsyncHTTPClient and swift-nio. Transport failures
+  reach callers as a transport-neutral error, not `URLError`.
 
 ## Open questions
 - Platforms: should networking be supported (and tested) on Linux through FoundationNetworking, or
