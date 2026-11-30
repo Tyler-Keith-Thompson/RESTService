@@ -1,6 +1,10 @@
 // Property test against a naive reference: a chain of N stubbed pages, each linking to the next
 // with an absolute or a relative reference and the last linking nowhere, gives N pages in order,
 // one request each, and nothing more.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Afluent
 import DependencyInjection
@@ -8,23 +12,28 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 
 @Suite("RESTService: following pages, properties", .timeLimit(.minutes(1)))
 struct PagesPropertyTests {
     @Test("N pages in a chain of next links give N outputs in order, one request each", .tags(.randomized))
     func chainGivesEveryPage() async {
-        let relative = Gen.bool.array(of: 1 ... 8)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
         await withTestContainer {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 50, input: relative) { relative in
+            await propertyCheck(count: 50, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                let relative = (0 ..< generator.integer(in: 1 ... 8)).map { _ in generator.bernoulli(0.5) }
                 // Page i links to page i + 1, the last to none; `relative[i]` picks how.
                 let count = relative.count
                 // A literal with a number in its query always parses, so the unwrap can't fail.

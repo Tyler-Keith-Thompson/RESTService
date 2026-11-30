@@ -1,11 +1,17 @@
 // Property tests of Location: a relative reference built from the pieces of RFC 3986's path,
 // query and fragment grammar resolves as a naive transliteration of RFC 3986 §5.2 says, and any
 // value that parses serializes and parses back to itself.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 
 @Suite("Location: properties")
@@ -18,9 +24,12 @@ struct LocationPropertyTests {
 
     @Test("A relative reference without an authority resolves as RFC 3986 §5.2 says", .tags(.randomized))
     func resolvesAsRFC3986Says() async {
-        let reference = Gen.int(in: 0 ... Self.pieces.count - 1).array(of: 0 ... 7)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 1000, input: reference, Gen.int(in: 0 ... Self.bases.count - 1)) { pieces, baseIndex in
+        await propertyCheck(count: 1000, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let pieces = (0 ..< generator.integer(in: 0 ... 7)).map { _ in generator.integer(in: 0 ..< Self.pieces.count) }
+            let baseIndex = generator.integer(in: 0 ..< Self.bases.count)
             let referenceText = pieces.map { Self.pieces[$0] }.joined()
             // A `//` reference brings an authority, whose path Foundation keeps as written, and a
             // fragment can't hold a second `#`.
@@ -37,9 +46,12 @@ struct LocationPropertyTests {
 
     @Test("Any value that parses serializes and parses back to itself", .tags(.randomized))
     func roundTrip() async {
-        let reference = Gen.int(in: 0 ... Self.pieces.count - 1).array(of: 0 ... 7)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: reference, Gen.int(in: 0 ... Self.bases.count - 1)) { pieces, baseIndex in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let pieces = (0 ..< generator.integer(in: 0 ... 7)).map { _ in generator.integer(in: 0 ..< Self.pieces.count) }
+            let baseIndex = generator.integer(in: 0 ..< Self.bases.count)
             let base = try #require(URL(string: Self.bases[baseIndex]))
             guard let expected = try? Location(pieces.map { Self.pieces[$0] }.joined(), context: base) else { return }
 

@@ -3,6 +3,10 @@
 // response has no body; and the header fields sent are the configured ones (none for another
 // origin than the base URL's) changed by the modifier's, as a dictionary keyed by lowercased name
 // models them.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Afluent
 import DependencyInjection
@@ -10,11 +14,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -31,20 +37,28 @@ struct RESTServicePropertyTests {
         let methods: [HTTPRequest.Method] = [
             .get, .head, .post, .put, .patch, .delete, .options, .trace, try #require(HTTPRequest.Method("PURGE")),
         ]
-        let method = Gen.int(in: 0 ... methods.count - 1)
-        let requestBody = Gen.uint8().array(of: 0 ... 64).map { Data($0) }.optional()
-        let status = Gen.int(in: 100 ... 599)
-        let body = Gen.uint8().array(of: 0 ... 64).map { Data($0) }
-        let values = Gen.letterOrNumber.string(of: 1 ... 12).array(of: names.count)
-        let present = Gen.bool().array(of: names.count)
+        let letterOrNumber: [Character] = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         await withTestContainer {
             let url = #URL("https://example.com/users")
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 200, input: method, requestBody, status, body, values, present) { method, requestBody, status, body, values, present in
-                let method = methods[method]
-                let requestBody = method == .get || method == .trace ? nil : requestBody
+            await propertyCheck(count: 200, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                func bytes() -> Data {
+                    Data((0 ..< generator.integer(in: 0 ... 64)).map { _ in UInt8(generator.integer(in: 0 ... 255)) })
+                }
+                let method = methods[generator.integer(in: 0 ..< methods.count)]
+                // Three in four requests have a body.
+                let drawnRequestBody = generator.bernoulli(0.75) ? bytes() : nil
+                let status = generator.integer(in: 100 ... 599)
+                let body = bytes()
+                let values = names.map { _ in
+                    String((0 ..< generator.integer(in: 1 ... 12)).map { _ in letterOrNumber[generator.integer(in: 0 ..< letterOrNumber.count)] })
+                }
+                let present = names.map { _ in generator.bernoulli(0.5) }
+                let requestBody = method == .get || method == .trace ? nil : drawnRequestBody
                 var fields = HTTPFields()
                 for index in names.indices where present[index] {
                     fields[names[index]] = values[index]
@@ -86,9 +100,7 @@ struct RESTServicePropertyTests {
             try #require(HTTPField.Name("X-One")), try #require(HTTPField.Name("x-one")), try #require(HTTPField.Name("X-Two")), .accept,
         ]
         let modelKeys: [String] = ["accept", "x-one", "x-two"]
-        let defaultValues = Gen.letterOrNumber.string(of: 1 ... 8).optional().array(of: names.count)
-        let changedNames = Gen.int(in: 0 ... names.count - 1).array(of: 0 ... 6)
-        let changedValues = Gen.letterOrNumber.string(of: 1 ... 8).optional().array(of: 6)
+        let letterOrNumber: [Character] = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
         let url = #URL("https://example.com/users")
         // Each the base URL, the URL asked for, and whether the request is for the base's origin;
         // every one sends to `url`.
@@ -99,13 +111,22 @@ struct RESTServicePropertyTests {
             (#URL("https://api.example.org/"), url, false),
             (#URL("http://example.com/"), #URL("https://example.com/users"), false),
         ]
-        let target = Gen.int(in: 0 ... targets.count - 1)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         await withTestContainer {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 200, input: defaultValues, changedNames, changedValues, target) { defaultValues, changedNames, changedValues, target in
-                let (baseURL, requested, sameOrigin) = targets[target]
+            await propertyCheck(count: 200, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                // Three in four values are present.
+                func value() -> String? {
+                    guard generator.bernoulli(0.75) else { return nil }
+                    return String((0 ..< generator.integer(in: 1 ... 8)).map { _ in letterOrNumber[generator.integer(in: 0 ..< letterOrNumber.count)] })
+                }
+                let defaultValues = names.map { _ in value() }
+                let changedNames = (0 ..< generator.integer(in: 0 ... 6)).map { _ in generator.integer(in: 0 ..< names.count) }
+                let changedValues = (0 ..< 6).map { _ in value() }
+                let (baseURL, requested, sameOrigin) = targets[generator.integer(in: 0 ..< targets.count)]
                 var defaults = HTTPFields()
                 var expected: [String: String] = [:]
                 for (name, value) in zip(names, defaultValues) {

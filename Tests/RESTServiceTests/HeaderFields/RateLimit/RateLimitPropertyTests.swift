@@ -2,11 +2,17 @@
 // and a value spelled from a naive model, with each identifier as a Token or a String, its
 // parameters in any order among unknown ones, and any whitespace RFC 9651 allows, parses to what
 // the model says, malformed RateLimit-Policy items left out.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 
 @Suite("RateLimit: properties")
@@ -18,13 +24,20 @@ struct RateLimitPropertyTests {
 
     @Test("Any RateLimit serializes and parses back to the same value, and serializes the same way again", .tags(.randomized))
     func rateLimitRoundTrip() async {
-        let name = Gen.int(in: 0 ... Self.identifierCharacters.count - 1).array(of: 0 ... 6)
-        let integer = Gen.int(in: 0 ... Self.integers.count - 1)
-        let bytes = Gen.int(in: 0 ... 255).array(of: 0 ... 7)
-        let presence = Gen.bool.array(of: 3)
-        let limit = zip(name, integer, integer, integer, bytes, presence)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: limit.array(of: 0 ... 5)) { limits in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let limits = (0 ..< generator.integer(in: 0 ... 5)).map { _ in
+                (
+                    (0 ..< generator.integer(in: 0 ... 6)).map { _ in generator.integer(in: 0 ..< Self.identifierCharacters.count) },
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    (0 ..< generator.integer(in: 0 ... 7)).map { _ in generator.integer(in: 0 ... 255) },
+                    (0 ..< 3).map { _ in generator.bernoulli(0.5) }
+                )
+            }
             let expected = RateLimit(try limits.map { name, available, window, cost, bytes, presence in
                 try ServiceLimit(
                     policy: QuotaPolicy.Identifier(String(name.map { Self.identifierCharacters[$0] })),
@@ -44,15 +57,21 @@ struct RateLimitPropertyTests {
 
     @Test("Any RateLimitPolicy serializes and parses back to the same value, and serializes the same way again", .tags(.randomized))
     func rateLimitPolicyRoundTrip() async throws {
-        let name = Gen.int(in: 0 ... Self.identifierCharacters.count - 1).array(of: 0 ... 6)
-        let integer = Gen.int(in: 0 ... Self.integers.count - 1)
-        let unit = Gen.int(in: 0 ... 3)
-        let bytes = Gen.int(in: 0 ... 255).array(of: 0 ... 7)
-        let presence = Gen.bool.array(of: 2)
-        let policy = zip(name, integer, unit, integer, bytes, presence)
         let units: [QuotaPolicy.QuotaUnit] = [.requests, .contentBytes, .concurrentRequests, try QuotaPolicy.QuotaUnit("acme \"tokens\"")]
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: policy.array(of: 0 ... 5)) { policies in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let policies = (0 ..< generator.integer(in: 0 ... 5)).map { _ in
+                (
+                    (0 ..< generator.integer(in: 0 ... 6)).map { _ in generator.integer(in: 0 ..< Self.identifierCharacters.count) },
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    generator.integer(in: 0 ..< units.count),
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    (0 ..< generator.integer(in: 0 ... 7)).map { _ in generator.integer(in: 0 ... 255) },
+                    (0 ..< 2).map { _ in generator.bernoulli(0.5) }
+                )
+            }
             let expected = RateLimitPolicy(try policies.map { name, quota, unit, window, bytes, presence in
                 try QuotaPolicy(
                     QuotaPolicy.Identifier(String(name.map { Self.identifierCharacters[$0] })),
@@ -73,12 +92,20 @@ struct RateLimitPropertyTests {
 
     @Test("A RateLimit spelled any way RFC 9651 allows, among unknown parameters, parses to the model's service limits", .tags(.randomized))
     func rateLimitAnySpelling() async {
-        let integer = Gen.int(in: 0 ... Self.integers.count - 1)
-        let spelling = Gen.int(in: 0 ... 99).array(of: 6)
-        let limit = zip(Gen.int(in: 0 ... 3), integer, integer, Gen.bool, spelling)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: limit.array(of: 1 ... 4)) { limits in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
             let names = ["day", "Day", "my policy", "a*b"]
+            let limits = (0 ..< generator.integer(in: 1 ... 4)).map { _ in
+                (
+                    generator.integer(in: 0 ..< names.count),
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    generator.integer(in: 0 ..< Self.integers.count),
+                    generator.bernoulli(0.5),
+                    (0 ..< 6).map { _ in generator.integer(in: 0 ... 99) }
+                )
+            }
             var expectedLimits: [ServiceLimit] = []
             var members: [String] = []
             for (nameIndex, available, window, hasWindow, spelling) in limits {
@@ -120,7 +147,11 @@ struct RateLimitPropertyTests {
             (";q=5;pk=abc", nil, nil), (";q=1.5", nil, nil), (";q=-1;q=3", 3, nil), (";q=3;w=-1;w=2", 3, 2),
         ]
 
-        await propertyCheck(count: 500, input: Gen.int(in: 0 ... parameterSets.count - 1).array(of: 0 ... 6)) { choices in
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let choices = (0 ..< generator.integer(in: 0 ... 6)).map { _ in generator.integer(in: 0 ..< parameterSets.count) }
             let fieldValue = choices.enumerated().map { index, choice in "p\(index)\(parameterSets[choice].parameters)" }.joined(separator: ", ")
             let expected = RateLimitPolicy(try choices.enumerated().compactMap { index, choice in
                 let set = parameterSets[choice]

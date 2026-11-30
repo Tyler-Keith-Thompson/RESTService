@@ -263,7 +263,9 @@ library with none of that can skip this section.
   seam `@Mockable` and use the generated `Mock<Protocol>` (`given`, `when`, `verify`), registered
   in the test's `withTestContainer { }`, never a hand-written double. Mocks exist only in debug
   builds, so a `PerformanceTests` target never uses one.
-- Property tests use swift-property-based (`import PropertyBased`, `propertyCheck`).
+- Property tests use swift-property-based (`import PropertyBased`, `propertyCheck`). Its input is
+  only each case's seed, drawn with the generator's raw `next()`; the case draws every value from a
+  `Xoshiro256StarStar` built from that seed, so a failure's reported input replays it.
 - Randomized tests are seeded so a failure reproduces from its seed alone: a SwiftPRNG generator
   drawn through its platform-stable `uniform(in:)`, `integer(in:)` and `bernoulli(_:)`, never the
   standard library's `random(in:using:)`, whose answers may change between Swift releases.

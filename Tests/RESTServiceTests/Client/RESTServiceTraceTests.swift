@@ -4,11 +4,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -254,16 +256,26 @@ struct RESTServiceTraceTests {
         ]
         let modelKeys: [String] = ["authorization", "cookie", "x-one"]
         // Values from a small alphabet, so a change often repeats its default's value.
-        let defaultValues = Gen.letterOrNumber.string(of: 1 ... 1).optional().array(of: names.count)
-        let changedNames = Gen.int(in: 0 ... names.count - 1).array(of: 0 ... 6)
-        let changedValues = Gen.letterOrNumber.string(of: 1 ... 1).optional().array(of: 6)
-        let asksForTrace = Gen.bool()
+        let letterOrNumber: [Character] = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        // propertyCheck draws only each case's seed, which a failure reports; the case's values come
+        // from a SwiftPRNG generator with that seed, so the seed reproduces it on every platform, with
+        // `seeds` set to `Gen<UInt64>.always(<seed>)`.
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         let url = #URL("https://example.com/users")
         await withTestContainer {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 200, input: defaultValues, changedNames, changedValues, asksForTrace) { defaultValues, changedNames, changedValues, asksForTrace in
+            await propertyCheck(count: 200, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                // Three in four values are present.
+                func value() -> String? {
+                    generator.bernoulli(0.75) ? String(letterOrNumber[generator.integer(in: 0 ..< letterOrNumber.count)]) : nil
+                }
+                let defaultValues = names.map { _ in value() }
+                let changedNames = (0 ..< generator.integer(in: 0 ... 6)).map { _ in generator.integer(in: 0 ..< names.count) }
+                let changedValues = (0 ..< 6).map { _ in value() }
+                let asksForTrace = generator.bernoulli(0.5)
                 let method: HTTPRequest.Method = asksForTrace ? .trace : .get
                 var defaults = HTTPFields()
                 for (name, value) in zip(names, defaultValues) {

@@ -3,6 +3,10 @@
 // lowercased host and the port (the scheme's default when none is written) models it, and loses
 // them otherwise; and it loses the content-specific fields exactly when it changes the method to
 // GET, as a table of the statuses that change it models.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Afluent
 import DependencyInjection
@@ -10,11 +14,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -25,7 +31,7 @@ struct RESTServiceRedirectPropertyTests {
         let schemes: [String] = ["http", "https"]
         let hosts: [String] = ["api.example.com", "API.Example.COM", "cdn.example.net"]
         let ports: [Int?] = [nil, 80, 443, 8443]
-        let component = Gen.int(in: 0 ... 2).array(of: 3)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         let apiKey = try #require(HTTPField.Name("X-Api-Key"))
         let sessionToken = try #require(HTTPField.Name("X-Session-Token"))
         func url(_ component: [Int], path: String) throws -> URL {
@@ -41,7 +47,10 @@ struct RESTServiceRedirectPropertyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 100, input: component, component) { from, to in
+            await propertyCheck(count: 100, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                let from = (0 ..< 3).map { _ in generator.integer(in: 0 ... 2) }
+                let to = (0 ..< 3).map { _ in generator.integer(in: 0 ... 2) }
                 let requested = try url(from, path: "/users")
                 let location = try url(to, path: "/people")
                 let expected: String? = naiveOrigin(from) == naiveOrigin(to) ? "kept" : nil
@@ -79,13 +88,15 @@ struct RESTServiceRedirectPropertyTests {
             let makesGET = status == .seeOther && method != .head || [.movedPermanently, .found].contains(status) && method == .post
             return makesGET ? .get : method
         }
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         await withTestContainer {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 100, input: Gen.int(in: 0 ... methods.count - 1), Gen.int(in: 0 ... statuses.count - 1)) { methodIndex, statusIndex in
-                let method = methods[methodIndex]
-                let status = statuses[statusIndex]
+            await propertyCheck(count: 100, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                let method = methods[generator.integer(in: 0 ..< methods.count)]
+                let status = statuses[generator.integer(in: 0 ..< statuses.count)]
                 let requested = #URL("https://api.example.com/users")
                 let location = #URL("https://api.example.com/people")
                 let redirectedMethod = naiveMethod(after: status, from: method)

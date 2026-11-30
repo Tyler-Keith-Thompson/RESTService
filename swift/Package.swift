@@ -9,7 +9,7 @@ let package = Package(
     platforms: [.macOS("15.0")],
     dependencies: [
         .package(url: "https://github.com/x-sheep/swift-property-based", from: "2.0.1"),
-        .package(url: "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", .upToNextMinor(from: "0.0.1")),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", .upToNextMinor(from: "0.0.14")),
         .package(url: "https://github.com/Kolos65/Mockable", .upToNextMinor(from: "0.6.5")),
         .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.55"),
         .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.25"),

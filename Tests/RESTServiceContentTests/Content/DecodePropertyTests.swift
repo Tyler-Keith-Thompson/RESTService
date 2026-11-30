@@ -4,13 +4,19 @@
 // malformedContentType for a field MediaType can't parse, then unsupportedMediaType for a media
 // type that isn't application/json or a +json subtype in any case (application/octet-stream when
 // there is none), then the value JSONDecoder decodes, or decodingFailed when it can't.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import HTTPTypes
 import PropertyBased
 import RESTService
 import RESTServiceContent
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -40,15 +46,14 @@ struct DecodePropertyTests {
 
     @Test("Any status, Content-Type and body decode as the naive reference says", .tags(.randomized))
     func decodesAsReference() async {
-        let contentType = Gen.int(in: 0 ... Self.pieces.count - 1).array(of: 0 ... 6)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(
-            count: 1000,
-            input: Gen.int(in: 0 ... Self.statuses.count - 1), Gen.bool, contentType, Gen.int(in: 0 ... Self.bodies.count - 1)
-        ) { statusIndex, hasContentType, pieces, bodyIndex in
-            let code = Self.statuses[statusIndex]
-            let fieldValue = pieces.map { Self.pieces[$0] }.joined()
-            let body = Self.bodies[bodyIndex]
+        await propertyCheck(count: 1000, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let code = Self.statuses[generator.integer(in: 0 ..< Self.statuses.count)]
+            let hasContentType = generator.bernoulli(0.5)
+            let fieldValue = (0 ..< generator.integer(in: 0 ... 6)).map { _ in Self.pieces[generator.integer(in: 0 ..< Self.pieces.count)] }.joined()
+            let body = Self.bodies[generator.integer(in: 0 ..< Self.bodies.count)]
             let fields: HTTPFields = hasContentType ? [.contentType: fieldValue] : [:]
             let response = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: fields)
             let data = Data(body.json.utf8)

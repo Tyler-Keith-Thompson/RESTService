@@ -48,6 +48,8 @@ swift_library(
         "@swiftpkg_swift_syntax//:SwiftSyntax",
         "@swiftpkg_swift_syntax//:SwiftSyntaxMacroExpansion",
         "@swiftpkg_swift_syntax//:SwiftSyntaxMacrosGenericTestSupport",
+        "@swiftpkg_swiftprng//:Generators",
+        "@swiftpkg_swiftprng//:Sampling",
     ],
 )
 

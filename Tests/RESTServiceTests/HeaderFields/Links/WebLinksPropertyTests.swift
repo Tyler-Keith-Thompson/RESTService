@@ -2,11 +2,17 @@
 // 8288 §3 and RFC 9110 §5.6.1.2 allow (any case of names, either form of a value, whitespace
 // around `;` and `=`, empty list elements) parses to the model, and any value that parses
 // serializes and parses back to itself.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -26,14 +32,19 @@ struct WebLinksPropertyTests {
 
     @Test("A list built from a model and spelled in any allowed way parses to the model", .tags(.randomized))
     func parsesToModel() async {
-        let link = zip(
-            Gen.int(in: 0 ... Self.referencePieces.count - 1).array(of: 0 ... 4),
-            Gen.int(in: 0 ... Self.relationTypes.count - 1).array(of: 1 ... 3),
-            Gen.int(in: 0 ... 6).array(of: 0 ... 4),
-            Gen.int(in: 0 ... 255).array(of: 12)
-        )
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: link.array(of: 0 ... 4), Gen.int(in: 0 ... 255).array(of: 8)) { links, separators in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let links = (0 ..< generator.integer(in: 0 ... 4)).map { _ in
+                (
+                    (0 ..< generator.integer(in: 0 ... 4)).map { _ in generator.integer(in: 0 ..< Self.referencePieces.count) },
+                    (0 ..< generator.integer(in: 1 ... 3)).map { _ in generator.integer(in: 0 ..< Self.relationTypes.count) },
+                    (0 ..< generator.integer(in: 0 ... 4)).map { _ in generator.integer(in: 0 ... 6) },
+                    (0 ..< 12).map { _ in generator.integer(in: 0 ... 255) }
+                )
+            }
+            let separators = (0 ..< 8).map { _ in generator.integer(in: 0 ... 255) }
             let base = #URL("https://example.com/dir/page?x=1")
             var fieldValue = Self.whitespace[separators[0] % 4]
             var expectedReferences: [String] = []
@@ -90,7 +101,11 @@ struct WebLinksPropertyTests {
         let pieces = ["<", ">", "</a>", "<https://e.com/x,y>", ";", " ", ",", "rel", "REL", "=", "next", "\"next last\"", "anchor", "\"#x\"",
                       "title", "\"a, b\"", "title*", "UTF-8''%C3%A4", "type", "text", "x", "\"", "\\"]
 
-        await propertyCheck(count: 1000, input: Gen.int(in: 0 ... pieces.count - 1).array(of: 0 ... 24)) { indices in
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 1000, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let indices = (0 ..< generator.integer(in: 0 ... 24)).map { _ in generator.integer(in: 0 ..< pieces.count) }
             let base = #URL("https://example.com/dir/")
             let fieldValue = indices.map { pieces[$0] }.joined()
             guard let expected = try? WebLinks(fieldValue, context: base) else { return }

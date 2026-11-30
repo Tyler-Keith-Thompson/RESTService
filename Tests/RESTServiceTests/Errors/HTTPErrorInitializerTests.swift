@@ -4,11 +4,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -71,7 +73,14 @@ struct HTTPErrorInitializerTests {
         let url = #URL("https://example.com/users")
         let request = HTTPRequest(method: .get, url: url)
 
-        await propertyCheck(count: 200, input: Gen.int(in: 100 ... 999)) { code in
+        // propertyCheck draws only each case's seed, which a failure reports; the case's values come
+        // from a SwiftPRNG generator with that seed, so the seed reproduces it on every platform, with
+        // `seeds` set to `Gen<UInt64>.always(<seed>)`.
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 200, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let code = generator.integer(in: 100 ... 999)
             let expectedClient = code / 100 == 4
             let expectedServer = code / 100 == 5
             let response = HTTPResponse(status: HTTPResponse.Status(code: code))

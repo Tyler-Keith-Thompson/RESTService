@@ -1,5 +1,5 @@
 {
-  "originHash" : "f159e76d9ab2c1f08c85d56a1d2ef7d5b563c6cd2ee01fae2514cd4d5740d052",
+  "originHash" : "7f31b142e63d8ca6078c9316f825b1e62a75adf5e677ef38c82ed005ec215c8c",
   "pins" : [
     {
       "identity" : "afluent",
@@ -150,8 +150,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Tyler-Keith-Thompson/SwiftPRNG",
       "state" : {
-        "revision" : "964257d448bda388e30186f49363d35a22afbb69",
-        "version" : "0.0.1"
+        "revision" : "1f88bf2d49fa8fb9fff4d2f955ed136bd550770d",
+        "version" : "0.0.14"
       }
     },
     {

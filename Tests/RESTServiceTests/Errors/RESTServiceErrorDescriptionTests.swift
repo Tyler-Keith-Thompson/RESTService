@@ -3,11 +3,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -100,13 +102,16 @@ struct RESTServiceErrorDescriptionTests {
         let methods: [HTTPRequest.Method] = [
             .get, .head, .post, .put, .patch, .delete, .options, .trace, try #require(HTTPRequest.Method("PURGE")),
         ]
-        let code = Gen.int(in: 0 ... codes.count - 1)
-        let method = Gen.int(in: 0 ... methods.count - 1)
-        let marker = Gen.int(in: 100_000 ... 999_999)
+        // propertyCheck draws only each case's seed, which a failure reports; the case's values come
+        // from a SwiftPRNG generator with that seed, so the seed reproduces it on every platform, with
+        // `seeds` set to `Gen<UInt64>.always(<seed>)`.
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 100, input: code, method, marker) { code, method, marker in
-            let code = codes[code]
-            let method = methods[method]
+        await propertyCheck(count: 100, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let code = codes[generator.integer(in: 0 ..< codes.count)]
+            let method = methods[generator.integer(in: 0 ..< methods.count)]
+            let marker = generator.integer(in: 100_000 ... 999_999)
             let url = #URL("https://example.com")
                 .appending(path: "m\(marker)")
                 .appending(queryItems: [URLQueryItem(name: "q", value: "n\(marker)")])

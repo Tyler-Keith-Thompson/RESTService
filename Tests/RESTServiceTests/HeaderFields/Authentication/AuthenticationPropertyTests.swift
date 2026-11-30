@@ -2,11 +2,17 @@
 // serialize and parse back to themselves, a list spelled from a naive model in any way RFC 9110
 // §11 lets a sender or recipient write it (any case, either value form, BWS, OWS and empty
 // elements) parses to the model, and any user-id and password Basic accepts decode back.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 
 @Suite("Authentication: properties")
@@ -25,7 +31,11 @@ struct AuthenticationPropertyTests {
 
     @Test("Any list of challenges serializes and parses back to the same challenges, and serializes the same way again", .tags(.randomized))
     func challengesRoundTrip() async {
-        await propertyCheck(count: 500, input: Self.models.array(of: 0 ... 5)) { models in
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let models = (0 ..< generator.integer(in: 0 ... 5)).map { _ in Self.model(&generator) }
             let expected = WWWAuthenticate(try models.map(Self.challenge))
 
             let actual = try WWWAuthenticate(expected.fieldValue)
@@ -39,7 +49,11 @@ struct AuthenticationPropertyTests {
 
     @Test("Any credentials serialize and parse back to the same credentials", .tags(.randomized))
     func credentialsRoundTrip() async {
-        await propertyCheck(count: 500, input: Self.models) { model in
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let model = Self.model(&generator)
             let challenge = try Self.challenge(model)
             let expected = try challenge.token68.map { try Credentials(scheme: challenge.scheme, token68: $0) }
                 ?? Credentials(scheme: challenge.scheme, parameters: challenge.parameters)
@@ -54,9 +68,12 @@ struct AuthenticationPropertyTests {
 
     @Test("A list spelled in any case, either value form, BWS around =, and any OWS and empty elements parses to its model", .tags(.randomized))
     func anySpelling() async {
-        let spelling = Gen.int(in: 0 ... 255).array(of: 64)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: Self.models.array(of: 0 ... 4), spelling) { models, choices in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let models = (0 ..< generator.integer(in: 0 ... 4)).map { _ in Self.model(&generator) }
+            let choices = (0 ..< 64).map { _ in generator.integer(in: 0 ... 255) }
             let expected = try models.map(Self.challenge)
             var spelling = Spelling(choices: choices)
             let fieldValue = spelling.list(expected)
@@ -69,10 +86,12 @@ struct AuthenticationPropertyTests {
 
     @Test("Any user-id without a colon and any password encode as Basic credentials and decode back", .tags(.randomized))
     func basicRoundTrip() async {
-        let userID = Gen.int(in: 0 ... Self.userIDCharacters.count - 1).array(of: 0 ... 8)
-        let password = Gen.int(in: 0 ... Self.passwordCharacters.count - 1).array(of: 0 ... 8)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: userID, password) { userIDIndices, passwordIndices in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let userIDIndices = (0 ..< generator.integer(in: 0 ... 8)).map { _ in generator.integer(in: 0 ..< Self.userIDCharacters.count) }
+            let passwordIndices = (0 ..< generator.integer(in: 0 ... 8)).map { _ in generator.integer(in: 0 ..< Self.passwordCharacters.count) }
             let expectedUserID = String(userIDIndices.map { Self.userIDCharacters[$0] })
             let expectedPassword = String(passwordIndices.map { Self.passwordCharacters[$0] })
             let credentials = try Credentials.basic(userID: expectedUserID, password: expectedPassword)
@@ -84,15 +103,21 @@ struct AuthenticationPropertyTests {
         }
     }
 
-    /// A challenge's choices: its kind (a scheme alone, a token68 or parameters), scheme, token68,
-    /// padding, and parameter names and values.
-    static let models = zip(
-        Gen.int(in: 0 ... 2),
-        Gen.int(in: 0 ... tokenCharacters.count - 1).array(of: 1 ... 6),
-        Gen.int(in: 0 ... token68Characters.count - 1).array(of: 1 ... 6),
-        Gen.int(in: 0 ... 2),
-        zip(Gen.int(in: 0 ... tokenCharacters.count - 1).array(of: 1 ... 5), Gen.int(in: 0 ... valueCharacters.count - 1).array(of: 0 ... 6)).array(of: 0 ... 4)
-    )
+    /// A challenge's choices, drawn from `generator`: its kind (a scheme alone, a token68 or
+    /// parameters), scheme, token68, padding, and parameter names and values.
+    static func model(_ generator: inout some RandomNumberGenerator) -> (Int, [Int], [Int], Int, [([Int], [Int])]) {
+        func indices(into characters: [Character], length: ClosedRange<Int>) -> [Int] {
+            (0 ..< generator.integer(in: length)).map { _ in generator.integer(in: 0 ..< characters.count) }
+        }
+        let kind = generator.integer(in: 0 ... 2)
+        let scheme = indices(into: tokenCharacters, length: 1 ... 6)
+        let token68 = indices(into: token68Characters, length: 1 ... 6)
+        let padding = generator.integer(in: 0 ... 2)
+        let parameters = (0 ..< generator.integer(in: 0 ... 4)).map { _ in
+            (indices(into: tokenCharacters, length: 1 ... 5), indices(into: valueCharacters, length: 0 ... 6))
+        }
+        return (kind, scheme, token68, padding, parameters)
+    }
 
     /// The challenge a model's choices describe.
     static func challenge(_ model: (Int, [Int], [Int], Int, [([Int], [Int])])) throws -> Challenge {

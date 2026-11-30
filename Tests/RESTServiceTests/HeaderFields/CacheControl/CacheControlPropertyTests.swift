@@ -2,12 +2,18 @@
 // parses back to itself, parsing a value spelled from a naive model, with any case, either
 // argument form and any optional whitespace, gives the directives the model says, and a list of
 // tokens with empty elements reads as splitting it on commas would.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import HTTPTypes
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 
 @Suite("CacheControl: properties")
@@ -22,13 +28,23 @@ struct CacheControlPropertyTests {
 
     @Test("Any list of directives serializes and parses back to the same directives, and serializes the same way again", .tags(.randomized))
     func roundTrip() async {
-        let kind = Gen.int(in: 0 ... 14)
-        let index = Gen.int(in: 0 ... 99)
-        let token = Gen.int(in: 0 ... Self.tokenCharacters.count - 1).array(of: 1 ... 6)
-        let argument = Gen.int(in: 0 ... Self.argumentCharacters.count - 1).array(of: 0 ... 6)
-        let element = zip(kind, index, token, argument, Gen.bool)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: element.array(of: 0 ... 8)) { elements in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            // Indices into `characters`, as many as a draw from `length` picks.
+            func indices(into characters: [Character], length: ClosedRange<Int>) -> [Int] {
+                (0 ..< generator.integer(in: length)).map { _ in generator.integer(in: 0 ..< characters.count) }
+            }
+            let elements = (0 ..< generator.integer(in: 0 ... 8)).map { _ in
+                (
+                    generator.integer(in: 0 ... 14),
+                    generator.integer(in: 0 ... 99),
+                    indices(into: Self.tokenCharacters, length: 1 ... 6),
+                    indices(into: Self.argumentCharacters, length: 0 ... 6),
+                    generator.bernoulli(0.5)
+                )
+            }
             let directives = try elements.map { kind, index, token, argument, hasArgument in
                 try Self.directive(kind: kind, index: index, token: token, argument: argument, hasArgument: hasArgument)
             }
@@ -44,11 +60,15 @@ struct CacheControlPropertyTests {
     @Test("A directive spelled in any case, with its argument in either form and whitespace around it, parses to the directive", .tags(.randomized))
     func anySpelling() async {
         let names = ["max-age", "max-stale", "min-fresh", "s-maxage"]
-        let flips = Gen.bool.array(of: 16)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: Gen.int(in: 0 ... 3), Gen.int(in: 0 ... 4), flips, Gen.bool, Gen.int(in: 0 ... 3)) { nameIndex, secondsIndex, flips, quoted, whitespace in
-            let name = names[nameIndex]
-            let seconds = Self.seconds[secondsIndex]
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let name = names[generator.integer(in: 0 ..< names.count)]
+            let seconds = Self.seconds[generator.integer(in: 0 ..< Self.seconds.count)]
+            let flips = (0 ..< 16).map { _ in generator.bernoulli(0.5) }
+            let quoted = generator.bernoulli(0.5)
+            let whitespace = generator.integer(in: 0 ... 3)
             let spelledName = String(name.enumerated().map { index, character in
                 flips[index % flips.count] ? Character(character.uppercased()) : character
             })
@@ -71,10 +91,18 @@ struct CacheControlPropertyTests {
     func emptyElementsMatchSplitting() async {
         let tokenCharacters: [Character] = Array("abcxyz0129-.")
         let padding: [String] = ["", " ", "\t", " \t ", ",", " , ", ",,"]
-        let token = Gen.int(in: 0 ... tokenCharacters.count - 1).array(of: 1 ... 4)
-        let element = zip(Gen.int(in: 0 ... padding.count - 1), Gen.bool, token, Gen.int(in: 0 ... padding.count - 1))
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 500, input: element.array(of: 0 ... 8)) { elements in
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let elements = (0 ..< generator.integer(in: 0 ... 8)).map { _ in
+                (
+                    generator.integer(in: 0 ..< padding.count),
+                    generator.bernoulli(0.5),
+                    (0 ..< generator.integer(in: 1 ... 4)).map { _ in generator.integer(in: 0 ..< tokenCharacters.count) },
+                    generator.integer(in: 0 ..< padding.count)
+                )
+            }
             // Each element is whitespace or commas, a token or nothing, then whitespace or commas.
             let fieldValue = elements.map { before, hasToken, token, after in
                 let name = hasToken ? "x-" + String(token.map { tokenCharacters[$0] }) : ""

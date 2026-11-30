@@ -30,6 +30,8 @@ swift_library(
         "@swiftpkg_swift_log//:Logging",
         "@swiftpkg_swift_property_based//:PropertyBased",
         "//Sources/URLMacro",
+        "@swiftpkg_swiftprng//:Generators",
+        "@swiftpkg_swiftprng//:Sampling",
     ],
 )
 
@@ -80,6 +82,8 @@ swift_library(
         "@swiftpkg_swift_log//:Logging",
         "@swiftpkg_swift_property_based//:PropertyBased",
         "//Sources/URLMacro",
+        "@swiftpkg_swiftprng//:Generators",
+        "@swiftpkg_swiftprng//:Sampling",
     ],
 )
 

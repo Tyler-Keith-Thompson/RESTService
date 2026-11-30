@@ -3,12 +3,18 @@
 // extension members, reads as a naive reference says: a member of the wrong type ignored, `type`
 // about:blank unless it is a URI-reference, references resolved by a table worked out by hand
 // from RFC 3986 §5.2, and `status` kept only as a whole number from 100 through 599.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Foundation
+import Generators
 import HTTPTypes
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 
 @Suite("ProblemDetails: properties")
@@ -44,12 +50,15 @@ struct ProblemDetailsPropertyTests {
 
     @Test("Any set of members, of the right type or not, reads as the naive reference says", .tags(.randomized))
     func membersReadAsReference() async {
-        // Per standard member: 0 absent, then a value of its type, then one of another type.
-        let choice = Gen.int(in: 0 ... 40).array(of: 5)
-        let order = Gen.int(in: 0 ... 1000).array(of: 7)
-        let space = Gen.int(in: 0 ... Self.spaces.count - 1).array(of: 16)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
-        await propertyCheck(count: 1000, input: choice, order, space, Gen.int(in: 0 ... 40)) { choice, order, space, balance in
+        await propertyCheck(count: 1000, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            // Per standard member: 0 absent, then a value of its type, then one of another type.
+            let choice = (0 ..< 5).map { _ in generator.integer(in: 0 ... 40) }
+            let order = (0 ..< 7).map { _ in generator.integer(in: 0 ... 1000) }
+            let space = (0 ..< 16).map { _ in generator.integer(in: 0 ..< Self.spaces.count) }
+            let balance = generator.integer(in: 0 ... 40)
             var members: [(name: String, json: String)] = []
             var expected = Reference()
             for (index, name) in Self.names.enumerated() {
@@ -84,7 +93,13 @@ struct ProblemDetailsPropertyTests {
         let subtypes = ["problem+json", "PROBLEM+JSON", "Problem+Json", "json", "problem+xml", "problem", "x-problem+json"]
         let parameters = ["", "; charset=utf-8", ";charset=UTF-8", "; a=b ;c=\"d\"", " ", ";"]
 
-        await propertyCheck(count: 300, input: Gen.int(in: 0 ... types.count - 1), Gen.int(in: 0 ... subtypes.count - 1), Gen.int(in: 0 ... parameters.count - 1)) { type, subtype, parameter in
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 300, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let type = generator.integer(in: 0 ..< types.count)
+            let subtype = generator.integer(in: 0 ..< subtypes.count)
+            let parameter = generator.integer(in: 0 ..< parameters.count)
             let contentType = types[type] + "/" + subtypes[subtype] + parameters[parameter]
             let expected = types[type].lowercased() == "application" && subtypes[subtype].lowercased() == "problem+json"
             let url = try #require(URL(string: Self.base))

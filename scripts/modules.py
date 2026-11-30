@@ -41,7 +41,7 @@ PACKAGES = [
     # Tests only: property checks with shrinking, for Swift Testing.
     ("swift-property-based", "https://github.com/x-sheep/swift-property-based", "2.0.1"),
     # Tests only: seeded generators and draws that reproduce on every platform.
-    ("swiftprng", "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", "minor:0.0.1"),
+    ("swiftprng", "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", "minor:0.0.14"),
     # Mocks generated from protocols (`@Mockable`); see MOCKING below. A 0.x package, so patch
     # releases only.
     ("mockable", "https://github.com/Kolos65/Mockable", "minor:0.6.5"),
@@ -267,10 +267,10 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    (f"{PROJECT}Tests", [PROJECT, "RESTServiceContent", TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro"]),
-    ("RESTServiceContentTests", [PROJECT, "RESTServiceContent", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro"]),
+    (f"{PROJECT}Tests", [PROJECT, "RESTServiceContent", TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
+    ("RESTServiceContentTests", [PROJECT, "RESTServiceContent", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("URLMacroTests", ["URLMacro"]),
-    ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport"]),
+    ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport", "swiftprng/Generators", "swiftprng/Sampling"]),
 ]
 
 # Executables a test target runs as child processes, by test target name, each by name from

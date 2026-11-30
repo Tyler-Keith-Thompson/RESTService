@@ -4,11 +4,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Synchronization
 import Testing
 import URLMacro
@@ -199,16 +201,19 @@ struct RESTServiceErrorTests {
         let methods: [HTTPRequest.Method] = [
             .get, .head, .post, .put, .patch, .delete, .options, .trace, try #require(HTTPRequest.Method("PURGE")),
         ]
-        let code = Gen.int(in: 0 ... codes.count - 1)
-        let method = Gen.int(in: 0 ... methods.count - 1)
+        // propertyCheck draws only each case's seed, which a failure reports; the case's values come
+        // from a SwiftPRNG generator with that seed, so the seed reproduces it on every platform, with
+        // `seeds` set to `Gen<UInt64>.always(<seed>)`.
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         await withTestContainer {
             let url = #URL("https://example.com/users")
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 100, input: code, method) { code, method in
-                let method = methods[method]
-                let expectedCode = codes[code]
+            await propertyCheck(count: 100, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                let method = methods[generator.integer(in: 0 ..< methods.count)]
+                let expectedCode = codes[generator.integer(in: 0 ..< codes.count)]
                 let session = URLSession.stubbed(NetworkStub(url, method: method, fail: URLError(expectedCode)))
                 let configuration = RESTServiceConfiguration(session: session)
                 let sut = Container.RESTService(configuration)

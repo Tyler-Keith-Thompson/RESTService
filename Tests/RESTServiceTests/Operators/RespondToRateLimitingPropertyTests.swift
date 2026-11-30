@@ -7,6 +7,10 @@
 // one that doesn't parse). A server wait longer than the maximum ends the walk; one of zero
 // retries at once the first time; without one, or after that, the fallback's next backoff is
 // waited. The walk stops at the response for a 2xx, or that status thrown as its class's error.
+// propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
+// come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
+// reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
+// set to `Gen<UInt64>.always(<seed>)`.
 
 import Afluent
 import Clocks
@@ -15,11 +19,13 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Generators
 import HTTPTypes
 import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import Sampling
 import Testing
 import URLMacro
 
@@ -74,20 +80,7 @@ struct RespondToRateLimitingPropertyTests {
         let maximumEffectiveWindow: Duration = .seconds(2_147_483_648)
         let fallbackInitialDelay: Duration = .seconds(2)
 
-        let serviceLimit = zip(Gen.int(in: 0 ... availableQuotas.count - 1), Gen.int(in: 0 ... effectiveWindows.count - 1))
-            .map { quota, window in ServiceLimitChoice(availableQuota: availableQuotas[quota], effectiveWindow: effectiveWindows[window]) }
-        let rateLimit = zip(Gen.int(in: 0 ... malformedMembers.count), serviceLimit.array(of: 1 ... 3))
-            .map { kind, serviceLimits -> (serviceLimits: [ServiceLimitChoice], malformedMember: String?)? in
-                kind == malformedMembers.count ? nil : (serviceLimits, malformedMembers[kind])
-            }
-        let answer = zip(Gen.int(in: 0 ... statuses.count - 1), Gen.int(in: 0 ... retryAfters.count - 1), rateLimit, Gen.int(in: 0 ... ages.count - 1))
-            .map { status, retryAfter, rateLimit, age in
-                Answer(status: statuses[status], retryAfter: retryAfters[retryAfter], rateLimit: rateLimit, age: ages[age])
-            }
-        let sequence = answer.array(of: 1 ... 6)
-        let retries = Gen.int(in: 0 ... 5)
-        let method = Gen.int(in: 0 ... methods.count - 1)
-        let maximumWait = Gen.int(in: 0 ... maximumWaits.count - 1)
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         await withTestContainer {
             let url = #URL("https://example.com/users")
             let clock = ImmediateClock()
@@ -95,9 +88,31 @@ struct RespondToRateLimitingPropertyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 
-            await propertyCheck(count: 100, input: sequence, retries, method, maximumWait) { sequence, retries, methodIndex, maximumWaitIndex in
-                let method = methods[methodIndex]
-                let maximumWait = maximumWaits[maximumWaitIndex]
+            await propertyCheck(count: 100, input: seeds) { seed in
+                var generator = Xoshiro256StarStar(seed: seed)
+                func serviceLimit() -> ServiceLimitChoice {
+                    ServiceLimitChoice(
+                        availableQuota: availableQuotas[generator.integer(in: 0 ..< availableQuotas.count)],
+                        effectiveWindow: effectiveWindows[generator.integer(in: 0 ..< effectiveWindows.count)]
+                    )
+                }
+                // No field for the last kind, else a field with that malformed member, if any.
+                func rateLimit() -> (serviceLimits: [ServiceLimitChoice], malformedMember: String?)? {
+                    let kind = generator.integer(in: 0 ... malformedMembers.count)
+                    let serviceLimits = (0 ..< generator.integer(in: 1 ... 3)).map { _ in serviceLimit() }
+                    return kind == malformedMembers.count ? nil : (serviceLimits, malformedMembers[kind])
+                }
+                let sequence = (0 ..< generator.integer(in: 1 ... 6)).map { _ in
+                    Answer(
+                        status: statuses[generator.integer(in: 0 ..< statuses.count)],
+                        retryAfter: retryAfters[generator.integer(in: 0 ..< retryAfters.count)],
+                        rateLimit: rateLimit(),
+                        age: ages[generator.integer(in: 0 ..< ages.count)]
+                    )
+                }
+                let retries = generator.integer(in: 0 ... 5)
+                let method = methods[generator.integer(in: 0 ..< methods.count)]
+                let maximumWait = maximumWaits[generator.integer(in: 0 ..< maximumWaits.count)]
                 // The session answers in order and repeats its last answer.
                 func answer(_ request: Int) -> Answer {
                     sequence[min(request - 1, sequence.count - 1)]
