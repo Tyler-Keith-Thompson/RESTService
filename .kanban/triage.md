@@ -104,10 +104,12 @@ its own configuration.
   a gap in swift-corelibs-foundation (URLCache storing nothing, say) is documented and tested
   rather than skipped. The template's minimums stand: macOS 15, iOS 18, tvOS 18, watchOS 11,
   visionOS 2.
+- D7. Encoding and decoding bodies (Codable, and any other content type through `ContentDecoder`
+  and `ContentEncoder`) is separate from the core (owner, REST-49: "Separate"). It lives in its own
+  module, `RESTServiceContent`, which callers import when they want it. The core sends and returns
+  bytes, and nothing in it depends on the content module.
 
 ## Open questions
-- Is Codable (JSON encoding and decoding of bodies) part of the core, or a separate module or
-  operator set?
 - Beyond data tasks, are streaming, upload and download tasks, background sessions or WebSockets
   in scope?
 - Auth: does RESTService own auth flows (token refresh, OAuth), or only typed `Authorization` and
