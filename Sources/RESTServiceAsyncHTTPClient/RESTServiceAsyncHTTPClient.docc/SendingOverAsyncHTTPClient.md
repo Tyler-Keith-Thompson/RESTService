@@ -58,7 +58,11 @@ piece at a time, and the client reads from the connection only as fast as the co
 body. A streamed request body is sent as it is read, with a `Content-Length` when its length is
 known and in chunks when it isn't. A redirect that would send it again isn't followed and is the
 answer, since the body has been read. Cancelling the work, or a consumer returning before the
-body's end, closes the connection.
+body's end, closes the connection. So
+``/RESTService/RESTService/upload(_:method:fromFile:requestModifier:)`` and
+``/RESTService/RESTService/download(_:method:to:requestModifier:)`` hold a chunk of the file in
+memory at a time on every platform, Linux included, and their progress arrives as each chunk is
+sent or received.
 
 ### Failures
 

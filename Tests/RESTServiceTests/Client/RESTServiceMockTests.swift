@@ -172,4 +172,46 @@ struct RESTServiceMockTests {
             verify(mock).streamRequest(.value(url), method: .value(.get), body: .any, requestModifier: .any, consumingResponse: anyCountingConsumer).called(.once)
         }
     }
+
+    @Test("A consumer's upload reaches the mock's upload, with no file to read")
+    func mockAnswersUpload() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/photos")
+            // No file is here: the mock answers without reading one.
+            let file = URL(fileURLWithPath: "/nonexistent/photo.jpg")
+            let expected = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .created), url: url)
+            let mock = MockRESTService()
+            given(mock)
+                .upload(.value(url), method: .value(.put), fromFile: .value(file), requestModifier: .any)
+                .willProduce { _, _, _, _ in DeferredTask { expected }.eraseToAnyUnitOfWork() }
+            Container.RESTService.register { _ in mock }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
+
+            let actual = try await sut.upload(url, method: .put, fromFile: file).execute()
+
+            #expect(actual == expected)
+            verify(mock).upload(.value(url), method: .value(.put), fromFile: .value(file), requestModifier: .any).called(.once)
+        }
+    }
+
+    @Test("A consumer's download reaches the mock's download, with no file written")
+    func mockAnswersDownload() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/export")
+            // No directory is here: the mock answers without writing a file.
+            let destination = URL(fileURLWithPath: "/nonexistent/export.csv")
+            let expected = RESTServiceDownloadResponse(response: HTTPResponse(status: .ok), url: url, fileURL: destination)
+            let mock = MockRESTService()
+            given(mock)
+                .download(.value(url), method: .value(.get), to: .value(destination), requestModifier: .any)
+                .willProduce { _, _, _, _ in DeferredTask { expected }.eraseToAnyUnitOfWork() }
+            Container.RESTService.register { _ in mock }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
+
+            let actual = try await sut.download(url, to: destination).execute()
+
+            #expect(actual == expected)
+            verify(mock).download(.value(url), method: .value(.get), to: .value(destination), requestModifier: .any).called(.once)
+        }
+    }
 }

@@ -26,9 +26,10 @@ docs/agents/                     How-tos for one kind of change each, linked fro
 Within a module, files sit in folders by area, as in Afluent: never loose at the top of
 `Sources/<Module>` or `Tests/<Module>Tests`. A test file sits in the folder that mirrors its
 subject's. RESTService's areas are `Client/`, `Errors/`, `Operators/`, `Pagination/`,
-`Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/`, `Transport/`, which holds the
-transport protocol, and `HeaderFields/`, which has a folder for each family of fields, holding
-that family's `Malformed…` error. A transport module (RESTServiceURLSession,
+`Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/`, `Files/`, which reads and writes
+transferred files, `Progress/`, `Transport/`, which holds the transport protocol, and
+`HeaderFields/`, which has a folder for each family of fields, holding that family's `Malformed…`
+error. A transport module (RESTServiceURLSession,
 RESTServiceAsyncHTTPClient) has `Transport/`, `Registrations/` and `Client/` (the configuration
 initializer it adds); its tests add `Examples/` for its DocC articles' examples and
 `TestSupport/` for its fixture and the fixture's own tests. RESTServiceAsyncHTTPClientTests keeps

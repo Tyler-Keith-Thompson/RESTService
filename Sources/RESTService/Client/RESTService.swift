@@ -51,7 +51,8 @@ import Mockable
 /// request modifier throws.
 ///
 /// To mock the client, stub ``request(_:method:body:requestModifier:)`` alone: the named methods
-/// call it, so a consumer's `get` or `post` reaches the stub.
+/// call it, so a consumer's `get` or `post` reaches the stub. A streamed request, an upload and a
+/// download each have a requirement of their own to stub.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTService: Sendable {
     // It changes an HTTPRequest, the transport-neutral request, so header fields are typed
@@ -202,4 +203,92 @@ public protocol RESTService: Sendable {
         requestModifier: @escaping RequestModifier,
         consumingResponse: @escaping @Sendable (RESTServiceStreamedResponse) async throws -> Output
     ) -> any AsynchronousUnitOfWork<Output>
+
+    // A requirement of its own, rather than an extension method built on streamRequest, so a mock
+    // answers an upload with no file to read: the client looks at the file before it calls
+    // streamRequest, so a mock of streamRequest alone would still need one on disk. Named after
+    // URLSession's and Alamofire's `upload(…fromFile:)`, with Alamofire's POST by default.
+    /// A request with `method` to `url` whose body is the file at `fileURL`, read from disk as it
+    /// is sent.
+    ///
+    /// The file is read a chunk at a time, so it never sits in memory whole, and the request
+    /// carries a `Content-Length` of the file's size when the work runs. Each execution opens the
+    /// file again, so a retry sends it whole. The response's body is collected, as
+    /// ``request(_:method:body:requestModifier:)`` collects it.
+    ///
+    /// ```swift
+    /// let output = try await client.upload(url, method: .put, fromFile: recording).execute()
+    /// ```
+    ///
+    /// The request is built, changed, checked and sent as
+    /// ``streamRequest(_:method:body:requestModifier:consumingResponse:)`` sends one. Read its
+    /// progress with ``Afluent/AsynchronousUnitOfWork/transferEvents()``.
+    ///
+    /// - Parameters:
+    ///   - url: The URL to send the request to, absolute or relative to the configuration's base
+    ///     URL.
+    ///   - method: The request's method.
+    ///   - fileURL: The file to send.
+    ///   - requestModifier: Runs on every execution, before the request is sent, as it does for
+    ///     ``request(_:method:body:requestModifier:)``.
+    /// - Returns: Work that sends the file each time it is executed, until it is cancelled, and
+    ///   gives a ``RESTServiceResponse``. It throws ``FileTransferError/fileReadNoSuchFile`` when
+    ///   there is no file at `fileURL`, and ``FileTransferError/fileReadUnknown`` when it isn't a
+    ///   regular file or can't be read, before anything is sent; the same errors when reading the
+    ///   file fails while it is sent, or it gets shorter; and what
+    ///   ``streamRequest(_:method:body:requestModifier:consumingResponse:)``'s work throws.
+    func upload(
+        _ url: URL,
+        method: HTTPRequest.Method,
+        fromFile fileURL: URL,
+        requestModifier: @escaping RequestModifier
+    ) -> any AsynchronousUnitOfWork<RESTServiceResponse>
+
+    // A requirement of its own, as `upload` is, so a mock answers a download without writing a
+    // file or needing a directory to write it in.
+    /// A request with `method` to `url` whose response's body is written to the file at
+    /// `destination` as it arrives.
+    ///
+    /// The body goes to disk a chunk at a time, so it never sits in memory whole. It is written to
+    /// a new file in the destination's directory and moved onto the destination once it has all
+    /// arrived, replacing any file there. Until then the destination is as it was, and a download
+    /// that fails, is cancelled or loses its connection removes what it wrote, so the destination
+    /// never holds part of a body.
+    ///
+    /// ```swift
+    /// let download = try await client.download(url, to: destination).execute()
+    /// ```
+    ///
+    /// A 2xx status writes the body. A 4xx or 5xx throws ``HTTPClientError`` or
+    /// ``HTTPServerError``, with the body's first 1 MiB, as
+    /// ``streamRequest(_:method:body:requestModifier:consumingResponse:)`` throws them, and writes
+    /// nothing. A 1xx or 3xx (a 304 Not Modified to a conditional request, or a redirect that
+    /// wasn't followed) writes nothing either, and gives a ``RESTServiceDownloadResponse`` whose
+    /// ``RESTServiceDownloadResponse/fileURL`` is `nil`.
+    ///
+    /// The request is built, changed, checked and sent as
+    /// ``streamRequest(_:method:body:requestModifier:consumingResponse:)`` sends one. Read its
+    /// progress with ``Afluent/AsynchronousUnitOfWork/transferEvents()``.
+    ///
+    /// - Parameters:
+    ///   - url: The URL to send the request to, absolute or relative to the configuration's base
+    ///     URL.
+    ///   - method: The request's method.
+    ///   - destination: The file to write the body to. Its directory must exist.
+    ///   - requestModifier: Runs on every execution, before the request is sent, as it does for
+    ///     ``request(_:method:body:requestModifier:)``.
+    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
+    ///   gives a ``RESTServiceDownloadResponse``. It throws
+    ///   ``FileTransferError/fileWriteUnknown`` when `destination` isn't a file URL or its
+    ///   directory can't be written to, before anything is sent, and when writing the body or
+    ///   moving it onto the destination fails; `CancellationError` when it is cancelled, even once
+    ///   the whole body has arrived, as long as the body hasn't been moved onto the destination;
+    ///   and what ``streamRequest(_:method:body:requestModifier:consumingResponse:)``'s work
+    ///   throws.
+    func download(
+        _ url: URL,
+        method: HTTPRequest.Method,
+        to destination: URL,
+        requestModifier: @escaping RequestModifier
+    ) -> any AsynchronousUnitOfWork<RESTServiceDownloadResponse>
 }

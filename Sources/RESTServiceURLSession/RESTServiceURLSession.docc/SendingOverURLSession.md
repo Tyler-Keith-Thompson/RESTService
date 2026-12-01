@@ -38,7 +38,12 @@ On Linux, swift-corelibs-foundation hands a response's bytes only to the delegat
 which the transport doesn't own, and reads an upload's stream only while bytes are already
 waiting in it, so the transport collects the request body before sending it and the response
 body before answering. The consumer gets the whole body as one chunk, and a connection lost
-partway throws before it runs.
+partway throws before it runs. The same holds for
+``/RESTService/RESTService/upload(_:method:fromFile:requestModifier:)`` and
+``/RESTService/RESTService/download(_:method:to:requestModifier:)``: on Linux the whole file passes
+through memory, an upload's progress counts the file as it is read into memory, and a download's
+progress arrives once, with the whole body. To keep large files out of memory on Linux, send over
+RESTServiceAsyncHTTPClient.
 
 A redirect that would send a streamed body again (a 307 or 308, or a 301 or 302 answering
 anything but a POST) isn't followed, since the body has been read, and is the answer. A redirect

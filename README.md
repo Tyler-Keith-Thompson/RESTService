@@ -11,6 +11,7 @@ Guides: [Choosing a transport](https://tyler-keith-thompson.github.io/RESTServic
 [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent),
 [Testing code that uses the client](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/testingcodethatusestheclient),
 [Streaming bodies](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/streamingbodies),
+[Uploading and downloading files](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/transferringfiles),
 [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits)
 and [Retrying transport failures](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/retryingtransportfailures).
 

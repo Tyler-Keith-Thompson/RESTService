@@ -87,6 +87,14 @@ of yours the response's head and its body as an `HTTPBody` to read a chunk at a 
 whole body has arrived, and takes a request body the same way. <doc:StreamingBodies> covers
 reading, sending, error statuses, cancellation and what each transport streams.
 
+### Uploading and downloading files
+
+``RESTService/upload(_:method:fromFile:requestModifier:)`` sends a file as a request's body and
+``RESTService/download(_:method:to:requestModifier:)`` writes a response's body to a file, each a
+chunk at a time. ``Afluent/AsynchronousUnitOfWork/transferEvents()`` turns any unit of work into a
+sequence of its progress, as ``TransferProgress`` values, and then its output.
+<doc:TransferringFiles> covers both, what a failed download leaves and showing progress.
+
 ### Handling error statuses
 
 A 4xx status throws ``HTTPClientError`` and a 5xx ``HTTPServerError``: the client error and
@@ -443,6 +451,7 @@ Container.RESTServiceLogger.register {
 - <doc:HandlingRateLimits>
 - <doc:RetryingTransportFailures>
 - <doc:StreamingBodies>
+- <doc:TransferringFiles>
 
 ### The client
 
@@ -481,6 +490,19 @@ Container.RESTServiceLogger.register {
 - ``RESTService/streamRequest(_:method:body:consumingResponse:)``
 - ``RESTServiceStreamedResponse``
 - ``RESTServiceTransport/stream(_:body:)``
+
+### Files and progress
+
+- ``RESTService/upload(_:method:fromFile:requestModifier:)``
+- ``RESTService/upload(_:method:fromFile:)``
+- ``RESTService/download(_:method:to:requestModifier:)``
+- ``RESTService/download(_:method:to:)``
+- ``RESTServiceDownloadResponse``
+- ``FileTransferError``
+- ``Afluent/AsynchronousUnitOfWork/transferEvents()``
+- ``TransferEventSequence``
+- ``TransferEvent``
+- ``TransferProgress``
 
 ### Methods without a body
 

@@ -42,8 +42,14 @@ struct _RESTService: RESTService {
         // known to be none; any other body may carry some.
         let carriesContent = body.map { $0.length != .known(0) } ?? false
         return exchange(url, method: method, carryingContent: carriesContent, requestModifier: requestModifier) { request in
-            let streamed = try await transport.stream(request, body: claim?.bodyToSend())
-            return try await consumingResponse(streamed.readingFailures(of: request).answering(request))
+            // Read here, in the execution, and carried by the bodies from here on: a transport may
+            // read the request's body in a task of its own, which a task-local doesn't reach.
+            // The response's body reports only once it is the consumer's, so an error status's
+            // body, which the client reads for the error, isn't counted as a download.
+            let reporter = TransferProgressReporter.current
+            let streamed = try await transport.stream(request, body: claim?.bodyToSend().reportingProgress(.upload, to: reporter))
+            let answered = try await streamed.readingFailures(of: request).answering(request)
+            return try await consumingResponse(answered.reportingProgress(to: reporter))
         }
     }
 
@@ -263,6 +269,12 @@ extension RESTServiceStreamedResponse {
     // 1 MiB: far more than an error explanation needs, and little enough to hold in memory for
     // as long as the error is kept.
     private static let errorBodyLimit = 1_048_576
+
+    // The response with a body that reports its download progress to `reporter`, if there is one.
+    fileprivate func reportingProgress(to reporter: TransferProgressReporter?) -> RESTServiceStreamedResponse {
+        guard reporter != nil else { return self }
+        return RESTServiceStreamedResponse(response: response, body: body.reportingProgress(.download, to: reporter), url: url)
+    }
 }
 
 extension HTTPBody {

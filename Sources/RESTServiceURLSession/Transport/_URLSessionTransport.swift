@@ -40,6 +40,22 @@ struct _URLSessionTransport: RESTServiceTransport {
     // (BodySource.swift:75-78), and has no bound stream pair to feed it (Stream.swift:311-323
     // compiles it out). So on Linux both bodies are collected: the request's before it is sent,
     // and the response's before this returns.
+    //
+    // Uploads from files and downloads to files take this path too, so on Linux a file passes
+    // through memory. swift-corelibs-foundation 6.4.3's file tasks can't stand in through a
+    // caller's session, for four reasons. Only `upload(for:fromFile:delegate:)` and
+    // `download(for:delegate:)` report progress to a delegate of ours (NativeProtocol.swift:130-185;
+    // a task made with `.callDelegate` reports to the session's, URLSession.swift:663-685), and
+    // both leave `task.delegate` unset, so a redirect goes to the caller's delegate or is followed
+    // with every field (HTTPURLProtocol.swift:474, URLSessionTask.swift:105-106), past
+    // RedirectDelegate. Given a download delegate, which is what reports progress, a download
+    // task writes each piece of the body to its file twice: once to report it
+    // (NativeProtocol.swift:143-147) and again through its file drain (NativeProtocol.swift:118-119,
+    // TransferState.swift:185-189). A download task served by a URLProtocol other than its own
+    // HTTP one never writes the file (URLSessionTask.swift:1314-1332) nor sets its location
+    // (NativeProtocol.swift:283-291 alone does), so `download(for:)` force-unwraps a nil location
+    // (URLSession.swift:849). And an upload task's file body (NativeProtocol.swift:382) never
+    // reaches such a protocol at all. Revisit when a release fixes these.
     func stream(_ request: HTTPRequest, body: HTTPBody?) async throws -> RESTServiceStreamedResponse {
         // A body known to be empty is no content, sent as no body, as `send` sends an empty one.
         let content = body.flatMap { $0.length == .known(0) ? nil : $0 }
