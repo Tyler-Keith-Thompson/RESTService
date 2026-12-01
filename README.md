@@ -6,6 +6,7 @@ RESTService is an HTTP client for Swift that supports every HTTP method and mode
 
 Guides: [Building a service with its own configuration](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/buildingaservice),
 [Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession),
+[Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient),
 [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent),
 [Testing code that uses the client](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/testingcodethatusestheclient),
 [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits)
@@ -30,6 +31,9 @@ Then add the transport you send with to your target. `RESTServiceURLSession` sen
     .product(name: "RESTServiceURLSession", package: "RESTService"),
 ]),
 ```
+
+On a server, or in code already on SwiftNIO, `RESTServiceAsyncHTTPClient` sends over an
+AsyncHTTPClient `HTTPClient` instead.
 
 ## Usage
 
@@ -71,6 +75,7 @@ client keeps the configuration it was built with.
 |---|---|
 | `RESTService` | The HTTP client and the transport protocol it sends through |
 | `RESTServiceURLSession` | The transport that sends over a `URLSession`, re-exporting `RESTService` (its own product) |
+| `RESTServiceAsyncHTTPClient` | The transport that sends over an AsyncHTTPClient `HTTPClient`, re-exporting `RESTService` (its own product, so only code that imports it builds SwiftNIO) |
 | `RESTServiceContent` | Response content decoded into `Decodable` values and `Encodable` request bodies, by media type (its own product) |
 | `URLMacro` | `#URL("…")`, a URL literal checked when the code compiles (its own product, so only code that imports it builds swift-syntax) |
 

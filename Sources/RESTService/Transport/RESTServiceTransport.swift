@@ -21,7 +21,9 @@ import Mockable
 /// against the base URL, the default header fields, the request modifier's changes, and the checks
 /// RFC 9110 sets for every transport.
 /// [RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession)
-/// sends over a `URLSession`. A test puts a `MockRESTServiceTransport`, which `@Mockable` makes in
+/// sends over a `URLSession`, and
+/// [RESTServiceAsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient)
+/// over an AsyncHTTPClient `HTTPClient`. A test puts a `MockRESTServiceTransport`, which `@Mockable` makes in
 /// debug builds, in the configuration to answer requests without a network.
 ///
 /// A transport has no opinion on the status: a 404 or a 503 is an answer it returns like a 200,

@@ -19,7 +19,9 @@ import HTTPTypes
 /// with an `Accept: application/json` field, through `transport`.
 ///
 /// [RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession)
-/// adds an initializer that takes a `URLSession` in place of the transport.
+/// adds an initializer that takes a `URLSession` in place of the transport, and
+/// [RESTServiceAsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient)
+/// one that takes an AsyncHTTPClient `HTTPClient`.
 public struct RESTServiceConfiguration: Sendable {
     /// The URL a request's URL resolves against when it has no scheme; `nil` for none.
     ///

@@ -64,6 +64,11 @@ PACKAGES = [
     # need, and 604 the newest release. Widen the upper bound when a new major ships and the plugin
     # passes on it (docs/agents/macros.md).
     ("swift-syntax", "https://github.com/swiftlang/swift-syntax", "range:600.0.0..<605.0.0"),
+    # The HTTP client RESTServiceAsyncHTTPClient sends over, on SwiftNIO.
+    ("async-http-client", "https://github.com/swift-server/async-http-client", "1.37.1"),
+    # The event loops and errors RESTServiceAsyncHTTPClient reads AsyncHTTPClient's failures
+    # through, and the HTTP/1 server its tests answer requests with.
+    ("swift-nio", "https://github.com/apple/swift-nio", "2.105.2"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -153,6 +158,8 @@ MODULES = [
     # a service imports the transport it sends with and gets the client too.
     ("RESTServiceURLSession", "Transports", "The transport that sends the client's requests over a `URLSession`, registered with DependencyInjection.",
      ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation"]),
+    ("RESTServiceAsyncHTTPClient", "Transports", "The transport that sends the client's requests over an AsyncHTTPClient `HTTPClient`, registered with DependencyInjection.",
+     ["RESTService", "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix"]),
     # Macros. A product of its own that RESTService doesn't depend on, so only an adopter who
     # imports it builds swift-syntax.
     ("URLMacro", "Macros", "`#URL(\"…\")`: a URL written as a string literal, checked when the code compiles.", ["URLMacros"]),
@@ -263,6 +270,7 @@ EXECUTABLES = [
 TEST_TARGETS = [
     (f"{PROJECT}Tests", [PROJECT, "RESTServiceContent", "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("RESTServiceURLSessionTests", [PROJECT, "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
+    ("RESTServiceAsyncHTTPClientTests", [PROJECT, "RESTServiceAsyncHTTPClient", TEST_SUPPORT, "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("RESTServiceContentTests", [PROJECT, "RESTServiceContent", "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("URLMacroTests", ["URLMacro"]),
     ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport", "swiftprng/Generators", "swiftprng/Sampling"]),

@@ -28,10 +28,12 @@ Within a module, files sit in folders by area, as in Afluent: never loose at the
 subject's. RESTService's areas are `Client/`, `Errors/`, `Operators/`, `Pagination/`,
 `Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/`, `Transport/`, which holds the
 transport protocol, and `HeaderFields/`, which has a folder for each family of fields, holding
-that family's `Malformed…` error. A transport module (RESTServiceURLSession) has `Transport/`,
-`Registrations/` and `Client/` (the configuration initializer it adds); its tests add
-`Examples/` for its DocC articles' examples and `TestSupport/` for the URLProtocol stub's own
-tests. Put a new file in its area's folder, or start a new folder when no area fits. Bazel's
+that family's `Malformed…` error. A transport module (RESTServiceURLSession,
+RESTServiceAsyncHTTPClient) has `Transport/`, `Registrations/` and `Client/` (the configuration
+initializer it adds); its tests add `Examples/` for its DocC articles' examples and
+`TestSupport/` for its fixture and the fixture's own tests. RESTServiceAsyncHTTPClientTests keeps
+its HTTP/1.1 server on a Unix domain socket there, since no other target links SwiftNIO. Put a
+new file in its area's folder, or start a new folder when no area fits. Bazel's
 `glob(["**/*.swift"])` and SwiftPM both read subfolders, so moving a file changes no build file.
 
 `Fuzz/` is a separate SwiftPM package of libFuzzer targets that Bazel ignores, built with a

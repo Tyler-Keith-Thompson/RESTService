@@ -46,6 +46,21 @@ let client = Container.RESTService(RESTServiceConfiguration(session: session))
 [Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
 covers what the session decides: redirects, cookies and caching.
 
+[RESTServiceAsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient)
+sends over an AsyncHTTPClient `HTTPClient`, for a server or other code on SwiftNIO. It re-exports
+RESTService too, and its initializer takes the `HTTPClient`, which has no default, as the caller
+shuts it down:
+
+```swift
+import RESTServiceAsyncHTTPClient
+
+let client = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+```
+
+[Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient)
+covers the client's lifetime, its timeouts and redirects, and testing against a server on a Unix
+domain socket.
+
 ### Changing a request
 
 Each method has a form that takes a ``RESTService/RequestModifier``: a closure that gets the
