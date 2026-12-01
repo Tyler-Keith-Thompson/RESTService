@@ -6,7 +6,7 @@ suspended or terminated, and pick up the ones that finished after a relaunch.
 ## Overview
 
 A background `URLSession` hands its transfers to the system, which carries them out whether or
-not the app is running. ``RESTServiceBackgroundSession`` offers that session's uploads and
+not the app is running. `RESTServiceBackgroundSession` offers that session's uploads and
 downloads as units of work, as the client offers its own. It is available on Apple platforms
 only, as Linux has no background sessions.
 
@@ -15,12 +15,12 @@ for its transfer and gives what the client's
 ``/RESTService/RESTService/upload(_:method:fromFile:requestModifier:)`` and
 ``/RESTService/RESTService/download(_:method:to:requestModifier:)`` give. A transfer that finishes
 after the app was terminated reaches the app the next time it makes the session, through
-``RESTServiceBackgroundSession/completedTransfers``.
+`RESTServiceBackgroundSession.completedTransfers`.
 
 ### Making the session
 
-Resolve a session from ``DependencyInjection/Container/RESTServiceBackgroundSession`` with a
-``BackgroundSessionConfiguration`` made from `URLSessionConfiguration.background(withIdentifier:)`.
+Resolve a session from `Container.RESTServiceBackgroundSession` with a
+`BackgroundSessionConfiguration` made from `URLSessionConfiguration.background(withIdentifier:)`.
 The system knows the session's transfers by its identifier, across launches. A process may have
 only one session for an identifier. The factory keeps one per identifier in each container, and
 every resolution in that container with that identifier reaches it, so resolve the session in one
@@ -40,7 +40,7 @@ extension Container {
 }
 ```
 
-``BackgroundSessionConfiguration/init(_:)`` throws ``NotBackgroundConfiguration`` for a
+`BackgroundSessionConfiguration.init(_:)` throws `NotBackgroundConfiguration` for a
 configuration with no identifier, such as `.default` or `.ephemeral`.
 
 Resolve the session when the app launches, so it exists to receive the transfers an earlier
@@ -48,7 +48,7 @@ launch started.
 
 ### Uploading and downloading
 
-``RESTServiceBackgroundSession/upload(_:method:fromFile:requestModifier:)`` hands the file to the
+`RESTServiceBackgroundSession.upload(_:method:fromFile:requestModifier:)` hands the file to the
 system, which reads it as it sends it. Leave the file in place until the upload has finished. The
 work gives a ``/RESTService/RESTServiceResponse`` with the response's body.
 
@@ -70,7 +70,7 @@ URL, and the request modifier adds every field. The system follows redirects its
 asking the app, so a redirect to another origin keeps the request's header fields, which the
 client's transports remove.
 
-``RESTServiceBackgroundSession/download(_:method:to:requestModifier:)`` has the system write the
+`RESTServiceBackgroundSession.download(_:method:to:requestModifier:)` has the system write the
 body to a file of its own. For a 2xx status, that file replaces whatever is at the destination, in
 one step, before the work hears of it. Any other status leaves the destination as it was: a 4xx or
 5xx throws ``/RESTService/HTTPClientError`` or ``/RESTService/HTTPServerError`` with the body's
@@ -104,7 +104,7 @@ cancels the transfer.
 
 The system may finish a transfer while the app is terminated. It then launches the app in the
 background, and the session, once the app makes it again, delivers the transfer to
-``RESTServiceBackgroundSession/completedTransfers``. Each ``BackgroundTransfer`` carries the
+`RESTServiceBackgroundSession.completedTransfers`. Each `BackgroundTransfer` carries the
 request it was sent as, the file it uploaded or the destination it downloaded to, and the result
 its work would have given, so the app tells transfers apart by their file. A download's file is
 already at its destination by then.
@@ -129,7 +129,7 @@ alone.
 
 When the session's transfers have events for the app, the system wakes or launches it and says
 so, then waits for the app to say it has handled them before suspending it again.
-``RESTServiceBackgroundSession/eventsDelivered()`` is work that finishes once the session has
+`RESTServiceBackgroundSession.eventsDelivered()` is work that finishes once the session has
 delivered those events. Resolving the session there makes it, if this launch hasn't yet.
 
 The app delegate's task and the scene's background task below run outside any container the app
@@ -177,11 +177,11 @@ When the session delivered the events before the work began, the work finishes a
 
 ### Testing code that uses the session
 
-``RESTServiceBackgroundSession`` is `@Mockable`, so debug builds have a
+`RESTServiceBackgroundSession` is `@Mockable`, so debug builds have a
 `MockRESTServiceBackgroundSession`. Register it on
-``DependencyInjection/Container/RESTServiceBackgroundSession`` for every configuration with
+`Container.RESTServiceBackgroundSession` for every configuration with
 `register { _ in mock }`. To stand in for transfers from an earlier launch, give the mock's
-``RESTServiceBackgroundSession/completedTransfers`` a subscription to a subject the test sends
+`RESTServiceBackgroundSession.completedTransfers` a subscription to a subject the test sends
 them to:
 
 ```swift
@@ -211,7 +211,7 @@ func removesUploadedRecording() async throws {
 ```
 
 A test of the session itself resolves it with `useProduction()` and registers a `URLSession` on
-``DependencyInjection/Container/RESTServiceBackgroundURLSession``, which the session makes with the
+`Container.RESTServiceBackgroundURLSession`, which the session makes with the
 delegate its transfers report to. A background session can't run in a test, and takes no
 `URLProtocol`, so register an ephemeral session whose `URLProtocol` stubs the network, made with
 the delegate handed to the factory. A test can also keep that delegate and hand it a task from
