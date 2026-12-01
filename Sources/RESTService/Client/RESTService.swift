@@ -6,6 +6,9 @@
 @_exported import Afluent
 @_exported import Clocks
 @_exported import DependencyInjection
+// Event alone, the element of a ServerSentEventSequence, rather than the whole of SSEService's
+// EventStream module, as with HTTPBody below: its parser is the sequence's implementation.
+@_exported import struct EventStream.Event
 import Foundation
 @_exported import HTTPTypes
 import Mockable

@@ -84,6 +84,10 @@ public struct MediaType: HTTPFieldValue {
     /// the media type RFC 9110 §8.3 lets a recipient assume for content without a
     /// `Content-Type`.
     public static let applicationOctetStream = MediaType(uncheckedType: "application", subtype: "octet-stream", parameters: [])
+
+    /// `text/event-stream`, with no parameters: a stream of server-sent events (WHATWG HTML
+    /// §9.2.5), which is always UTF-8.
+    public static let textEventStream = MediaType(uncheckedType: "text", subtype: "event-stream", parameters: [])
 }
 
 extension MediaType {

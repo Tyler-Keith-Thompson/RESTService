@@ -73,6 +73,10 @@ PACKAGES = [
     # and written as, in the core and both transports, rather than a body type of our own or
     # one transport's.
     ("swift-openapi-runtime", "https://github.com/apple/swift-openapi-runtime", "1.13.4"),
+    # EventStream alone: the text/event-stream parser (WHATWG HTML §9.2.6) that a streamed
+    # response's server-sent events are read with. The package's reconnecting client and its
+    # transport aren't linked. A 0.x package, so patch releases only.
+    ("sseservice", "https://github.com/Tyler-Keith-Thompson/SSEService", "minor:0.0.20"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -153,7 +157,7 @@ MOCKING = "mockable/Mockable"
 MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured transport, registered with DependencyInjection.",
-     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime", "swift-parsing/Parsing"]),
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime", "swift-parsing/Parsing", "sseservice/EventStream"]),
     # Content. Body encoding and decoding, apart from the client: RESTService depends on no
     # Codable API, so a service that reads its bodies another way never imports this.
     ("RESTServiceContent", "Content", "Response content decoded into `Decodable` values and `Encodable` request bodies, each by its media type.",

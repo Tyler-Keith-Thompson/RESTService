@@ -60,6 +60,7 @@ use_repo(
     "swiftpkg_async_http_client",
     "swiftpkg_dependencyinjection",
     "swiftpkg_mockable",
+    "swiftpkg_sseservice",
     "swiftpkg_swift_clocks",
     "swiftpkg_swift_http_structured_headers",
     "swiftpkg_swift_http_types",

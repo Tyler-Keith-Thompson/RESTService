@@ -87,6 +87,15 @@ of yours the response's head and its body as an `HTTPBody` to read a chunk at a 
 whole body has arrived, and takes a request body the same way. <doc:StreamingBodies> covers
 reading, sending, error statuses, cancellation and what each transport streams.
 
+### Receiving server-sent events
+
+``RESTService/serverSentEvents(_:method:body:lastEventID:requestModifier:consumingEvents:)``
+reads a `text/event-stream` response as a ``ServerSentEventSequence`` of events, each given as
+soon as it arrives. Nothing reconnects on its own: the sequence's iterator holds the last event ID
+and reconnection time to resume with, sent back as a ``LastEventID``.
+<doc:ServerSentEvents> covers reading events, resuming a dropped stream and what each transport
+streams.
+
 ### Uploading and downloading files
 
 ``RESTService/upload(_:method:fromFile:requestModifier:)`` sends a file as a request's body and
@@ -451,6 +460,7 @@ Container.RESTServiceLogger.register {
 - <doc:HandlingRateLimits>
 - <doc:RetryingTransportFailures>
 - <doc:StreamingBodies>
+- <doc:ServerSentEvents>
 - <doc:TransferringFiles>
 
 ### The client
@@ -490,6 +500,16 @@ Container.RESTServiceLogger.register {
 - ``RESTService/streamRequest(_:method:body:consumingResponse:)``
 - ``RESTServiceStreamedResponse``
 - ``RESTServiceTransport/stream(_:body:)``
+
+### Server-sent events
+
+- ``RESTService/serverSentEvents(_:method:body:lastEventID:requestModifier:consumingEvents:)``
+- ``RESTServiceStreamedResponse/serverSentEvents(lastEventID:)``
+- ``ServerSentEventSequence``
+- ``NotEventStream``
+- ``LastEventID``
+- ``MalformedLastEventID``
+- ``MediaType/textEventStream``
 
 ### Files and progress
 
