@@ -22,6 +22,10 @@ How to add each kind of target or package to `scripts/modules.py`. After any cha
   label runs in the simulator alone already, so it isn't listed. A target in `PERFORMANCE_TESTS`
   too takes only its debug tests into the simulator; its `Performance/` tests stay on the Mac and
   Linux. A target that runs in the simulator alone can't be in `PERFORMANCE_TESTS`.
+  It needs the test host and the simulator settings in `.bazelrc`, which the app type and the
+  `--simulator` and `--ios` options ship (`just modules` refuses the table without them).
+  From the project template's checkout, `./template.py add <project> --simulator` brings them
+  without an app.
 - Run a test target in the watchOS, tvOS or visionOS simulator as well (the tests of a module that
   holds code under `#if os(watchOS)`, `os(tvOS)` or `os(visionOS)`): its name in
   `WATCH_SIMULATOR_TESTS`, `TVOS_SIMULATOR_TESTS` or `VISIONOS_SIMULATOR_TESTS`, then `just modules`.
@@ -55,8 +59,8 @@ How to add each kind of target or package to `scripts/modules.py`. After any cha
   checkout, `./template.py add <project> --tvos`, say.
 - Add an iOS app to this project: from the project template's checkout,
   `./template.py add <project> --ios` (after `just template-update`, if the stamp predates the
-  option). It brings `Apps/RESTService`, whose screens are iOS modules; the test host, the
-  simulator settings and `tools/ios.bzl` are here already (`--simulator`).
+  option). It brings `Apps/RESTService`, the test host, the simulator settings and `tools/ios.bzl`;
+  until then `just modules` refuses `IOS_MODULES` and simulator tests.
 - Give a test target an environment variable under `bazel test` (an integration test that runs
   only when `TEST_DATABASE_URL` is set, say): its name and the variables in `TEST_ENVIRONMENT`
   (`{"<Target>Tests": ["TEST_DATABASE_URL"]}`), then `just modules`. Bazel strips the test

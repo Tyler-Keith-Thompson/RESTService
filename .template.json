@@ -11,7 +11,7 @@
   "views": false,
   "examples": false,
   "ios": false,
-  "simulator": true,
+  "simulator": false,
   "watchos": false,
   "tvos": false,
   "visionos": false,

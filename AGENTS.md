@@ -14,9 +14,6 @@ Sources/<Module>/                One directory per module, each with a generated
 Sources/RESTService/             Umbrella module (@_exported imports) and the landing DocC catalog
 Plugins/<Plugin>/                SwiftPM command plugins (PLUGINS in scripts/modules.py); Bazel builds none
 Tests/<Module>Tests/             One test target per module; Performance/ holds speed-reliant tests
-tools/test_host/                 The empty app every simulator test runs inside, so windows get a scene, and their runner
-tools/ui_test/                   The runner every UI test (`ios_ui_test`) takes, or its pre-action for one's own: it uninstalls the app first
-tools/docc_platforms/            The DocC rules' test: a UIKit-only type reaches an archive through its iOS symbol graph
 Tests/RESTServiceTests/Examples/ The README's and DocC articles' examples, verbatim
 Tests/RESTServiceTestSupport/    Shared test fixtures (data only)
 scripts/modules.py               The module graph
@@ -91,11 +88,6 @@ Every shell command gets a timeout. macOS has no `timeout`; use
 - Run suites through Bazel, not `swift test --filter`.
 - First-party warnings are errors (`tools/swift_rules.bzl`); dependencies build quietly. Fix the
   warning, never suppress it. DocC's are too: `just docs` fails on a link that doesn't resolve.
-- On a Mac, each module's DocC archive also takes its symbol graph for every platform in
-  `DOCS_PLATFORMS` (`scripts/modules.py`), built for that platform's devices, so code under
-  `#if canImport(UIKit)` or `#if os(watchOS)` gets a page and links to it resolve. Linux documents
-  the host's API alone.
-  That's why the DocC workflow runs on macOS.
 - CI's Bazel jobs run in the project template's `swift-bazel` image: a new `.bazelversion` or
   Swift needs a new tag of it (`docs/agents/swift-version.md`).
 - Exit tests (`#expect(processExitsWith:)`) go in files of their own, apart from the other tests.
@@ -148,7 +140,6 @@ Watch for these:
 | Any library code | `bazel test` for every target in `bazel query 'rdeps(//Tests/..., //Sources/X)'`, then `just test-release` |
 | `scripts/modules.py` | `just modules`, `just test` (which runs `//:package_swift_test`), `just spm` |
 | A fuzzed module | `just fuzz-regress` |
-| Public API under `#if` for a platform, `DOCS_PLATFORMS`, or `tools/docc.bzl` | `just docs` on a Mac, which builds every platform's symbol graph |
 
 ### Pushing
 
