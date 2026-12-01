@@ -463,6 +463,10 @@ Container.RESTServiceLogger.register {
 - <doc:ServerSentEvents>
 - <doc:TransferringFiles>
 
+### Standards
+
+- <doc:StandardsConformance>
+
 ### The client
 
 - ``RESTService/RESTService``
