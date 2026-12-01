@@ -33,33 +33,12 @@ let output = try await client.get(url).execute()
 
 A transport is a product of its own, so an app builds only the HTTP stack it sends with.
 [RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession)
-sends over a `URLSession`. It re-exports RESTService, so its import is the only one a service
-needs, and it adds a configuration initializer that takes a session in place of the transport,
-`URLSession.shared` by default:
-
-```swift
-import RESTServiceURLSession
-
-let client = Container.RESTService(RESTServiceConfiguration(session: session))
-```
-
-[Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
-covers what the session decides: redirects, cookies and caching.
-
+sends over a `URLSession`, for apps on Apple platforms and tools on Linux.
 [RESTServiceAsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient)
-sends over an AsyncHTTPClient `HTTPClient`, for a server or other code on SwiftNIO. It re-exports
-RESTService too, and its initializer takes the `HTTPClient`, which has no default, as the caller
-shuts it down:
-
-```swift
-import RESTServiceAsyncHTTPClient
-
-let client = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
-```
-
-[Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient)
-covers the client's lifetime, its timeouts and redirects, and testing against a server on a Unix
-domain socket.
+sends over an AsyncHTTPClient `HTTPClient`, for a server or other code on SwiftNIO. Each re-exports
+RESTService, so its import is the only one a service needs, and adds a configuration initializer
+that takes a session or an `HTTPClient` in place of the transport. <doc:ChoosingATransport> says
+which to pick, how to configure each, what each caches and how tests replace it.
 
 ### Changing a request
 
@@ -451,6 +430,7 @@ Container.RESTServiceLogger.register {
 
 ### Essentials
 
+- <doc:ChoosingATransport>
 - <doc:BuildingAService>
 - <doc:TestingCodeThatUsesTheClient>
 - <doc:HandlingRateLimits>

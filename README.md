@@ -4,7 +4,8 @@ RESTService is an HTTP client for Swift that supports every HTTP method and mode
 
 [Documentation](https://tyler-keith-thompson.github.io/RESTService/documentation/)
 
-Guides: [Building a service with its own configuration](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/buildingaservice),
+Guides: [Choosing a transport](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/choosingatransport),
+[Building a service with its own configuration](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/buildingaservice),
 [Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession),
 [Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient),
 [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent),
@@ -23,8 +24,8 @@ dependencies: [
 ],
 ```
 
-Then add the transport you send with to your target. `RESTServiceURLSession` sends over a
-`URLSession` and brings the client with it:
+Then add the transport you send with to your target. Each brings the client with it. In an app,
+`RESTServiceURLSession` sends over a `URLSession`:
 
 ```swift
 .target(name: "MyApp", dependencies: [
@@ -32,8 +33,17 @@ Then add the transport you send with to your target. `RESTServiceURLSession` sen
 ]),
 ```
 
-On a server, or in code already on SwiftNIO, `RESTServiceAsyncHTTPClient` sends over an
-AsyncHTTPClient `HTTPClient` instead.
+On a server, or in other code on SwiftNIO, `RESTServiceAsyncHTTPClient` sends over an
+AsyncHTTPClient `HTTPClient`:
+
+```swift
+.target(name: "MyServer", dependencies: [
+    .product(name: "RESTServiceAsyncHTTPClient", package: "RESTService"),
+]),
+```
+
+[Choosing a transport](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/choosingatransport)
+says which suits your code and how to configure and mock each.
 
 ## Usage
 
