@@ -33,7 +33,8 @@ struct ProblemDetailsTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let expectedType = #URL("https://example.com/probs/out-of-credit")
             let expectedInstance = #URL("https://store.example.com/account/12345/msgs/abc")
             let expectedStatus: HTTPResponse.Status = .forbidden
@@ -61,7 +62,8 @@ struct ProblemDetailsTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let expectedType = #URL("about:blank")
             let expectedStatus: HTTPResponse.Status = .serviceUnavailable
 
@@ -85,7 +87,8 @@ struct ProblemDetailsTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -105,7 +108,8 @@ struct ProblemDetailsTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func post() async throws {
                 _ = try await sut.post(url, body: Data("{}".utf8)).execute()

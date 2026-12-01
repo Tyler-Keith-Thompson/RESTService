@@ -4,61 +4,11 @@
 
 import AfluentTesting
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 import Logging
 import Mockable
 import RESTService
-import Synchronization
 import Testing
 import URLMacro
-
-// Testing code that uses the client, Stubbing the network: from here to the end of
-// `StubURLProtocol`.
-/// Answers every request from canned responses, by URL, and makes no real request.
-final class StubURLProtocol: URLProtocol {
-    struct Response: Sendable {
-        var status: Int = 200
-        var headerFields: [String: String] = [:]
-        var body = Data()
-    }
-
-    private static let responses = Mutex<[URL: [Response]]>([:])
-
-    /// Answers requests for `url` with `responses` in order, the last one answering every request
-    /// after it.
-    static func stub(_ url: URL, with responses: Response...) {
-        self.responses.withLock { $0[url] = responses }
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        guard let url = request.url,
-              let response = Self.next(for: url),
-              let httpResponse = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: response.headerFields)
-        else {
-            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
-            return
-        }
-        client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: response.body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-
-    private static func next(for url: URL) -> Response? {
-        responses.withLock { responses in
-            guard let queued = responses[url], let first = queued.first else { return nil }
-            if queued.count > 1 { responses[url] = Array(queued.dropFirst()) }
-            return first
-        }
-    }
-}
 
 @Suite("Article examples: testing code that uses the client", .timeLimit(.minutes(1)))
 struct TestingExamplesTests {
@@ -77,7 +27,7 @@ struct TestingExamplesTests {
                     DeferredTask { RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: url) }.eraseToAnyUnitOfWork()
                 }
             Container.RESTService.register { _ in mock }
-            Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
+            Container.gitHubTransport.register { MockRESTServiceTransport() }
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
             let sut = Container.gitHubService()
@@ -108,7 +58,7 @@ struct TestingExamplesTests {
                     DeferredTask { throw notFound }.eraseToAnyUnitOfWork()
                 }
             Container.RESTService.register { _ in mock }
-            Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
+            Container.gitHubTransport.register { MockRESTServiceTransport() }
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
             let sut = Container.gitHubService()
@@ -126,17 +76,26 @@ struct TestingExamplesTests {
     @Test("The list follows the Link field's next page until there is none")
     func listFollowsPages() async throws {
         try await withTestContainer {
-            let first = #URL("https://api.github.com/users/stubbed-pages/repos")
-            let second = #URL("https://api.github.com/users/stubbed-pages/repos?page=2")
-            StubURLProtocol.stub(first, with: .init(
-                headerFields: ["Content-Type": "application/json", "Link": #"<https://api.github.com/users/stubbed-pages/repos?page=2>; rel="next""#],
-                body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8)
-            ))
-            StubURLProtocol.stub(second, with: .init(headerFields: ["Content-Type": "application/json"], body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.protocolClasses = [StubURLProtocol.self]
-            let session = URLSession(configuration: configuration)
-            Container.gitHubSession.register { session }
+            let first = #URL("https://api.github.com/users/octocat/repos")
+            let second = #URL("https://api.github.com/users/octocat/repos?page=2")
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .send(.matching { $0.path == "/users/octocat/repos" }, body: .any)
+                .willReturn(RESTServiceResponse(
+                    data: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8),
+                    response: HTTPResponse(status: .ok, headerFields: [
+                        .contentType: "application/json",
+                        WebLinks.fieldName: #"<https://api.github.com/users/octocat/repos?page=2>; rel="next""#,
+                    ]),
+                    url: first
+                ))
+                .send(.matching { $0.path == "/users/octocat/repos?page=2" }, body: .any)
+                .willReturn(RESTServiceResponse(
+                    data: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8),
+                    response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]),
+                    url: second
+                ))
+            Container.gitHubTransport.register { transport }
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
             Container.RESTService.useProduction()
@@ -145,9 +104,10 @@ struct TestingExamplesTests {
             let expected = [Repository(name: "one", stargazersCount: 1), Repository(name: "two", stargazersCount: 2)]
             let sut = RepositoryList()
 
-            let actual = try await sut.repositories(of: "stubbed-pages")
+            let actual = try await sut.repositories(of: "octocat")
 
             #expect(actual == expected)
+            verify(transport).send(.any, body: .value(nil)).called(2)
         }
     }
 
@@ -156,17 +116,19 @@ struct TestingExamplesTests {
     @Test("A 429 is sent again once the clock passes its Retry-After")
     func waitsOutRetryAfter() async throws {
         try await withTestContainer {
-            let url = #URL("https://api.github.com/users/rate-limited/repos")
-            StubURLProtocol.stub(
-                url,
-                with: .init(status: 429, headerFields: ["Retry-After": "30"]),
-                .init(headerFields: ["Content-Type": "application/json"], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))
-            )
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.protocolClasses = [StubURLProtocol.self]
-            let session = URLSession(configuration: configuration)
+            let url = #URL("https://api.github.com/users/octocat/repos")
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .send(.any, body: .any)
+                .willReturn(RESTServiceResponse(data: Data(), response: HTTPResponse(status: .tooManyRequests, headerFields: [.retryAfter: "30"]), url: url))
+                .send(.any, body: .any)
+                .willReturn(RESTServiceResponse(
+                    data: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8),
+                    response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]),
+                    url: url
+                ))
             let clock = TestClock()
-            Container.gitHubSession.register { session }
+            Container.gitHubTransport.register { transport }
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
             Container.RESTService.useProduction()
@@ -174,7 +136,7 @@ struct TestingExamplesTests {
             Container.RESTServiceClock.register { AnyClock(clock) }
             let expected = [Repository(name: "one", stargazersCount: 1)]
             let sut = Container.gitHubService()
-            let listing = Task { try await sut.repositories(of: "rate-limited").reduce([], +) }
+            let listing = Task { try await sut.repositories(of: "octocat").reduce([], +) }
             // The wait has begun once the clock holds a sleep.
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -182,6 +144,37 @@ struct TestingExamplesTests {
             let actual = try await listing.value
 
             #expect(actual == expected)
+        }
+    }
+
+    // Testing code that uses the client, Mocking the transport: from here to the end of
+    // `offlineThrowsNotSent()`.
+    @Test("A repository read while offline throws transportFailed(.notSent), carrying the request")
+    func offlineThrowsNotSent() async throws {
+        await withTestContainer {
+            let sent = HTTPRequest(
+                method: .get,
+                scheme: "https",
+                authority: "api.github.com",
+                path: "/repos/apple/swift",
+                headerFields: [.accept: "application/vnd.github+json"]
+            )
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .send(.any, body: .any)
+                .willThrow(TransportFailure.notSent)
+            Container.gitHubTransport.register { transport }
+            Container.gitHubAuthorization.register { nil }
+            Container.gitHubService.useProduction()
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.gitHubService()
+
+            func execute() async throws {
+                _ = try await sut.repository(owner: "apple", name: "swift").execute()
+            }
+
+            await #expect(throws: RESTServiceError.transportFailed(.notSent, request: sent)) { try await execute() }
         }
     }
 }

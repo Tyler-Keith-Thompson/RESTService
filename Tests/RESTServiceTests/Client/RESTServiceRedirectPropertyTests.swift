@@ -58,7 +58,8 @@ struct RESTServiceRedirectPropertyTests {
                     NetworkStub(requested, to: location),
                     NetworkStub(location, respond: StubbedResponse())
                 )
-                let configuration = RESTServiceConfiguration(headerFields: [apiKey: "kept", .authorization: "kept"], session: session)
+                Container.RESTServiceURLSessionTransport.useProduction()
+                let configuration = RESTServiceConfiguration(headerFields: [apiKey: "kept", .authorization: "kept"], transport: Container.RESTServiceURLSessionTransport(session))
                 let sut = Container.RESTService(configuration)
 
                 _ = try await sut.get(requested) { request in
@@ -109,7 +110,8 @@ struct RESTServiceRedirectPropertyTests {
                     NetworkStub(requested, method: method, redirect: status, to: location),
                     NetworkStub(location, method: redirectedMethod, respond: StubbedResponse())
                 )
-                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+                Container.RESTServiceURLSessionTransport.useProduction()
+                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
                 _ = try await sut.request(requested, method: method, body: nil) { request in
                     var request = request

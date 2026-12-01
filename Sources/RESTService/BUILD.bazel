@@ -3,7 +3,7 @@
 load("//tools:docc.bzl", "docc_archive")
 load("//tools:swift_rules.bzl", "swift_library")
 
-# The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.
+# The HTTP client: requests as Afluent units of work over a configured transport, registered with DependencyInjection.
 swift_library(
     name = "RESTService",
     srcs = glob(["**/*.swift"]),

@@ -1,11 +1,8 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 import HTTPTypes
 
 /// What the requests a client sends share: the URL their relative URLs resolve against, the
-/// header fields they start with, and the session they go over.
+/// header fields they start with, and the transport that sends them.
 ///
 /// Pass one to ``DependencyInjection/Container/RESTService`` to build a client that uses it:
 ///
@@ -13,17 +10,20 @@ import HTTPTypes
 /// let configuration = RESTServiceConfiguration(
 ///     baseURL: URL(string: "https://api.example.com/v1/"),
 ///     headerFields: [.accept: "application/json"],
-///     session: URLSession(configuration: .ephemeral)
+///     transport: transport
 /// )
 /// let client = Container.RESTService(configuration)
 /// ```
 ///
 /// A GET to `URL(string: "users")` from that client goes to `https://api.example.com/v1/users`
-/// with an `Accept: application/json` field, over the ephemeral session.
+/// with an `Accept: application/json` field, through `transport`.
 ///
-/// Configurations are equal when their base URLs and header fields are equal and they use the
-/// same session object.
-public struct RESTServiceConfiguration: Sendable, Hashable {
+/// Configurations are equal when their base URLs and header fields are equal and their transports
+/// are: by value for a `Hashable` transport, by identity for a class, and by type for any other.
+/// A configuration with no transport equals only one with no transport.
+/// Two configurations with transports from ``DependencyInjection/Container/RESTServiceURLSessionTransport``
+/// are equal when the transports send over the same session.
+public struct RESTServiceConfiguration: Sendable {
     /// The URL a request's URL resolves against when it has no scheme; `nil` for none.
     ///
     /// A URL without a scheme is a relative reference, resolved as RFC 3986 §5.2 describes, so the
@@ -53,54 +53,64 @@ public struct RESTServiceConfiguration: Sendable, Hashable {
     /// The request modifier receives them in the `HTTPRequest`, so a field it sets with the same
     /// name replaces the default, and one it removes isn't sent.
     ///
-    /// The session follows redirects itself. RFC 9110 §15.4 says a client following one SHOULD
-    /// remove "Resource-specific header fields, including (but not limited to) Referer, Origin,
-    /// Authorization, and Cookie", and should consider removing the fields the caller added "where
-    /// there are security implications". So a redirect to an origin other than that of the URL
-    /// that answered with it loses every field the request was sent with (the defaults and the
-    /// request modifier's alike) and any `Authorization`, `Proxy-Authorization` or `Cookie`,
-    /// whatever set it. The fields that describe the content a 307 or 308 resends stay:
-    /// `Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Location`,
-    /// `Content-Length`, `Digest` and `Last-Modified`. The session then adds the fields it adds to
-    /// any request, such as `User-Agent` and `Accept-Encoding`, and on Apple platforms the cookies
-    /// its `httpCookieStorage` holds for the new URL, unless its configuration sets
-    /// `httpShouldSetCookies` to `false`. A removed field stays removed through later redirects,
-    /// even one back to the base's origin.
-    ///
-    /// A redirect within the origin keeps what the session keeps. On Apple platforms that is every
-    /// field but `Authorization` and `Proxy-Authorization`, which URLSession removes from every
-    /// redirect. On Linux it is every field. A `Cookie` the request set itself is sent rather than
-    /// the cookies the session's cookie storage holds, until a redirect leaves the origin. On
-    /// Linux the first request is the exception: when the storage holds cookies for its URL,
-    /// swift-corelibs-foundation sends those instead of the request's own, unless the session's
-    /// configuration sets `httpShouldSetCookies` to `false`.
-    ///
-    /// RFC 9110 §15.4 says that when a redirect changes the method to GET or HEAD, the client
-    /// removes "content-specific header fields". So a redirect that makes a GET (a 303, or a 301
-    /// or 302 answering a POST) sends no body, and none of `Content-Type`, `Content-Encoding`,
-    /// `Content-Language`, `Content-Location`, `Content-Length`, `Digest` or `Last-Modified`. A 307
-    /// or 308 keeps the method, the body and those fields. On Linux, swift-corelibs-foundation
-    /// resends a 307 or 308 with the fields but an empty body, because it drops the body from
-    /// every redirect it follows, whatever request the delegate returns. So the body reaches a
-    /// 307's or 308's new URL only on Apple platforms.
-    ///
-    /// On every platform, the session's own delegate still decides whether a redirect is
-    /// followed, and receives the request with the fields removed.
+    /// A transport that follows redirects decides which fields a redirect keeps;
+    /// ``DependencyInjection/Container/RESTServiceURLSessionTransport`` lists what its redirects keep.
     public var headerFields: HTTPFields
-    /// The session requests are sent over.
-    public var session: URLSession
+    /// The transport that sends requests and returns their answers; `nil` sends with the
+    /// URLSession transport over `URLSession.shared`.
+    ///
+    /// With `nil`, ``DependencyInjection/Container/RESTService`` resolves the transport from
+    /// ``DependencyInjection/Container/RESTServiceURLSessionTransport`` as it builds the client, so
+    /// a transport registered on that factory sends the client's requests.
+    public var transport: (any RESTServiceTransport)?
 
-    /// A configuration with `baseURL`, `headerFields` and `session`.
+    /// A configuration with `baseURL`, `headerFields` and `transport`.
     ///
     /// - Parameters:
     ///   - baseURL: The URL relative URLs resolve against; none by default, so a URL without a
     ///     scheme can't be sent.
     ///   - headerFields: The header fields a request to the base URL's origin starts with, or
     ///     every request when there is no base URL; none by default.
-    ///   - session: The session requests are sent over; `URLSession.shared` by default.
-    public init(baseURL: URL? = nil, headerFields: HTTPFields = [:], session: URLSession = .shared) {
+    ///   - transport: The transport that sends requests; `nil` by default, which sends with the
+    ///     URLSession transport over `URLSession.shared`.
+    public init(
+        baseURL: URL? = nil,
+        headerFields: HTTPFields = [:],
+        transport: (any RESTServiceTransport)? = nil
+    ) {
         self.baseURL = baseURL
         self.headerFields = headerFields
-        self.session = session
+        self.transport = transport
+    }
+}
+
+// Hashable because DependencyInjection's parameterized factories take a Hashable parameter, and
+// this is `Container.RESTService`'s. A transport isn't required to be Hashable, so a Mockable mock
+// (a class) conforms without help; it is compared by value when it is, by identity when it is a
+// class, and otherwise by type, which keeps equality reflexive for every transport.
+extension RESTServiceConfiguration: Hashable {
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.baseURL == rhs.baseURL && lhs.headerFields == rhs.headerFields && lhs.transportIdentity == rhs.transportIdentity
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(baseURL)
+        hasher.combine(headerFields)
+        hasher.combine(transportIdentity)
+    }
+}
+
+extension RESTServiceConfiguration {
+    // `nil` when there is no transport, so a configuration without one equals only another
+    // without one: the transport it gets is resolved when a client is built, not here.
+    fileprivate var transportIdentity: AnyHashable? {
+        guard let transport else { return nil }
+        if let hashable = transport as? any Hashable {
+            return AnyHashable(hashable)
+        }
+        if type(of: transport) is AnyClass {
+            return AnyHashable(ObjectIdentifier(transport as AnyObject))
+        }
+        return AnyHashable(ObjectIdentifier(type(of: transport)))
     }
 }

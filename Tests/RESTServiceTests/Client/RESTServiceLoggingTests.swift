@@ -33,14 +33,15 @@ struct RESTServiceLoggingTests {
     func sentRequestLogsDebug() async throws {
         try await withTestContainer {
             let url = #URL("https://sent.example.com/users/42?email=ada%40example.com")
-            let expectedMessages: [String] = ["Sending request"]
+            let expectedMessages: [String] = ["Handing request to transport"]
             let expectedLevels: [Logger.Level] = [.debug]
             let expectedMetadata: Logger.Metadata = ["method": "GET", "host": "sent.example.com"]
             let logs = RecordedLogs()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.get(url).execute()
 
@@ -55,14 +56,15 @@ struct RESTServiceLoggingTests {
     func errorStatusLogsNotice() async throws {
         await withTestContainer {
             let url = #URL("https://error-status.example.com/users/42")
-            let expectedMessages: [String] = ["Sending request", "Request answered with an error status"]
+            let expectedMessages: [String] = ["Handing request to transport", "Request answered with an error status"]
             let expectedLevels: [Logger.Level] = [.debug, .notice]
             let expectedMetadata: Logger.Metadata = ["method": "GET", "host": "error-status.example.com", "status": "404"]
             let logs = RecordedLogs()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound)))
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -80,19 +82,20 @@ struct RESTServiceLoggingTests {
     func transportFailureLogsNotice() async throws {
         await withTestContainer {
             let url = #URL("https://transport.example.com/users")
-            let expectedMessages: [String] = ["Sending request", "Request failed"]
+            let expectedMessages: [String] = ["Handing request to transport", "Request failed"]
             let expectedLevels: [Logger.Level] = [.debug, .notice]
             let expectedMetadata: Logger.Metadata = [
                 "method": "GET",
                 "host": "transport.example.com",
                 "error": "transportFailed",
-                "code": "\(URLError.Code.timedOut.rawValue)",
+                "failure": "timedOut",
             ]
             let logs = RecordedLogs()
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -110,14 +113,15 @@ struct RESTServiceLoggingTests {
     func cancellationIsNotLoggedAsAnError() async throws {
         try await withTestContainer {
             let url = #URL("https://cancelled-in-flight.example.com/users")
-            let expectedMessages: [String] = ["Sending request", "Request cancelled"]
+            let expectedMessages: [String] = ["Handing request to transport", "Request cancelled"]
             let expectedLevels: [Logger.Level] = [.debug, .debug]
             let logs = RecordedLogs()
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let execution = Task { try await sut.get(url).execute() }
             try await gate.requestReceived()
 
@@ -144,7 +148,8 @@ struct RESTServiceLoggingTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func get() async throws {
                 _ = try await sut.get(url) {
@@ -184,7 +189,8 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceClock.register { AnyClock(clock) }
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             // The wait has begun once the clock holds a sleep; checkSuspension throws while it does.
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
@@ -205,9 +211,9 @@ struct RESTServiceLoggingTests {
         await withTestContainer {
             let url = #URL("https://gave-up.example.com/users")
             let expectedMessages: [String] = [
-                "Sending request", "Request answered with an error status",
+                "Handing request to transport", "Request answered with an error status",
                 "Retrying a rate-limited request",
-                "Sending request", "Request answered with an error status",
+                "Handing request to transport", "Request answered with an error status",
             ]
             let expectedLevels: [Logger.Level] = [.debug, .notice, .info, .debug, .notice]
             let expectedWait: Logger.MetadataValue = "fallback"
@@ -216,7 +222,8 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).respondToRateLimiting(retries: 1, fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()

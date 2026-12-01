@@ -100,7 +100,8 @@ struct HandlingRateLimitsExamplesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await profileWaitingOnce(at: url, from: client, clock: ImmediateClock())
 
@@ -121,7 +122,8 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await profile(at: url, from: client)
 
@@ -141,7 +143,8 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(TestClock()) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await profile(at: url, from: client)
@@ -166,7 +169,8 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await placeOrder(Data("{}".utf8), key: key, at: url, with: client)
 
@@ -189,7 +193,8 @@ struct HandlingRateLimitsExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await profile(at: url, from: client)
 

@@ -1,7 +1,7 @@
 # Testing code that uses the client
 
-Test a service built on RESTService with a mock client, or with the real client over a stubbed
-session, and control the waits with a test clock.
+Test a service built on RESTService with a mock client, or with the real client over a mock
+transport, and control the waits with a test clock.
 
 ## Overview
 
@@ -12,12 +12,12 @@ factory into its production resolver with `useProduction()`.
 
 There are two ways to replace the network. A mock client answers each request with the output or
 error the test gives it, which suits a test of how a service reads responses. The real client
-over a stubbed session runs everything the client does (request modifiers, default header fields,
-status errors and operators) and stubs only the transport.
+over a mock transport runs everything the client does (request modifiers, default header fields,
+status errors and operators) and replaces only the transport.
 
-The examples test the GitHub service of <doc:BuildingAService>. Their file imports `Foundation`,
-`Logging` (swift-log), `Mockable`, `RESTService`, `Synchronization`, `Testing` and
-`AfluentTesting`.
+The examples test the GitHub service of <doc:BuildingAService>, whose transport comes from a
+`gitHubTransport` factory. Their file imports `Foundation`, `Logging` (swift-log), `Mockable`,
+`RESTService`, `Testing` and `AfluentTesting`.
 
 ### Mocking the client
 
@@ -28,7 +28,8 @@ Register the mock on ``DependencyInjection/Container/RESTService`` for every con
 alone: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and the other named methods call it.
 `willProduce` builds new work for each call, so a call that is cancelled leaves the next one
 working. The mock's response carries the `Content-Type` a real one would, as the service's `decode`
-reads it.
+reads it. The service still builds its configuration, so the test registers a transport too,
+which the mock client never calls.
 
 ```swift
 @Test("A repository decodes from GitHub's JSON")
@@ -44,7 +45,7 @@ func decodesRepository() async throws {
                 DeferredTask { RESTServiceResponse(data: body, response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), url: url) }.eraseToAnyUnitOfWork()
             }
         Container.RESTService.register { _ in mock }
-        Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
+        Container.gitHubTransport.register { MockRESTServiceTransport() }
         Container.gitHubAuthorization.register { nil }
         Container.gitHubService.useProduction()
         let sut = Container.gitHubService()
@@ -84,7 +85,7 @@ func missingRepositoryThrows() async throws {
                 DeferredTask { throw notFound }.eraseToAnyUnitOfWork()
             }
         Container.RESTService.register { _ in mock }
-        Container.gitHubSession.register { URLSession(configuration: .ephemeral) }
+        Container.gitHubTransport.register { MockRESTServiceTransport() }
         Container.gitHubAuthorization.register { nil }
         Container.gitHubService.useProduction()
         let sut = Container.gitHubService()
@@ -98,62 +99,51 @@ func missingRepositoryThrows() async throws {
 }
 ```
 
-### Stubbing the network
+### Mocking the transport
 
-To run the real client, give it a `URLSession` whose configuration lists a `URLProtocol` subclass
-that answers requests itself. RESTService ships no stub, so the test target holds its own, such as
-this one, which answers by URL. Its responses are shared by every test in the process, so give
-each test URLs of its own.
+To run the real client, give it a mock transport. ``RESTServiceTransport`` is `@Mockable`, so
+debug builds of RESTService have a `MockRESTServiceTransport`. Stub
+``RESTServiceTransport/send(_:body:)``: it receives the request as the client sends it, after the
+base URL, the default header fields and the request modifier, and returns a
+``RESTServiceResponse`` whatever its status. The client throws ``HTTPClientError`` or
+``HTTPServerError`` for a 4xx or 5xx, as it does for a real transport's. Stubs for the same
+request answer in order, the last one answering every request after it, and `.matching` tells
+requests apart by their path, method or fields.
+
+To test a transport failure, throw a ``TransportFailure``, such as ``TransportFailure/notSent``.
+The client throws it as ``RESTServiceError/transportFailed(_:request:)``, carrying the request
+that failed:
 
 ```swift
-/// Answers every request from canned responses, by URL, and makes no real request.
-final class StubURLProtocol: URLProtocol {
-    struct Response: Sendable {
-        var status: Int = 200
-        var headerFields: [String: String] = [:]
-        var body = Data()
-    }
+@Test("A repository read while offline throws transportFailed(.notSent), carrying the request")
+func offlineThrowsNotSent() async throws {
+    await withTestContainer {
+        let sent = HTTPRequest(
+            method: .get,
+            scheme: "https",
+            authority: "api.github.com",
+            path: "/repos/apple/swift",
+            headerFields: [.accept: "application/vnd.github+json"]
+        )
+        let transport = MockRESTServiceTransport()
+        given(transport)
+            .send(.any, body: .any)
+            .willThrow(TransportFailure.notSent)
+        Container.gitHubTransport.register { transport }
+        Container.gitHubAuthorization.register { nil }
+        Container.gitHubService.useProduction()
+        Container.RESTService.useProduction()
+        Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+        let sut = Container.gitHubService()
 
-    private static let responses = Mutex<[URL: [Response]]>([:])
-
-    /// Answers requests for `url` with `responses` in order, the last one answering every request
-    /// after it.
-    static func stub(_ url: URL, with responses: Response...) {
-        self.responses.withLock { $0[url] = responses }
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        guard let url = request.url,
-              let response = Self.next(for: url),
-              let httpResponse = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: response.headerFields)
-        else {
-            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
-            return
+        func execute() async throws {
+            _ = try await sut.repository(owner: "apple", name: "swift").execute()
         }
-        client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: response.body)
-        client?.urlProtocolDidFinishLoading(self)
-    }
 
-    override func stopLoading() {}
-
-    private static func next(for url: URL) -> Response? {
-        responses.withLock { responses in
-            guard let queued = responses[url], let first = queued.first else { return nil }
-            if queued.count > 1 { responses[url] = Array(queued.dropFirst()) }
-            return first
-        }
+        await #expect(throws: RESTServiceError.transportFailed(.notSent, request: sent)) { try await execute() }
     }
 }
 ```
-
-A request no stub matches fails with `URLError(.resourceUnavailable)`, which the client throws as
-``RESTServiceError/transportFailed(_:request:)``. To test a transport failure on purpose, fail a request
-with the `URLError` the test needs, such as `URLError(.notConnectedToInternet)`.
 
 ### Resolving the real client
 
@@ -165,24 +155,37 @@ container. Its other dependencies need registrations too:
   `LogHandler` that records lets a test read the records.
 - ``DependencyInjection/Container/RESTServiceClock``, which `respondToRateLimiting` resolves when it
   is applied. An `ImmediateClock` from swift-clocks finishes every wait at once.
+- ``DependencyInjection/Container/RESTServiceURLSessionTransport``, which a client resolves over
+  `URLSession.shared` when it is built from a configuration with no transport. A
+  `MockRESTServiceTransport` registered with `register { _ in transport }` answers its requests.
 
-Every one of them can opt into production with `useProduction()` instead.
+Each can opt into production with `useProduction()` instead. For the transport, that sends real
+requests.
 
 ```swift
 @Test("The list follows the Link field's next page until there is none")
 func listFollowsPages() async throws {
     try await withTestContainer {
-        let first = #URL("https://api.github.com/users/stubbed-pages/repos")
-        let second = #URL("https://api.github.com/users/stubbed-pages/repos?page=2")
-        StubURLProtocol.stub(first, with: .init(
-            headerFields: ["Content-Type": "application/json", "Link": #"<https://api.github.com/users/stubbed-pages/repos?page=2>; rel="next""#],
-            body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8)
-        ))
-        StubURLProtocol.stub(second, with: .init(headerFields: ["Content-Type": "application/json"], body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        let session = URLSession(configuration: configuration)
-        Container.gitHubSession.register { session }
+        let first = #URL("https://api.github.com/users/octocat/repos")
+        let second = #URL("https://api.github.com/users/octocat/repos?page=2")
+        let transport = MockRESTServiceTransport()
+        given(transport)
+            .send(.matching { $0.path == "/users/octocat/repos" }, body: .any)
+            .willReturn(RESTServiceResponse(
+                data: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8),
+                response: HTTPResponse(status: .ok, headerFields: [
+                    .contentType: "application/json",
+                    WebLinks.fieldName: #"<https://api.github.com/users/octocat/repos?page=2>; rel="next""#,
+                ]),
+                url: first
+            ))
+            .send(.matching { $0.path == "/users/octocat/repos?page=2" }, body: .any)
+            .willReturn(RESTServiceResponse(
+                data: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8),
+                response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]),
+                url: second
+            ))
+        Container.gitHubTransport.register { transport }
         Container.gitHubAuthorization.register { nil }
         Container.gitHubService.useProduction()
         Container.RESTService.useProduction()
@@ -191,9 +194,10 @@ func listFollowsPages() async throws {
         let expected = [Repository(name: "one", stargazersCount: 1), Repository(name: "two", stargazersCount: 2)]
         let sut = RepositoryList()
 
-        let actual = try await sut.repositories(of: "stubbed-pages")
+        let actual = try await sut.repositories(of: "octocat")
 
         #expect(actual == expected)
+        verify(transport).send(.any, body: .value(nil)).called(2)
     }
 }
 ```
@@ -201,12 +205,19 @@ func listFollowsPages() async throws {
 `RepositoryList` resolves the service with `@Injected`, so it is made inside the test container,
 after the registrations, and so is every object that resolves a dependency when it is made.
 
+To run the real URLSession transport instead, opt `gitHubTransport` into production, or register
+it as a transport over a stubbed session, and also call
+`Container.RESTServiceURLSessionTransport.useProduction()`: `gitHubTransport` builds its transport
+from that factory, and the test stops as unregistered without it. A stubbed session's
+configuration lists a `URLProtocol` subclass that answers requests, as
+``DependencyInjection/Container/RESTServiceURLSessionTransport`` describes.
+
 ### Waiting on a test clock
 
 A test of a wait registers a `TestClock` from swift-clocks on
 ``DependencyInjection/Container/RESTServiceClock``, starts the work in a task, waits until the
 clock holds a sleep, then advances it past the `Retry-After`. Nothing is sent again until it
-does. A `Retry-After` date is measured from the stubbed response's `Date` field, so a test of one
+does. A `Retry-After` date is measured from the response's `Date` field, so a test of one
 gives the response both, and the wait is the time between them. AfluentTesting's `wait(until:timeout:)` polls on the real clock, so it never waits on the
 test clock it checks; add Afluent's `AfluentTesting` product to the test target for it.
 
@@ -214,17 +225,19 @@ test clock it checks; add Afluent's `AfluentTesting` product to the test target 
 @Test("A 429 is sent again once the clock passes its Retry-After")
 func waitsOutRetryAfter() async throws {
     try await withTestContainer {
-        let url = #URL("https://api.github.com/users/rate-limited/repos")
-        StubURLProtocol.stub(
-            url,
-            with: .init(status: 429, headerFields: ["Retry-After": "30"]),
-            .init(headerFields: ["Content-Type": "application/json"], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))
-        )
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        let session = URLSession(configuration: configuration)
+        let url = #URL("https://api.github.com/users/octocat/repos")
+        let transport = MockRESTServiceTransport()
+        given(transport)
+            .send(.any, body: .any)
+            .willReturn(RESTServiceResponse(data: Data(), response: HTTPResponse(status: .tooManyRequests, headerFields: [.retryAfter: "30"]), url: url))
+            .send(.any, body: .any)
+            .willReturn(RESTServiceResponse(
+                data: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8),
+                response: HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]),
+                url: url
+            ))
         let clock = TestClock()
-        Container.gitHubSession.register { session }
+        Container.gitHubTransport.register { transport }
         Container.gitHubAuthorization.register { nil }
         Container.gitHubService.useProduction()
         Container.RESTService.useProduction()
@@ -232,7 +245,7 @@ func waitsOutRetryAfter() async throws {
         Container.RESTServiceClock.register { AnyClock(clock) }
         let expected = [Repository(name: "one", stargazersCount: 1)]
         let sut = Container.gitHubService()
-        let listing = Task { try await sut.repositories(of: "rate-limited").reduce([], +) }
+        let listing = Task { try await sut.repositories(of: "octocat").reduce([], +) }
         // The wait has begun once the clock holds a sleep.
         try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 

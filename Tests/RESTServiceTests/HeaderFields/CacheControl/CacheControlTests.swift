@@ -425,7 +425,8 @@ struct CacheControlTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let expected = try CacheControl(received)
             let expectedMaxAge: UInt64 = 60
 
@@ -453,7 +454,8 @@ struct CacheControlTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let expected: String = "no-cache, max-stale=30"
 
             _ = try await sut.get(url) {
@@ -475,7 +477,8 @@ struct CacheControlTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let response = try await sut.get(url).execute().response
             let actual = try response.headerFields.value(CacheControl.self)
@@ -491,7 +494,8 @@ struct CacheControlTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.cacheControl: "max-age = 5"])))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let response = try await sut.get(url).execute().response
             func read() throws -> CacheControl? { try response.headerFields.value(CacheControl.self) }

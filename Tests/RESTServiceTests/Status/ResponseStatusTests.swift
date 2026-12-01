@@ -20,7 +20,8 @@ struct ResponseStatusTests {
         try await withTestContainer {
             let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expected)))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)

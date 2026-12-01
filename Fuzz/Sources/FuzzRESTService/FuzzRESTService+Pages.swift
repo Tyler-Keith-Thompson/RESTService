@@ -115,7 +115,7 @@ extension FuzzRESTService {
             }
             return StubProtocol.Answer(status: failing[request.page] ? 500 : 200, headerFields: field(request.page), body: Data("page \(request.page + 1)".utf8))
         })
-        let client = Container.RESTService(RESTServiceConfiguration(session: session))
+        let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
         let built = Attempts()
         let (requestsBefore, requestCount) = (sentBefore, requested.count)
         let sut = Pages(startingAt: first) { page in

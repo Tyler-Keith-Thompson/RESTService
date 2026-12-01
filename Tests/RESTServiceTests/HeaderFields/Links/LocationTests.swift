@@ -23,7 +23,8 @@ struct LocationTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let response = try await sut.post(url, body: Data("{}".utf8)).execute().response
 
@@ -51,7 +52,8 @@ struct LocationTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let response = try await sut.get(url).execute().response
 

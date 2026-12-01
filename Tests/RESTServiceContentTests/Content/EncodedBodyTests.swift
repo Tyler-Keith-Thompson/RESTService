@@ -53,7 +53,8 @@ struct EncodedBodyTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.post(url, body: account, encoder: encoder).execute()
 
@@ -81,7 +82,8 @@ struct EncodedBodyTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.put(url, body: account, encoder: encoder).execute()
             _ = try await sut.patch(url, body: account, encoder: encoder).execute()
@@ -104,7 +106,8 @@ struct EncodedBodyTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(headerFields: [.contentType: "text/plain"], session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(headerFields: [.contentType: "text/plain"], transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.post(url, body: account, encoder: JSONEncoder()) {
                 var request = $0
@@ -127,7 +130,8 @@ struct EncodedBodyTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             await #expect(throws: EncodingError.self) {
                 try await sut.post(url, body: notANumber, encoder: JSONEncoder()).execute()
@@ -149,7 +153,8 @@ struct EncodedBodyTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let work = sut.post(url, body: account, encoder: encoder)
             let before = session.receivedRequests.count
 
@@ -185,7 +190,7 @@ struct EncodedBodyTests {
                             count += 1
                             return count
                         }
-                        guard attempt > 2 else { throw URLError(.timedOut) }
+                        guard attempt > 2 else { throw RESTServiceError.transportFailed(.timedOut) }
                         return RESTServiceResponse(data: Data(), response: HTTPResponse(status: .created), url: url)
                     }
                     .eraseToAnyUnitOfWork()
@@ -233,7 +238,8 @@ struct EncodedBodyTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.post(url, body: body).execute()
 

@@ -70,7 +70,8 @@ struct DecodeTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"], body: body)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
 
@@ -121,7 +122,8 @@ struct DecodeTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "text/html; charset=utf-8"], body: body)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 try await sut.get(url).decode(type: Account.self, decoder: decoder).execute()
@@ -219,7 +221,8 @@ struct DecodeTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"], body: body)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -295,7 +298,8 @@ struct DecodeTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .noContent)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 try await sut.put(url, body: nil).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -343,7 +347,8 @@ struct DecodeTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound, headerFields: [.contentType: "application/json"], body: body)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = await #expect(throws: HTTPClientError.notFound) {
                 try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -357,11 +362,12 @@ struct DecodeTests {
     func transportFailurePassesThrough() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/accounts/1")
-            let expectedCode: URLError.Code = .notConnectedToInternet
+            let expectedFailure: TransportFailure = .notSent
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.notConnectedToInternet)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = await #expect(throws: RESTServiceError.self) {
                 try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -371,7 +377,7 @@ struct DecodeTests {
                 Issue.record("Expected transportFailed, got \(String(describing: actual))")
                 return
             }
-            #expect(error.code == expectedCode)
+            #expect(error == expectedFailure)
         }
     }
 

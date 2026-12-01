@@ -21,11 +21,12 @@ ended at. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError`` carryin
 the response, its body and that URL. When no response arrives, a ``RESTServiceError`` says why, and
 cancelled work throws `CancellationError`.
 The configuration holds a base URL that relative URLs resolve against, header fields requests
-start with, and the session requests go over. Each client keeps the configuration it was built
-with, so clients with different configurations work side by side.
+start with, and the ``RESTServiceTransport`` that sends them, which by default is
+``DependencyInjection/Container/RESTServiceURLSessionTransport`` over the shared session. Each client keeps
+the configuration it was built with, so clients with different configurations work side by side.
 
 ```swift
-let client = Container.RESTService(RESTServiceConfiguration(session: session))
+let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
 let output = try await client.get(url).execute()
 ```
 
@@ -123,9 +124,10 @@ do {
 ### When no response arrives
 
 A ``RESTServiceError`` is the reason a request gave no response.
-``RESTServiceError/transportFailed(_:request:)`` carries the session's `URLError`, whose `code` tells a
-timeout (`.timedOut`) from no network (`.notConnectedToInternet`), so a caller can retry the
-first and show the second. ``RESTServiceError/notHTTPResponse`` is an answer without a status, and
+``RESTServiceError/transportFailed(_:request:)`` carries a ``TransportFailure``, which tells a
+request that was never sent (``TransportFailure/notSent``, such as no network) from one that timed
+out (``TransportFailure/timedOut``) or lost its connection
+(``TransportFailure/connectionLost``), so a caller can show the first and retry the others. ``RESTServiceError/notHTTPResponse`` is an answer without a status, and
 ``RESTServiceError/invalidRequest`` a request that can't be sent. An error the request modifier
 throws reaches the caller unchanged. Cancelling the task that runs the work throws
 `CancellationError`, which Afluent's `retry` doesn't retry. To send a request again after a
@@ -136,8 +138,8 @@ transport failure, as far as RFC 9110 lets a client repeat it, apply
 ```swift
 do {
     _ = try await client.get(url).execute()
-} catch RESTServiceError.transportFailed(let error, _) where error.code == .notConnectedToInternet {
-    // Offline: show it rather than retrying.
+} catch RESTServiceError.transportFailed(.notSent, _) {
+    // Never sent, as when offline: show it rather than retrying.
 }
 ```
 
@@ -351,7 +353,7 @@ of its own that RESTService doesn't depend on, so only code that imports it buil
 The configuration is evaluated as a stored property's initial value is, when the service is made,
 so it can be a literal or read static properties and other factories, but not the service's own
 properties. <doc:BuildingAService> builds one, and
-<doc:TestingCodeThatUsesTheClient> tests it with a mock client or over a stubbed session.
+<doc:TestingCodeThatUsesTheClient> tests it with a mock client or over a mock transport.
 
 ### Logging
 
@@ -365,7 +367,7 @@ them.
 
 Each request logs a `debug` record as it is sent and when it is cancelled. An error status gets a
 `notice` with the status, and so does a request that got no response, with the error's case and,
-for a transport failure, its `URLError` code. None of these is an `error` record, as only the caller
+for a transport failure, its ``TransportFailure``. None of these is an `error` record, as only the caller
 knows whether the request will be retried. `respondToRateLimiting` logs each retry at `info` as it
 sends it, with the status it waited out and the wait, and `retryTransportFailures` with the
 failure's cause. Records carry the method, host and status
@@ -425,6 +427,12 @@ Container.RESTServiceLogger.register {
 - ``RESTService/RESTService``
 - ``RESTServiceResponse``
 - ``RESTServiceError``
+
+### Transport
+
+- ``RESTServiceTransport``
+- ``TransportFailure``
+- ``DependencyInjection/Container/RESTServiceURLSessionTransport``
 
 ### Error statuses
 

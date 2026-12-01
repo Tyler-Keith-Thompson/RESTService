@@ -21,7 +21,8 @@ struct ResponseRateLimitTests {
             let expectedRetryAfter = RetryAfter.delaySeconds(30)
             let expectedDelay = Duration.seconds(30)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: "30"])))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -45,7 +46,8 @@ struct ResponseRateLimitTests {
             let url = #URL("https://example.com/users")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests)))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -66,7 +68,8 @@ struct ResponseRateLimitTests {
         try await withTestContainer {
             let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok)))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -84,7 +87,8 @@ struct ResponseRateLimitTests {
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let expectedRetryAfter = RetryAfter.delaySeconds(30)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .ok, headerFields: [.retryAfter: "30"])))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -105,7 +109,8 @@ struct ResponseRateLimitTests {
             let expectedRetryAfter = RetryAfter.httpDate(Date(timeIntervalSince1970: 1_795_910_520))
             let expectedDelay = Duration.seconds(120)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .serviceUnavailable, headerFields: [.retryAfter: "Sun, 29 Nov 2026 00:02:00 GMT"])))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -129,7 +134,8 @@ struct ResponseRateLimitTests {
             let url = #URL("https://example.com/users")
             let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .tooManyRequests, headerFields: [.retryAfter: fieldValue])))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)

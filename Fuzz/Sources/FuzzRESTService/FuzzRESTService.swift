@@ -27,7 +27,8 @@
 // but HEAD, and a 301 or 302 of a POST, without a body, and once a method other than GET or HEAD
 // has become a GET the requests carry no content-specific field (RFC 9110 §15.4 step 5); a
 // transport failure throws
-// transportFailed with its code (URLError(.cancelled) too, as no task is cancelled), and a plain
+// transportFailed with the TransportFailure its URLError code maps to (URLError(.cancelled) too, as
+// no task is cancelled, which is `other`), and a plain
 // URLResponse throws notHTTPResponse. Answered with HTTP, the first request has the method asked for
 // (or the modifier's), to the host, carrying the modelled fields (and no field removed or never
 // set), the modifier's path and the body asked for, and the response and body (returned for 1xx
@@ -102,6 +103,20 @@ enum FuzzRESTService {
         .contentEncoding, .contentLanguage, .contentLocation, .contentType, .contentLength, HTTPField.Name("Digest")!, .lastModified,
     ]
     static let failureCodes: [URLError.Code] = [.timedOut, .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cancelled, .unknown]
+
+    /// The model of the URLSession transport's mapping: the codes Apple documents as no connection
+    /// made are never sent, `timedOut` timed out, `networkConnectionLost` lost the connection, and
+    /// every other code (`cancelled` included, when no task was cancelled) is another failure.
+    static func transportFailure(for code: URLError.Code) -> TransportFailure {
+        let notSent: [URLError.Code] = [
+            .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet, .dataNotAllowed,
+            .internationalRoamingOff, .callIsActive,
+        ]
+        if notSent.contains(code) { return .notSent }
+        if code == .timedOut { return .timedOut }
+        if code == .networkConnectionLost { return .connectionLost }
+        return .other
+    }
     static let methods: [HTTPRequest.Method] = [.get, .head, .post, .put, .patch, .delete, .options, .trace, .connect, HTTPRequest.Method("PURGE")!]
 
     enum Modifier: CaseIterable {
@@ -181,7 +196,7 @@ enum FuzzRESTService {
             expectedHops.append(makesGET ? (.get, nil) : last)
         }
 
-        let client = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, session: session))
+        let client = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, transport: Container.RESTServiceURLSessionTransport(session)))
         let work = client.request(url, method: method, body: requestBody) { request in
             var request = request
             switch modifier {
@@ -243,10 +258,11 @@ enum FuzzRESTService {
             return
         case .failure(let code):
             check(received.count == expectedSent, "\(url) sent \(received.count) requests, modelled \(expectedSent)")
-            let actual: URLError.Code? = if case .transportFailed(let error, _) = outcome.failure as? RESTServiceError { error.code } else { nil }
-            check(actual == code, "\(url) failing with \(code) gave \(outcome)")
-            // The description gives the code and the method alone, never the URL's path or query.
-            let expectedDescription = "RESTServiceError.transportFailed(\(code.rawValue), \(expectedMethod.rawValue))"
+            let expectedFailure = transportFailure(for: code)
+            let actual: TransportFailure? = if case .transportFailed(let failure, _) = outcome.failure as? RESTServiceError { failure } else { nil }
+            check(actual == expectedFailure, "\(url) failing with \(code) gave \(outcome)")
+            // The description gives the failure and the method alone, never the URL's path or query.
+            let expectedDescription = "RESTServiceError.transportFailed(\(expectedFailure), \(expectedMethod.rawValue))"
             let description = outcome.failure.map { "\($0)" } ?? ""
             check(description == expectedDescription, "\(url) failing with \(code) is described as \(description)")
             return

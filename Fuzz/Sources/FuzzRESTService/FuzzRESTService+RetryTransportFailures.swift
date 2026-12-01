@@ -12,7 +12,7 @@
 // once k reaches the attempt limit. Before each request is sent (inside the request modifier) the
 // requests sent and the sleeps taken so far must match the model's; after the work ends, so must
 // the totals and the outcome: the answer the walk stopped at, returned for a 2xx, thrown as its
-// class's error carrying the request as sent for an error status, transportFailed with its code
+// class's error carrying the request as sent for an error status, transportFailed with its failure
 // and the request as sent for a failure, or notHTTPResponse. Nothing may trap.
 
 import Afluent
@@ -86,7 +86,7 @@ extension FuzzRESTService {
         StubProtocol.reset(answering: answers.map { StubProtocol.Answer(status: $0.status, headerFields: [:], body: Data(), form: $0.form) })
         recordingClock.reset()
         let url = #URL("https://api.example.com/users")
-        let client = Container.RESTService(RESTServiceConfiguration(session: session))
+        let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
         let attempts = Attempts()
         let work = client.request(url, method: method, body: nil) { request in
             // About to send request `attempt`: everything before it must be as modelled.
@@ -120,8 +120,8 @@ extension FuzzRESTService {
             check(error.request?.method == method, "\(context): the error's request is a \(String(describing: error.request?.method))")
         case (.notHTTP, .failure(let error as RESTServiceError)):
             check(error == .notHTTPResponse, "\(context): threw \(error), modelled notHTTPResponse")
-        case (.failure(let code), .failure(RESTServiceError.transportFailed(let error, let request))):
-            check(error.code == code, "\(context): threw \(error.code), modelled \(code)")
+        case (.failure(let code), .failure(RESTServiceError.transportFailed(let failure, let request))):
+            check(failure == transportFailure(for: code), "\(context): threw \(failure), modelled \(code)")
             check(request?.method == method, "\(context): the failure's request is a \(String(describing: request?.method))")
         case (_, .success(let output)):
             check(false, "\(context): returned \(output.response.status.code), modelled \(expected.form)")

@@ -5,7 +5,7 @@ import HTTPTypes
 // `request` answers them all. Each has one spelling, whose request modifier defaults to sending
 // the request unchanged. GET, HEAD, DELETE, OPTIONS and TRACE take no body, as their content has
 // no defined meaning; `request(_:method:body:)` sends one anyway. CONNECT has no spelling of its
-// own: URLSession can't send one, so `request(_:method:body:)` refuses it.
+// own: the work can't carry its tunnel, so `request(_:method:body:)` refuses it.
 extension RESTService {
     // The requirement's own spelling, with defaults for `body` and `requestModifier`, can't live
     // here: an extension method with the requirement's signature becomes its default
@@ -15,8 +15,8 @@ extension RESTService {
     ///
     /// A CONNECT is never sent. RFC 9110 §9.3.6 gives CONNECT a request-target "consisting of
     /// only the host and port number of the tunnel destination", and RFC 9112 §3.2.3 says a
-    /// client "MUST send only the host and port". URLSession sends every method to a URL's path
-    /// and can't send that form, and the work can't carry a tunnel. So rather than send a CONNECT
+    /// client "MUST send only the host and port". The work answers with a whole body and can't
+    /// carry the tunnel a CONNECT opens. So rather than send a CONNECT
     /// that breaks the RFC, the work throws ``RESTServiceError/invalidRequest`` on every
     /// execution and sends nothing.
     ///

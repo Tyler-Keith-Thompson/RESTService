@@ -30,7 +30,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             var actual: [String] = []
@@ -58,7 +59,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             var actual: [String] = []
@@ -79,7 +81,8 @@ struct PagesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: Data("only".utf8))))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: url) { client.get($0) }
 
             var actual: [String] = []
@@ -99,7 +102,8 @@ struct PagesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let sut = Pages(startingAt: url) { client.get($0) }
             _ = sut.makeAsyncIterator()
@@ -120,7 +124,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             for try await _ in sut {
@@ -144,7 +149,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             for try await _ in sut {}
@@ -172,7 +178,8 @@ struct PagesTests {
             Container.RESTServiceClock.register { AnyClock(clock) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { page in
                 client.get(page).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) })
             }
@@ -208,7 +215,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             var actual: [String] = []
@@ -241,7 +249,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             var actual: [String] = []
@@ -271,7 +280,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: url) { client.get($0) }
 
             func iterate() async throws {
@@ -298,7 +308,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first, next: { output in
                 try JSONDecoder().decode(Envelope.self, from: output.data).next
             }) { client.get($0) }
@@ -321,7 +332,8 @@ struct PagesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: Data("not JSON".utf8))))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: url, next: { output in
                 try JSONDecoder().decode(Envelope.self, from: output.data).next
             }) { client.get($0) }
@@ -355,7 +367,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             for try await _ in sut {}
@@ -377,7 +390,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             for try await _ in sut {}
@@ -398,7 +412,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: url) { client.get($0) }
 
             var actual: [String] = []
@@ -431,7 +446,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(baseURL: base, headerFields: [.authorization: "Bearer secret"], session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(baseURL: base, headerFields: [.authorization: "Bearer secret"], transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             for try await _ in sut {}
@@ -458,7 +474,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
             let iteration = Task {
                 for try await _ in sut {}
@@ -484,7 +501,8 @@ struct PagesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: url) { client.get($0) }
             let iteration = Task {
                 withUnsafeCurrentTask { $0?.cancel() }
@@ -513,7 +531,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             var iterator = sut.makeAsyncIterator()
@@ -547,7 +566,8 @@ struct PagesTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let sut = Pages(startingAt: first) { client.get($0) }
 
             for try await _ in sut {}

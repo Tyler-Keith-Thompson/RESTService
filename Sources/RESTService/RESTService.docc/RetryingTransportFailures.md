@@ -26,17 +26,16 @@ a request with a non-idempotent method unless it has some means to know that the
 semantics are actually idempotent, regardless of the method, or some means to detect that the
 original request was never applied." So the operator sorts each failure into one of three groups.
 
-- The request never reached the server: ``RESTServiceError/transportFailed(_:request:)`` with a
-  `URLError` of `cannotFindHost`, `dnsLookupFailed`, `cannotConnectToHost`,
-  `notConnectedToInternet`, `dataNotAllowed`, `internationalRoamingOff` or `callIsActive`. No
-  connection was made, so the request can't have been applied, and it is sent again whatever its
-  method.
-- The request may have been applied: `timedOut` or `networkConnectionLost`, and a 408 Request
-  Timeout, which throws ``HTTPClientError/requestTimeout`` and for which RFC 9110 §15.5.9 says
-  "the client MAY repeat that request". These are sent again only for a method RFC 9110 calls
-  idempotent: GET, HEAD, OPTIONS, TRACE, PUT and DELETE.
-- Everything else passes through unchanged: other `URLError` codes (a bad URL, a failed
-  certificate check, `cancelled`), ``RESTServiceError/invalidRequest``,
+- The request never reached the server: ``RESTServiceError/transportFailed(_:request:)`` with
+  ``TransportFailure/notSent``. No connection was made, so the request can't have been applied,
+  and it is sent again whatever its method.
+- The request may have been applied: ``TransportFailure/timedOut`` or
+  ``TransportFailure/connectionLost``, and a 408 Request Timeout, which throws
+  ``HTTPClientError/requestTimeout`` and for which RFC 9110 §15.5.9 says "the client MAY repeat
+  that request". These are sent again only for a method RFC 9110 calls idempotent: GET, HEAD,
+  OPTIONS, TRACE, PUT and DELETE.
+- Everything else passes through unchanged: ``TransportFailure/other`` (a failed certificate
+  check, say), ``RESTServiceError/invalidRequest``,
   ``RESTServiceError/notHTTPResponse``, every other error status, 5xx included, and
   `CancellationError`.
 
@@ -117,14 +116,15 @@ func resilientProfile(at url: URL, from client: any RESTService) async throws ->
 
 Each retry logs an `info` record to ``DependencyInjection/Container/RESTServiceLogger`` as it is
 sent, "Retrying a request after a transport failure", with the request's method and host and its
-`cause`: the `URLError` code's name, such as `timedOut`, or `requestTimeout` for a 408. A wait that
+`cause`: the ``TransportFailure`` case's name, such as `timedOut`, or `requestTimeout` for a 408. A wait that
 is cancelled, and giving up, log nothing of their own: the client already logged the last failure
 as a `notice`.
 
 ### Testing
 
-Have the test's `URLProtocol` stub fail a request with `URLError(.timedOut)`, or have a mock throw
-`RESTServiceError.transportFailed(URLError(.timedOut), request: request)`. A failure made without
+Have a `MockRESTServiceTransport` throw ``TransportFailure/timedOut``, which the client throws
+carrying the request it sent, or have a mock client throw
+`RESTServiceError.transportFailed(.timedOut, request: request)`. A failure made without
 a request has no method to call idempotent, so after a timeout only
 `retryingNonIdempotentMethods: true` retries it. Register a `TestClock` on
 ``DependencyInjection/Container/RESTServiceClock`` and advance it past the backoff, as

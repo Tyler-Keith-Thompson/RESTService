@@ -48,10 +48,10 @@ import Mockable
 /// call it, so a consumer's `get` or `post` reaches the stub.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTService: Sendable {
-    // It changes an HTTPRequest rather than a URLRequest so header fields are typed
-    // (`HTTPFields`) like the rest of the API; per-request URLRequest settings (timeouts, cache
-    // policy) belong on the session's configuration instead. The body is the call's: a modifier
-    // changes the method, target and header fields.
+    // It changes an HTTPRequest, the transport-neutral request, so header fields are typed
+    // (`HTTPFields`) like the rest of the API; per-request transport settings (timeouts, cache
+    // policy) belong on the transport instead. The body is the call's: a modifier changes the
+    // method, target and header fields.
     /// A closure that changes a request before it is sent, such as one adding header fields.
     ///
     /// It runs on every execution of the work and every retry attempt, so a retry sends a request
@@ -89,16 +89,18 @@ public protocol RESTService: Sendable {
     /// A HEAD response has no content (RFC 9110 §9.3.2), so when the request sent is a HEAD, the
     /// response's body is empty even if the transport delivers bytes; its status and header
     /// fields are kept. A CONNECT is never sent: RFC 9110 §9.3.6 sends one to the tunnel's host
-    /// and port alone, which URLSession can't do, and the work can't carry a tunnel.
+    /// and port alone, and the work can't carry a tunnel.
+    ///
+    /// The request goes out through the configuration's ``RESTServiceConfiguration/transport``,
+    /// which may refuse a request it can't send.
     ///
     /// - Parameters:
     ///   - url: The URL to send the request to, absolute or relative to the configuration's base
     ///     URL.
     ///   - method: The request's method.
-    ///   - body: The request's body; `nil` for none. URLSession sends a `nil` body and an empty one alike. Content on a GET or HEAD
-    ///     has no defined meaning (RFC 9110 §9.3.1, §9.3.2), and URLSession refuses a GET with a
-    ///     non-empty body: the work throws ``RESTServiceError/transportFailed(_:request:)`` with
-    ///     `URLError(.dataLengthExceedsMaximum)`. A client MUST NOT send content in a TRACE
+    ///   - body: The request's body; `nil` for none. Content on a GET or HEAD has no defined
+    ///     meaning (RFC 9110 §9.3.1, §9.3.2), and a transport may refuse it.
+    ///     A client MUST NOT send content in a TRACE
     ///     (RFC 9110 §9.3.8), so when the request sent is a TRACE, a non-empty body throws
     ///     ``RESTServiceError/invalidRequest`` and nothing is sent; an empty one is no content
     ///     (§6.4) and is sent as `nil` is.
@@ -113,13 +115,14 @@ public protocol RESTService: Sendable {
     ///     sent, the response, its body and the URL it came from, including codes HTTPTypes
     ///     doesn't name (RFC 9110 §15 has a client treat one as its class's x00);
     ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
-    ///     base URL, or when the request `requestModifier` returns has no scheme, host or path (so
-    ///     the modifier may supply a host `url` lacks), is an OPTIONS request for `*`, or is a
-    ///     CONNECT (RFC 9110 §9.3.6), extended or not, none of which URLSession can send as a data
-    ///     task, or is a TRACE with a non-empty `body` (RFC 9110 §9.3.8);
+    ///     base URL, when the request `requestModifier` returns is a CONNECT (RFC 9110 §9.3.6),
+    ///     extended or not, or a TRACE with a non-empty `body` (RFC 9110 §9.3.8), or when the
+    ///     transport can't send it, such as one with no host (so the modifier may supply a host
+    ///     `url` lacks);
     ///   - whatever `requestModifier` throws, unchanged;
-    ///   - ``RESTServiceError/transportFailed(_:request:)`` with the session's `URLError` when the request
-    ///     fails, such as `URLError(.timedOut)` or `URLError(.notConnectedToInternet)`;
+    ///   - ``RESTServiceError/transportFailed(_:request:)`` with the transport's
+    ///     ``TransportFailure`` when the request fails, such as ``TransportFailure/timedOut`` or
+    ///     ``TransportFailure/notSent``;
     ///   - ``RESTServiceError/notHTTPResponse`` when the answer is not an HTTP response;
     ///   - `CancellationError` when the execution is cancelled while it runs (unless
     ///     `requestModifier` throws an error of its own first, which arrives unchanged), and from

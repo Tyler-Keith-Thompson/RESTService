@@ -1,6 +1,6 @@
 # Building a service with its own configuration
 
-Build a client for one API on RESTService, with its own session, base URL and default header
+Build a client for one API on RESTService, with its own transport, base URL and default header
 fields, and register it on `Container` for its callers.
 
 ## Overview
@@ -47,20 +47,22 @@ protocol GitHubService: Sendable {
 
 ### Its factories
 
-Each thing a test may replace gets a factory of its own: the session, the credentials and the
-service. The session is `.cached`, so every request shares one connection pool, and its
-configuration is the place for what a `URLSession` decides, such as timeouts and caching. The
+Each thing a test may replace gets a factory of its own: the transport, the credentials and the
+service. The transport is the one ``DependencyInjection/Container/RESTServiceURLSessionTransport`` builds
+over a session of the service's own. It is `.cached`, so every request shares one connection
+pool, and the session's configuration is the place for what the session decides, such as timeouts
+and caching. A test registers a `MockRESTServiceTransport` in its place. The
 credentials are none until the app signs in. The service is built afresh each time it is
 resolved, which costs only a client, and returns the protocol, so a test can register a mock in
 its place.
 
 ```swift
 extension Container {
-    /// The session GitHub requests go over.
-    static let gitHubSession = Factory(scope: .cached) {
+    /// The transport GitHub requests go over, with a session of its own.
+    static let gitHubTransport = Factory(scope: .cached) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
-        return URLSession(configuration: configuration)
+        return Container.RESTServiceURLSessionTransport(URLSession(configuration: configuration))
     }
 
     /// The credentials GitHub requests carry; none by default, so requests are anonymous.
@@ -78,7 +80,7 @@ The implementation injects its client from ``DependencyInjection/Container/RESTS
 resolves the client once, when the service is made, in the container that makes it. It evaluates
 the configuration as it would a stored property's initial value, so the configuration can't read
 the service's own properties. Here it is a static property that reads GitHub's base URL, the
-credentials and the session. The default fields hold an `Accept` field and, once the app has
+credentials and the transport. The default fields hold an `Accept` field and, once the app has
 signed in, an ``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``. A service whose
 instances each need a different configuration calls `Container.RESTService(configuration)` in its
 initializer instead.
@@ -100,7 +102,7 @@ struct _GitHubService: GitHubService {
         if let authorization = Container.gitHubAuthorization() {
             headerFields.setValue(authorization)
         }
-        return RESTServiceConfiguration(baseURL: api, headerFields: headerFields, session: Container.gitHubSession())
+        return RESTServiceConfiguration(baseURL: api, headerFields: headerFields, transport: Container.gitHubTransport())
     }
 
     @ConstructorInjected(Container.RESTService, Self.configuration)
@@ -196,23 +198,15 @@ even when a `Link` field points elsewhere. Without a base URL, every request get
 modifier receives the default header fields in the `HTTPRequest`, so it can replace one by
 setting a field with the same name, or remove one.
 
-The session follows redirects itself, and RFC 9110 §15.4 says a client doing so should remove
-"Resource-specific header fields, including (but not limited to) Referer, Origin, Authorization,
-and Cookie". A redirect to an origin other than that of the URL that answered with it loses every
-field the request was sent with, the defaults and the modifier's alike, and any `Authorization`,
-`Proxy-Authorization` or `Cookie`. Only the fields that describe a resent body, such as
-`Content-Type`, stay. The session then adds its own fields, and on Apple platforms the cookies
-its cookie storage holds for the new URL. A redirect within the origin keeps what the session
-keeps: on Apple platforms URLSession drops `Authorization` from every redirect, and on Linux it
-keeps every field. A `Cookie` the request set itself goes with it, rather than the cookies the
-session stores, until a redirect leaves the origin.
-
-A redirect that changes the method to GET (a 303, or a 301 or 302 answering a POST) sends no
-body and none of the fields that describe one, such as `Content-Type`, as RFC 9110 §15.4 says.
-A 307 or 308 keeps the method and resends the body. On Linux it resends an empty one:
-swift-corelibs-foundation follows every redirect without the body, and no delegate can give it
-back. ``RESTServiceConfiguration/headerFields`` lists exactly what crosses, and what Linux does
-differently.
+The URLSession transport follows redirects itself, and RFC 9110 §15.4 says a client doing so
+should remove "Resource-specific header fields, including (but not limited to) Referer, Origin,
+Authorization, and Cookie". A redirect to an origin other than that of the URL that answered with
+it loses every field the request was sent with, the defaults and the modifier's alike, and any
+`Authorization`, `Proxy-Authorization` or `Cookie`. Only the fields that describe a resent body,
+such as `Content-Type`, stay. A redirect that changes the method to GET (a 303, or a 301 or 302
+answering a POST) sends no body and none of the fields that describe one, as RFC 9110 §15.4
+says. ``DependencyInjection/Container/RESTServiceURLSessionTransport`` lists exactly what crosses, and what
+Linux does differently.
 
 A TRACE never gets the default header fields, because its response echoes the request, and
 RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored
@@ -220,15 +214,16 @@ credentials, in one. When a request modifier turns another method into TRACE, th
 still returns unchanged are removed, and the fields it set itself are sent. A TRACE can't carry a
 body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing.
 
-### Caching
+### Caching with the URLSession transport
 
-RESTService leaves HTTP caching (RFC 9111) to the session's `URLCache`, so each service sets up
-its own caching in its session's configuration. The configuration's `urlCache` is the cache. A
-default configuration's is the shared cache, an ephemeral one's is a private cache in memory, as
-the GitHub session above has, and `nil` turns caching off. Its `requestCachePolicy` says when the
-cache answers a request. RESTService builds each `URLRequest` with the default policy, so the
-configuration's policy applies to every request the service sends. This session keeps up to
-20 MB of responses in memory, and HTTP's caching rules decide when one answers a request:
+RESTService leaves HTTP caching (RFC 9111) to the transport. The URLSession transport leaves it
+to its session's cache, so each service sets up its own caching in its session's configuration.
+The configuration's `urlCache` is the cache. A default configuration's is the shared cache, an
+ephemeral one's is a private cache in memory, as the GitHub session above has, and `nil` turns
+caching off. Its `requestCachePolicy` says when the cache answers a request. The transport builds
+each request with the default policy, so the configuration's policy applies to every request the
+service sends. This session keeps up to 20 MB of responses in memory, and HTTP's caching rules
+decide when one answers a request:
 
 ```swift
 extension Container {
@@ -294,5 +289,5 @@ response answers it. Setting `urlCache` to `nil` turns caching off as well.
 ### Testing the service
 
 The service's tests resolve it through its factory with `Container.gitHubService.useProduction()`
-and either register a mock client or resolve the real one over a stubbed session.
+and either register a mock client or resolve the real one over a mock transport.
 <doc:TestingCodeThatUsesTheClient> shows both.

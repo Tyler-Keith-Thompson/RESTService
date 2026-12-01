@@ -101,7 +101,8 @@ struct HTTPErrorInitializerTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound, body: Data("alice".utf8))))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).execute()

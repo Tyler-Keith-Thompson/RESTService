@@ -143,7 +143,7 @@ MOCKING = "mockable/Mockable"
 # (name, group, description, dependencies)
 MODULES = [
     # Client
-    ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured URLSession, registered with DependencyInjection.",
+    ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured transport, registered with DependencyInjection.",
      ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-parsing/Parsing"]),
     # Content. Body encoding and decoding, apart from the client: RESTService depends on no
     # Codable API, so a service that reads its bodies another way never imports this.

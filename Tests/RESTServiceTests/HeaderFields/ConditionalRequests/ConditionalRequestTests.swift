@@ -26,7 +26,8 @@ struct ConditionalRequestTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.get(url) {
                 var request = $0
@@ -56,7 +57,8 @@ struct ConditionalRequestTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func put() async throws {
                 _ = try await sut.put(url, body: Data("edited".utf8)) {
@@ -83,7 +85,8 @@ struct ConditionalRequestTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .delete, respond: StubbedResponse(status: .noContent)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.delete(url) {
                 var request = $0
@@ -110,7 +113,8 @@ struct ConditionalRequestTests {
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let first = try await sut.get(url).execute()
             let lastModified = try #require(try first.response.headerFields.value(LastModified.self, context: receivedAt))
 
@@ -136,7 +140,8 @@ struct ConditionalRequestTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .put, respond: StubbedResponse(status: .preconditionFailed)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func put() async throws {
                 _ = try await sut.put(url, body: Data("edited".utf8)) {
@@ -161,7 +166,8 @@ struct ConditionalRequestTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.eTag: "unquoted"])))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.get(url).execute()
 

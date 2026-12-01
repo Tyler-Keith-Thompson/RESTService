@@ -38,11 +38,11 @@ protocol GitHubService: Sendable {
 // Building a service with its own configuration, Its factories: from here to the end of the
 // extension.
 extension Container {
-    /// The session GitHub requests go over.
-    static let gitHubSession = Factory(scope: .cached) {
+    /// The transport GitHub requests go over, with a session of its own.
+    static let gitHubTransport = Factory(scope: .cached) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
-        return URLSession(configuration: configuration)
+        return Container.RESTServiceURLSessionTransport(URLSession(configuration: configuration))
     }
 
     /// The credentials GitHub requests carry; none by default, so requests are anonymous.
@@ -62,7 +62,7 @@ struct _GitHubService: GitHubService {
         if let authorization = Container.gitHubAuthorization() {
             headerFields.setValue(authorization)
         }
-        return RESTServiceConfiguration(baseURL: api, headerFields: headerFields, session: Container.gitHubSession())
+        return RESTServiceConfiguration(baseURL: api, headerFields: headerFields, transport: Container.gitHubTransport())
     }
 
     @ConstructorInjected(Container.RESTService, Self.configuration)
@@ -103,7 +103,7 @@ func signIn(token: String) throws {
     Container.gitHubAuthorization.register { authorization }
 }
 
-// Building a service with its own configuration, Caching: from here to the end of the extension.
+// Building a service with its own configuration, Caching with the URLSession transport: from here to the end of the extension.
 extension Container {
     /// The session forecast requests go over, keeping their responses in memory.
     static let forecastSession = Factory(scope: .cached) {
@@ -114,7 +114,7 @@ extension Container {
     }
 }
 
-// Building a service with its own configuration, Caching: from here to the end of
+// Building a service with its own configuration, Caching with the URLSession transport: from here to the end of
 // `bodyIfChanged(at:from:storedTag:)`.
 /// The body at `url`, or `nil` when the copy tagged `storedTag` is still current.
 func bodyIfChanged(at url: URL, from client: any RESTService, storedTag: EntityTag) async throws -> Data? {
@@ -126,7 +126,7 @@ func bodyIfChanged(at url: URL, from client: any RESTService, storedTag: EntityT
     return output.response.status == .notModified ? nil : output.data
 }
 
-// Building a service with its own configuration, Caching: from here to the end of the extension.
+// Building a service with its own configuration, Caching with the URLSession transport: from here to the end of the extension.
 extension Container {
     /// The session for requests that carry their own validators, so each 304 reaches the caller.
     static let revalidatingSession = Factory(scope: .cached) {
@@ -146,7 +146,8 @@ struct BuildingAServiceExamplesTests {
             let expected = Repository(name: "swift", stargazersCount: 70000)
             let expectedAccept: String = "application/vnd.github+json"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: body)))
-            Container.gitHubSession.register { session }
+            Container.gitHubTransport.register { Container.RESTServiceURLSessionTransport(session) }
+            Container.RESTServiceURLSessionTransport.useProduction()
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
             Container.RESTService.useProduction()
@@ -173,7 +174,8 @@ struct BuildingAServiceExamplesTests {
                 NetworkStub(first, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8", WebLinks.fieldName: link], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))),
                 NetworkStub(second, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
             )
-            Container.gitHubSession.register { session }
+            Container.gitHubTransport.register { Container.RESTServiceURLSessionTransport(session) }
+            Container.RESTServiceURLSessionTransport.useProduction()
             try signIn(token: "secret")
             Container.gitHubService.useProduction()
             Container.RESTService.useProduction()
@@ -240,7 +242,8 @@ struct BuildingAServiceExamplesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notModified, headerFields: [.eTag: #""v1""#])))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.get(url) {
                 var request = $0
@@ -264,7 +267,8 @@ struct BuildingAServiceExamplesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notModified)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await bodyIfChanged(at: url, from: client, storedTag: storedTag)
 
@@ -282,7 +286,8 @@ struct BuildingAServiceExamplesTests {
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.eTag: #""v2""#], body: expected)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await bodyIfChanged(at: url, from: client, storedTag: storedTag)
 

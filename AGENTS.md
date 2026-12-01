@@ -26,8 +26,9 @@ docs/agents/                     How-tos for one kind of change each, linked fro
 Within a module, files sit in folders by area, as in Afluent: never loose at the top of
 `Sources/<Module>` or `Tests/<Module>Tests`. A test file sits in the folder that mirrors its
 subject's. RESTService's areas are `Client/`, `Errors/`, `Operators/`, `Pagination/`,
-`Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/` and `HeaderFields/`, which has a
-folder for each family of fields, holding that family's `Malformed…` error. Put a new file in its
+`Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/`, `Transport/`, which holds the
+transport protocol and has a folder for each transport (`URLSession/`), and `HeaderFields/`, which
+has a folder for each family of fields, holding that family's `Malformed…` error. Put a new file in its
 area's folder, or start a new folder when no area fits. Bazel's `glob(["**/*.swift"])` and SwiftPM
 both read subfolders, so moving a file changes no build file.
 

@@ -8,6 +8,7 @@ import FoundationNetworking
 #endif
 import HTTPTypes
 import Logging
+import Mockable
 import RESTService
 import RESTServiceTestSupport
 import Testing
@@ -30,7 +31,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(clock) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let execution = Task { try await sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(3)) }).execute() }
             // The wait has begun once the clock holds a sleep; checkSuspension throws while it does.
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
@@ -61,7 +63,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(clock) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let execution = Task { try await sut.get(url).retryTransportFailures().execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -79,7 +82,7 @@ struct RetryTransportFailuresTests {
     func timedOutPostNotRetried() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/orders")
-            let expectedCode: URLError.Code = .timedOut
+            let expectedFailure: TransportFailure = .timedOut
             let expectedSent: Int = 1
             let session = URLSession.stubbed(
                 NetworkStub(url, method: .post, fail: URLError(.timedOut)),
@@ -88,15 +91,16 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.post(url, body: Data("order".utf8)).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
             }
             let error = await #expect(throws: RESTServiceError.self) { try await execute() }
 
-            let actualCode: URLError.Code? = if case .transportFailed(let failure, _) = error { failure.code } else { nil }
-            #expect(actualCode == expectedCode)
+            let actualFailure: TransportFailure? = if case .transportFailed(let failure, _) = error { failure } else { nil }
+            #expect(actualFailure == expectedFailure)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
@@ -114,7 +118,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.post(url, body: Data("order".utf8))
                 .retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }, retryingNonIdempotentMethods: true)
@@ -138,7 +143,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.post(url, body: Data("order".utf8)).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
 
@@ -147,7 +153,39 @@ struct RetryTransportFailuresTests {
         }
     }
 
-    @Test("Each URLError code is retried for a GET and a POST as its classification says", arguments: [
+    @Test("Each TransportFailure is retried for a GET and a POST as its category says", arguments: [
+        // A failure, whether a GET that fails with it is sent again, and whether a POST is.
+        (TransportFailure.notSent, true, true), (.timedOut, true, false), (.connectionLost, true, false), (.other, false, false),
+    ])
+    func classificationByFailure(failure: TransportFailure, retriedForGet: Bool, retriedForPost: Bool) async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
+            let expectedGetSent: Int = retriedForGet ? 2 : 1
+            let expectedPostSent: Int = retriedForPost ? 2 : 1
+            let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url)
+            let getTransport = MockRESTServiceTransport()
+            given(getTransport)
+                .send(.any, body: .any).willThrow(failure)
+                .send(.any, body: .any).willReturn(response)
+            let postTransport = MockRESTServiceTransport()
+            given(postTransport)
+                .send(.any, body: .any).willThrow(failure)
+                .send(.any, body: .any).willReturn(response)
+            Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let getClient = Container.RESTService(RESTServiceConfiguration(transport: getTransport))
+            let postClient = Container.RESTService(RESTServiceConfiguration(transport: postTransport))
+
+            _ = try? await getClient.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
+            _ = try? await postClient.post(url, body: Data()).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
+
+            verify(getTransport).send(.any, body: .any).called(.exactly(expectedGetSent))
+            verify(postTransport).send(.any, body: .any).called(.exactly(expectedPostSent))
+        }
+    }
+
+    @Test("Each URLError code, through the URLSession transport, is retried for a GET and a POST as its TransportFailure says", arguments: [
         // A code, whether a GET that fails with it is sent again, and whether a POST is.
         (URLError.Code.cannotFindHost, true, true), (.dnsLookupFailed, true, true), (.cannotConnectToHost, true, true),
         (.notConnectedToInternet, true, true), (.dataNotAllowed, true, true), (.internationalRoamingOff, true, true),
@@ -174,8 +212,9 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let getClient = Container.RESTService(RESTServiceConfiguration(session: getSession))
-            let postClient = Container.RESTService(RESTServiceConfiguration(session: postSession))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let getClient = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(getSession)))
+            let postClient = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(postSession)))
 
             _ = try? await getClient.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
             _ = try? await postClient.post(url, body: Data()).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
@@ -199,7 +238,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.request(url, method: method, body: nil) { $0 }.retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
 
@@ -222,7 +262,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.request(url, method: method, body: nil) { $0 }.retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
@@ -246,7 +287,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = try await sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
 
@@ -268,7 +310,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual: HTTPResponse.Status?
             do {
@@ -290,7 +333,7 @@ struct RetryTransportFailuresTests {
         await withTestContainer {
             let url = #URL("https://example.com/users")
             let expectedSent: Int = 3
-            let expectedCode: URLError.Code = .cannotConnectToHost
+            let expectedFailure: TransportFailure = .notSent
             let session = URLSession.stubbed(
                 NetworkStub(url, fail: URLError(.timedOut)),
                 NetworkStub(url, fail: URLError(.networkConnectionLost)),
@@ -300,15 +343,16 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).retryTransportFailures(retries: 2, backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
             }
             let error = await #expect(throws: RESTServiceError.self) { try await execute() }
 
-            let actualCode: URLError.Code? = if case .transportFailed(let failure, _) = error { failure.code } else { nil }
-            #expect(actualCode == expectedCode)
+            let actualFailure: TransportFailure? = if case .transportFailed(let failure, _) = error { failure } else { nil }
+            #expect(actualFailure == expectedFailure)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }
@@ -325,7 +369,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).retryTransportFailures(retries: 0, backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
@@ -349,7 +394,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
@@ -372,7 +418,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 // ExponentialBackoffStrategy counts attempts, so one attempt allows no retry.
@@ -397,7 +444,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(clock) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let execution = Task { try await sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(3)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -424,7 +472,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let execution = Task { try await sut.get(url).retryTransportFailures(retries: 3, backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute() }
             try await gate.requestReceived()
 
@@ -448,7 +497,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).retryTransportFailures(retries: 3, backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
@@ -473,7 +523,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func execute() async throws {
                 _ = try await sut.get(url).retryTransportFailures(retries: 3, backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
@@ -498,7 +549,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             var actual: HTTPResponse.Status?
             do {
@@ -513,10 +565,10 @@ struct RetryTransportFailuresTests {
     }
 
     @Test("A failure carrying no request is retried after a timeout only when the caller opts in, and when never sent regardless", arguments: [
-        // The code, whether the caller opts in, and the attempts expected.
-        (URLError.Code.timedOut, false, 1), (.timedOut, true, 2), (.cannotFindHost, false, 2),
+        // The failure, whether the caller opts in, and the attempts expected.
+        (TransportFailure.timedOut, false, 1), (.timedOut, true, 2), (.notSent, false, 2),
     ])
-    func failureWithoutRequest(code: URLError.Code, retryingNonIdempotentMethods: Bool, expectedAttempts: Int) async {
+    func failureWithoutRequest(failure: TransportFailure, retryingNonIdempotentMethods: Bool, expectedAttempts: Int) async {
         actor Attempts {
             var count = 0
 
@@ -531,7 +583,7 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             // The work a mock of the client returns, failing first with a constant carrying no request.
             let sut = DeferredTask<RESTServiceResponse> {
-                guard await attempts.next() > 1 else { throw RESTServiceError.transportFailed(URLError(code)) }
+                guard await attempts.next() > 1 else { throw RESTServiceError.transportFailed(failure) }
                 return RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: #URL("https://api.example.com/resource"))
             }
 
@@ -564,7 +616,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let attempts = Attempts()
 
             _ = try await sut
@@ -596,7 +649,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             // Two attempts, so a strategy shared between the executions would decline the second's retry.
             let work = sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1), maxCount: 2) })
 
@@ -623,7 +677,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             let actual = if rateLimitingInside {
                 try await sut.get(url)
@@ -643,7 +698,7 @@ struct RetryTransportFailuresTests {
     }
 
     @Test("Each retry logs an info record with the method, host and cause, and nothing at error", arguments: [
-        (StubbedResponse?.none, URLError.Code.timedOut, "timedOut"), (.none, .cannotFindHost, "cannotFindHost"),
+        (StubbedResponse?.none, URLError.Code.timedOut, "timedOut"), (.none, .cannotFindHost, "notSent"), (.none, .networkConnectionLost, "connectionLost"),
         (StubbedResponse(status: .requestTimeout), .unknown, "requestTimeout"),
     ])
     func retryLogsInfo(response: StubbedResponse?, code: URLError.Code, expectedCause: String) async throws {
@@ -658,7 +713,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { logs.logger() }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try await sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
 
@@ -680,7 +736,8 @@ struct RetryTransportFailuresTests {
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { logs.logger() }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             _ = try? await sut.get(url).retryTransportFailures(backoff: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()
 

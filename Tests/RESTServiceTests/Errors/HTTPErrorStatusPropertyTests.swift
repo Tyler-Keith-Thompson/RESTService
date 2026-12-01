@@ -38,7 +38,8 @@ struct HTTPErrorStatusPropertyTests {
                 let expectedClass = code < 400 ? "response" : code < 500 ? "client" : "server"
                 let expectedStatus = HTTPResponse.Status(code: code)
                 let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expectedStatus)))
-                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+                Container.RESTServiceURLSessionTransport.useProduction()
+                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
                 let actualClass: String
                 let actualStatus: HTTPResponse.Status?

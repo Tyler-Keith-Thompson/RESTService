@@ -1,6 +1,6 @@
 # RESTService
 
-RESTService is an HTTP client for Swift that supports every HTTP method and models the HTTP spec as types: methods, status codes, headers and their typed values, such as the `Retry-After` header that comes with a rate-limited response. Requests are Afluent units of work, so retries, timeouts and other operators compose onto them. The client is a protocol that is trivial to mock, registered with DependencyInjection, and takes a supplied `URLSession`, so each service you build on it can carry its own configuration.
+RESTService is an HTTP client for Swift that supports every HTTP method and models the HTTP spec as types: methods, status codes, headers and their typed values, such as the `Retry-After` header that comes with a rate-limited response. Requests are Afluent units of work, so retries, timeouts and other operators compose onto them. The client is a protocol that is trivial to mock, registered with DependencyInjection, and sends through a transport you supply (a `URLSession` by default), so each service you build on it can carry its own configuration.
 
 [Documentation](https://tyler-keith-thompson.github.io/RESTService/documentation/)
 
@@ -58,9 +58,9 @@ Nothing is sent until `execute()`. A 1xx, 2xx or 3xx status comes back as the bo
 `catch HTTPClientError.notFound` handles a 404. The work also throws a `RESTServiceError` when the
 request failed, the answer wasn't HTTP or the URL was unusable, `CancellationError` when it was
 cancelled, or whatever your modifier threw. A `RESTServiceConfiguration` holds a base URL for
-relative URLs, default header fields and the `URLSession` to send over; `RESTServiceConfiguration()`
-has none of the first two and uses `URLSession.shared`. Each client keeps the configuration it was
-built with.
+relative URLs, default header fields and the transport that sends requests;
+`RESTServiceConfiguration()` has none of the first two and sends over `URLSession.shared`. Each
+client keeps the configuration it was built with.
 
 ## Modules
 

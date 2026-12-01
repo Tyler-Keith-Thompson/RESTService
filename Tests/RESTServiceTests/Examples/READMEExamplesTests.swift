@@ -32,7 +32,8 @@ struct READMEExamplesTests {
             let token: String = "secret"
             let expectedAuthorization: String = "Bearer secret"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected)))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 

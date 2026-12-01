@@ -152,7 +152,8 @@ struct RespondToRateLimitingPropertyTests {
                 let expectedStatus = answer(expectedSent).status
                 let stubs = sequence.map { NetworkStub(url, method: method, respond: StubbedResponse(status: $0.status, headerFields: $0.headerFields)) }
                 let session = URLSession.stubbed(stubs)
-                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+                Container.RESTServiceURLSessionTransport.useProduction()
+                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
                 let start = clock.now
 
                 let actual: HTTPResponse.Status?

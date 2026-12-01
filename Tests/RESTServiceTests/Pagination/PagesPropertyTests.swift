@@ -46,7 +46,8 @@ struct PagesPropertyTests {
                 }
                 let expected = (1 ... count).map { "page \($0)" }
                 let session = URLSession.stubbed(stubs)
-                let client = Container.RESTService(RESTServiceConfiguration(session: session))
+                Container.RESTServiceURLSessionTransport.useProduction()
+                let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
                 let sut = Pages(startingAt: urls[0]) { client.get($0) }
 
                 var actual: [String] = []

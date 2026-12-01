@@ -37,7 +37,8 @@ struct RESTServiceRequestModifierTests {
                 NetworkStub(url, fail: URLError(.badServerResponse)),
                 NetworkStub(url, respond: StubbedResponse(body: expected.data))
             )
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -70,7 +71,8 @@ struct RESTServiceRequestModifierTests {
             let body = Data(#"{"name":"Ada"}"#.utf8)
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -96,7 +98,8 @@ struct RESTServiceRequestModifierTests {
             let url = #URL("https://example.com/users")
             let expectedReceived: [HTTPRequest] = []
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -116,14 +119,15 @@ struct RESTServiceRequestModifierTests {
         }
     }
 
-    @Test("Without a retry, a transport failure reaches the caller as transportFailed with the session's URLError")
+    @Test("Without a retry, a transport failure reaches the caller as transportFailed with its TransportFailure")
     func transportFailureReachesCaller() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/users")
-            let expectedCode = URLError.Code.notConnectedToInternet
+            let expectedFailure = TransportFailure.notSent
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.notConnectedToInternet)))
-            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -134,8 +138,8 @@ struct RESTServiceRequestModifierTests {
 
             let actual = await #expect(throws: RESTServiceError.self) { try await get() }
 
-            let actualCode: URLError.Code? = if case .transportFailed(let error, _) = actual { error.code } else { nil }
-            #expect(actualCode == expectedCode)
+            let actualFailure: TransportFailure? = if case .transportFailed(let failure, _) = actual { failure } else { nil }
+            #expect(actualFailure == expectedFailure)
             #expect(session.receivedRequests.count == expectedSent)
         }
     }

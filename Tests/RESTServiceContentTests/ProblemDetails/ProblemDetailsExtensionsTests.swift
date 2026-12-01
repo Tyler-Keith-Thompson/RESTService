@@ -133,7 +133,8 @@ struct ProblemDetailsExtensionsTests {
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: stubbed))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
             let outOfCredit = #URL("https://example.com/probs/out-of-credit")
 
             func purchase() async throws -> RESTServiceResponse {

@@ -18,13 +18,12 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     /// repeat an idempotent request "if a communication failure occurs before the client is able
     /// to read the server's response":
     ///
-    /// - ``RESTServiceError/transportFailed(_:request:)`` whose `URLError` says no connection was
-    ///   made, so the request never reached the server and can be sent again whatever its
-    ///   method: `cannotFindHost`, `dnsLookupFailed`, `cannotConnectToHost`,
-    ///   `notConnectedToInternet`, `dataNotAllowed`, `internationalRoamingOff` and `callIsActive`.
-    ///   RFC 9110 lets a client repeat a request it has "some means to detect" was never applied.
-    /// - ``RESTServiceError/transportFailed(_:request:)`` whose `URLError` is `timedOut` or
-    ///   `networkConnectionLost`, after which the request may have been applied, and
+    /// - ``RESTServiceError/transportFailed(_:request:)`` with ``TransportFailure/notSent``: no
+    ///   connection was made, so the request never reached the server and can be sent again
+    ///   whatever its method. RFC 9110 lets a client repeat a request it has "some means to
+    ///   detect" was never applied.
+    /// - ``RESTServiceError/transportFailed(_:request:)`` with ``TransportFailure/timedOut`` or
+    ///   ``TransportFailure/connectionLost``, after which the request may have been applied, and
     ///   ``HTTPClientError/requestTimeout``, a 408, for which RFC 9110 §15.5.9 says "the client
     ///   MAY repeat that request". These are retried only for a method RFC 9110 §9.2.2 calls
     ///   idempotent: GET, HEAD, OPTIONS, TRACE, PUT and DELETE. RFC 9110 says a client "SHOULD
@@ -34,19 +33,19 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     ///   key, say).
     ///
     /// The method is read from the error's request, the one sent. An error carrying no request,
-    /// such as a mock's `RESTServiceError.transportFailed(URLError(.timedOut))` or the constant
+    /// such as a mock's `RESTServiceError.transportFailed(.timedOut)` or the constant
     /// `HTTPClientError.requestTimeout`, has no method to call idempotent, so only that opt-in
     /// retries it after a failure that may have left it applied. A mock passes `request:`, or
     /// throws a 408 made with ``HTTPClientError/init(request:response:data:url:)``, to be retried as
     /// a real failure is.
     ///
-    /// Every other error passes through unchanged and isn't retried: another `URLError` code (a
-    /// bad URL, a failed certificate check, `cancelled`), ``RESTServiceError/invalidRequest``,
+    /// Every other error passes through unchanged and isn't retried: ``TransportFailure/other``
+    /// (a failed certificate check, say), ``RESTServiceError/invalidRequest``,
     /// ``RESTServiceError/notHTTPResponse``, every other error status, 5xx included, and
     /// `CancellationError`. Each retry runs this work again, so the request modifier builds a
     /// fresh request. Each retry logs an `info` record to
     /// ``DependencyInjection/Container/RESTServiceLogger`` as it is sent, with the method, host
-    /// and the failure's cause: the `URLError` code's name, or `requestTimeout`.
+    /// and the failure's cause: the ``TransportFailure`` case's name, or `requestTimeout`.
     ///
     /// ```swift
     /// let output = try await client.get(url)
@@ -123,7 +122,7 @@ private struct TransientFailure: Error {
     /// The failure to send again for `error`, or `nil` when it isn't one.
     init?(_ error: any Error) {
         if case .transportFailed(let failure, let request) = error as? RESTServiceError,
-           let cause = Cause(failure.code) {
+           let cause = Cause(failure) {
             self.error = error
             self.request = request
             self.cause = cause
@@ -155,57 +154,35 @@ extension TransientFailure {
 }
 
 extension TransientFailure {
-    // Named after the URLError code, whose name is the log's cause, as URLError.Code has no name
-    // of its own. Only the codes Apple documents as no connection made count as never sent: a
-    // failed TLS handshake (`secureConnectionFailed`) is left out, as Apple doesn't say whether
-    // the request was written, and so is a code that fails the same way every time
-    // (`badURL`, `appTransportSecurityRequiresSecureConnection`). `badServerResponse` is an
-    // answer, not a failure to deliver one.
+    // Named after the TransportFailure case, whose name is the log's cause. `other` is no cause:
+    // whether its request reached the server isn't known, and it often fails the same way every
+    // time (a failed certificate check).
     /// Why a request failed, as far as a retry needs to know.
     enum Cause: String {
-        /// The host name couldn't be resolved.
-        case cannotFindHost
-        /// The host address couldn't be found through DNS.
-        case dnsLookupFailed
-        /// The host name resolved, but connecting to it failed.
-        case cannotConnectToHost
-        /// No internet connection was established, and none can be automatically.
-        case notConnectedToInternet
-        /// The cellular network disallowed a connection.
-        case dataNotAllowed
-        /// The connection needed roaming data, and international roaming is off.
-        case internationalRoamingOff
-        /// A phone call is active on a network that can't carry data at the same time.
-        case callIsActive
-        /// The request's timeout expired before its load completed.
+        /// No connection was made, so the server never received the request.
+        case notSent
+        /// The exchange took longer than the transport allows.
         case timedOut
-        /// The connection was severed during the load.
-        case networkConnectionLost
+        /// The connection was lost during the exchange.
+        case connectionLost
         /// The server answered 408 Request Timeout (RFC 9110 §15.5.9).
         case requestTimeout
 
-        /// The cause of a transport failure with `code`, or `nil` when it isn't retried.
-        init?(_ code: URLError.Code) {
-            switch code {
-            case .cannotFindHost: self = .cannotFindHost
-            case .dnsLookupFailed: self = .dnsLookupFailed
-            case .cannotConnectToHost: self = .cannotConnectToHost
-            case .notConnectedToInternet: self = .notConnectedToInternet
-            case .dataNotAllowed: self = .dataNotAllowed
-            case .internationalRoamingOff: self = .internationalRoamingOff
-            case .callIsActive: self = .callIsActive
+        /// The cause of `failure`, or `nil` when it isn't retried.
+        init?(_ failure: TransportFailure) {
+            switch failure {
+            case .notSent: self = .notSent
             case .timedOut: self = .timedOut
-            case .networkConnectionLost: self = .networkConnectionLost
-            default: return nil
+            case .connectionLost: self = .connectionLost
+            case .other: return nil
             }
         }
 
         /// Whether the request may have reached the server and been applied before it failed.
         var mayHaveBeenApplied: Bool {
             switch self {
-            case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet,
-                 .dataNotAllowed, .internationalRoamingOff, .callIsActive: false
-            case .timedOut, .networkConnectionLost, .requestTimeout: true
+            case .notSent: false
+            case .timedOut, .connectionLost, .requestTimeout: true
             }
         }
     }

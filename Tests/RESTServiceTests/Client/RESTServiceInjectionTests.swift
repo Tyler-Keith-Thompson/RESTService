@@ -22,7 +22,7 @@ private struct ConstructorInjectedConsumer {
 
     @ConstructorInjected(
         Container.RESTService,
-        RESTServiceConfiguration(baseURL: Self.baseURL, headerFields: [.accept: "application/json"], session: Container.injectionTestSession())
+        RESTServiceConfiguration(baseURL: Self.baseURL, headerFields: [.accept: "application/json"], transport: Container.RESTServiceURLSessionTransport(Container.injectionTestSession()))
     )
     var restService: any RESTService
 }
@@ -33,7 +33,7 @@ private final class LazyInjectedConsumer {
 
     @LazyInjected(
         Container.RESTService,
-        RESTServiceConfiguration(baseURL: LazyInjectedConsumer.baseURL, headerFields: [.accept: "text/plain"], session: Container.injectionTestSession())
+        RESTServiceConfiguration(baseURL: LazyInjectedConsumer.baseURL, headerFields: [.accept: "text/plain"], transport: Container.RESTServiceURLSessionTransport(Container.injectionTestSession()))
     )
     var restService: any RESTService
 }
@@ -49,6 +49,7 @@ struct RESTServiceInjectionTests {
             let expectedAccept: String = "application/json"
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             Container.injectionTestSession.register { session }
+            Container.RESTServiceURLSessionTransport.useProduction()
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = ConstructorInjectedConsumer()
@@ -70,6 +71,7 @@ struct RESTServiceInjectionTests {
             let expectedAccept: String = "text/plain"
             let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
             Container.injectionTestSession.register { session }
+            Container.RESTServiceURLSessionTransport.useProduction()
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = LazyInjectedConsumer()

@@ -24,7 +24,8 @@ struct RESTServiceErrorDescriptionTests {
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func send() async throws {
                 _ = try await sut.get(url).execute()
@@ -43,15 +44,16 @@ struct RESTServiceErrorDescriptionTests {
         }
     }
 
-    @Test("A thrown transport failure's description is its case, its URLError code and the method")
+    @Test("A thrown transport failure's description is its case, its failure and the method")
     func transportFailedNamesCodeAndMethod() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/users")
-            let expected: String = "RESTServiceError.transportFailed(-1001, GET)"
+            let expected: String = "RESTServiceError.transportFailed(timedOut, GET)"
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
 
             func send() async throws {
                 _ = try await sut.get(url).execute()
@@ -63,10 +65,10 @@ struct RESTServiceErrorDescriptionTests {
         }
     }
 
-    @Test("A transport failure without a request is described by its case and code alone")
+    @Test("A transport failure without a request is described by its case and failure alone")
     func transportFailedWithoutRequest() {
-        let sut = RESTServiceError.transportFailed(URLError(.notConnectedToInternet))
-        let expected: String = "RESTServiceError.transportFailed(-1009)"
+        let sut = RESTServiceError.transportFailed(.notSent)
+        let expected: String = "RESTServiceError.transportFailed(notSent)"
 
         let actual = sut.description
 
@@ -93,12 +95,9 @@ struct RESTServiceErrorDescriptionTests {
         #expect(actual == expected)
     }
 
-    @Test("Any transport failure is described by its code and its request's method, and never its URL", .tags(.randomized))
+    @Test("Any transport failure is described by its failure and its request's method, and never its URL", .tags(.randomized))
     func transportFailedProperty() async throws {
-        let codes: [URLError.Code] = [
-            .timedOut, .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost,
-            .secureConnectionFailed, .unknown,
-        ]
+        let failures: [TransportFailure] = [.notSent, .timedOut, .connectionLost, .other]
         let methods: [HTTPRequest.Method] = [
             .get, .head, .post, .put, .patch, .delete, .options, .trace, try #require(HTTPRequest.Method("PURGE")),
         ]
@@ -109,16 +108,15 @@ struct RESTServiceErrorDescriptionTests {
 
         await propertyCheck(count: 100, input: seeds) { seed in
             var generator = Xoshiro256StarStar(seed: seed)
-            let code = codes[generator.integer(in: 0 ..< codes.count)]
+            let failure = failures[generator.integer(in: 0 ..< failures.count)]
             let method = methods[generator.integer(in: 0 ..< methods.count)]
             let marker = generator.integer(in: 100_000 ... 999_999)
             let url = #URL("https://example.com")
                 .appending(path: "m\(marker)")
                 .appending(queryItems: [URLQueryItem(name: "q", value: "n\(marker)")])
-            let failure = URLError(code, userInfo: [NSURLErrorFailingURLErrorKey: url])
             let sut = RESTServiceError.transportFailed(failure, request: HTTPRequest(method: method, url: url))
-            // The naive reference: the case, then the code's number and the method, joined by a comma.
-            let expected = "RESTServiceError.transportFailed(" + String(code.rawValue) + ", " + method.rawValue + ")"
+            // The naive reference: the case, then the failure's name and the method, joined by a comma.
+            let expected = "RESTServiceError.transportFailed(" + String(describing: failure) + ", " + method.rawValue + ")"
 
             let actual = "\(sut)"
 

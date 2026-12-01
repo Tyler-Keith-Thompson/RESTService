@@ -78,7 +78,7 @@ extension URL {
     // §5.2.2 would remove them (`http://h/a/../b` stays as it is, rather than `http://h/b`). Every
     // other relative reference resolves exactly as §5.2 says. RFC 3986 §6.2.2.3 names this
     // shortcut as one deployed implementations take. A resolver of our own was rejected: it would
-    // be a second reading of URLs beside Foundation's, which URLSession sends them with, and dot
+    // be a second reading of URLs beside Foundation's, which the URLSession transport sends them with, and dot
     // segments are meant for relative paths (§6.2.2.3), so a server rarely sends them in one with
     // a scheme or a host. Write one if a server does.
     func resolved(against base: URL?) -> URL {
