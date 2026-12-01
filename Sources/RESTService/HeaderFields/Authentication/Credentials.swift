@@ -22,7 +22,7 @@ public struct Credentials: Hashable, Sendable {
     /// The authentication scheme, a token, as it was written, such as `Bearer`.
     public let scheme: String
     /// The token68 or the parameters after the scheme.
-    let information: AuthenticationInformation
+    let token68OrParameters: Token68OrParameters
 
     /// Credentials of `scheme` followed by `token68`, such as `Bearer mF_9.B5f-4.1JqM`.
     ///
@@ -35,7 +35,7 @@ public struct Credentials: Hashable, Sendable {
     /// - Complexity: O(*n*), where *n* is the length of `scheme` and `token68` in UTF-8.
     public init(scheme: String, token68: String) throws(MalformedAuthentication) {
         guard scheme.utf8.isToken else { throw MalformedAuthentication() }
-        self.init(uncheckedScheme: scheme, information: try .token68(checking: token68))
+        self.init(uncheckedScheme: scheme, token68OrParameters: try .token68(checking: token68))
     }
 
     /// Credentials of `scheme` followed by `parameters`, such as RFC 7616's Digest; the scheme
@@ -51,22 +51,22 @@ public struct Credentials: Hashable, Sendable {
     ///   of parameters.
     public init(scheme: String, parameters: [AuthenticationParameter] = []) throws(MalformedAuthentication) {
         guard scheme.utf8.isToken else { throw MalformedAuthentication() }
-        self.init(uncheckedScheme: scheme, information: try .parameters(checking: parameters))
+        self.init(uncheckedScheme: scheme, token68OrParameters: try .parameters(checking: parameters))
     }
 
     /// Credentials whose parts the caller has already checked.
-    init(uncheckedScheme scheme: String, information: AuthenticationInformation) {
+    init(uncheckedScheme scheme: String, token68OrParameters: Token68OrParameters) {
         self.scheme = scheme
-        self.information = information
+        self.token68OrParameters = token68OrParameters
     }
 
     /// The token68 after the scheme, such as a Bearer token, or `nil` when the credentials hold
     /// parameters or nothing.
-    public var token68: String? { information.token68 }
+    public var token68: String? { token68OrParameters.token68 }
 
     /// The auth-params after the scheme, in the order they were written; empty for a token68 or
     /// a scheme alone.
-    public var parameters: [AuthenticationParameter] { information.parameters }
+    public var parameters: [AuthenticationParameter] { token68OrParameters.parameters }
 
     /// Bearer credentials carrying an OAuth 2.0 access token, `Bearer <token>` (RFC 6750 §2.1).
     ///
@@ -111,7 +111,7 @@ public struct Credentials: Hashable, Sendable {
             throw MalformedAuthentication()
         }
         let token68 = Data("\(userID):\(password)".utf8).base64EncodedString()
-        return Credentials(uncheckedScheme: "Basic", information: .token68(token68))
+        return Credentials(uncheckedScheme: "Basic", token68OrParameters: .token68(token68))
     }
 
     /// The user-id and password of Basic credentials, decoded from their token68, or `nil` when
@@ -143,18 +143,18 @@ public struct Credentials: Hashable, Sendable {
 
 extension Credentials {
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.scheme.asciiLowercased == rhs.scheme.asciiLowercased && lhs.information == rhs.information
+        lhs.scheme.asciiLowercased == rhs.scheme.asciiLowercased && lhs.token68OrParameters == rhs.token68OrParameters
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(scheme.asciiLowercased)
-        hasher.combine(information)
+        hasher.combine(token68OrParameters)
     }
 
     /// The credentials as they are sent: the scheme, then a space and the token68 or the
     /// parameters separated by a comma and a space.
     var fieldValue: String {
-        information.fieldValue(scheme: scheme)
+        token68OrParameters.fieldValue(scheme: scheme)
     }
 }
 
@@ -166,7 +166,7 @@ extension Credentials: CustomStringConvertible, CustomDebugStringConvertible, Cu
     /// The scheme, followed by `<redacted>` when the credentials hold anything after it, such as
     /// `Bearer <redacted>`.
     public var description: String {
-        information == .parameters([]) ? scheme : "\(scheme) <redacted>"
+        token68OrParameters == .parameters([]) ? scheme : "\(scheme) <redacted>"
     }
 
     /// The same as ``description``, redacting everything after the scheme.
@@ -205,22 +205,22 @@ extension Credentials {
         } catch {
             throw MalformedAuthentication()
         }
-        guard credentials.information.parameters.hasDistinctNames else { throw MalformedAuthentication() }
+        guard credentials.token68OrParameters.parameters.hasDistinctNames else { throw MalformedAuthentication() }
         self = credentials
     }
 
     /// Reads credentials with OWS around them, without checking that the parameters' names are
     /// distinct.
     private static func parser() -> some Parser<Substring.UTF8View, Credentials> {
-        Parse { (scheme: String, information: AuthenticationInformation) in
-            Credentials(uncheckedScheme: scheme, information: information)
+        Parse { (scheme: String, token68OrParameters: Token68OrParameters) in
+            Credentials(uncheckedScheme: scheme, token68OrParameters: token68OrParameters)
         } with: {
             OptionalWhitespace()
             Token()
-            InformationStart.parser().flatMap { start in
+            Token68OrParametersStart.parser().flatMap { start in
                 if start.takesParameters {
                     // The rest of the #auth-param list the first element began.
-                    Many(into: start.information.parameters) { (parameters: inout [AuthenticationParameter], parameter: AuthenticationParameter?) in
+                    Many(into: start.token68OrParameters.parameters) { (parameters: inout [AuthenticationParameter], parameter: AuthenticationParameter?) in
                         if let parameter { parameters.append(parameter) }
                     } element: {
                         OptionalWhitespace()
@@ -228,9 +228,9 @@ extension Credentials {
                         OptionalWhitespace()
                         Optionally { AuthenticationParameter.parser() }
                     }
-                    .map { AuthenticationInformation.parameters($0) }
+                    .map { Token68OrParameters.parameters($0) }
                 } else {
-                    Always<Substring.UTF8View, AuthenticationInformation>(start.information)
+                    Always<Substring.UTF8View, Token68OrParameters>(start.token68OrParameters)
                 }
             }
             OptionalWhitespace()

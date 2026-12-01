@@ -349,6 +349,12 @@ given twice in one challenge, or a value that breaks the grammar, throws
 ``MalformedAuthentication``. ``ProxyAuthorization`` and ``ProxyAuthenticate`` are the same fields
 for a proxy (§11.7), whose 407 throws ``HTTPClientError/proxyAuthenticationRequired``.
 
+``AuthenticationInfo`` is the `Authentication-Info` field of §11.6.3: the parameters a scheme
+sends once it has accepted the credentials, such as Digest's `nextnonce`, read by name with
+``AuthenticationInfo/subscript(parameter:)``. ``ProxyAuthenticationInfo`` is the same field for a
+proxy (§11.7.3). Both read a list of ``AuthenticationParameter``s and throw
+``MalformedAuthentication`` for a parameter given twice or a value that breaks the grammar.
+
 Getting new credentials when a server refuses them is up to the caller. The client sends the
 credentials it is given and reports the challenges it gets back.
 
@@ -616,6 +622,8 @@ Container.RESTServiceLogger.register {
 - ``WWWAuthenticate``
 - ``ProxyAuthenticate``
 - ``Challenge``
+- ``AuthenticationInfo``
+- ``ProxyAuthenticationInfo``
 - ``AuthenticationParameter``
 - ``MalformedAuthentication``
 

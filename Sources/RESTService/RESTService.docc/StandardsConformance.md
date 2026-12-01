@@ -673,7 +673,7 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | `token68 = 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" ) *"="` | ABNF | Implemented | `HeaderFields/Parsing/Token68.swift`. `AuthorizationTests.swift`: "A token68 parses whole, = padding included"; `AuthorizationTests.swift`: "A token that is not a b64token throws MalformedAuthentication" |
-| "Authentication parameters are name/value pairs, where the name token is matched case-insensitively and each parameter name MUST only occur once per challenge." | MUST | Implemented | A challenge or credentials naming a parameter twice, in any case, throws ``MalformedAuthentication``. `WWWAuthenticateTests.swift`: "A parameter given twice in one challenge throws, in any case" |
+| "Authentication parameters are name/value pairs, where the name token is matched case-insensitively and each parameter name MUST only occur once per challenge." | MUST | Implemented | A challenge, credentials or an `Authentication-Info` or `Proxy-Authentication-Info` value naming a parameter twice, in any case, throws ``MalformedAuthentication``. `WWWAuthenticateTests.swift`: "A parameter given twice in one challenge throws, in any case"; `AuthenticationInfoTests.swift`: "A parameter given twice throws MalformedAuthentication, its names compared case-insensitively" |
 | `auth-param = token BWS "=" BWS ( token / quoted-string )` | ABNF | Implemented | ``AuthenticationParameter``. `AuthorizationTests.swift`: "Parameters parse in order, in either form, with BWS around = and empty elements skipped" |
 
 ### §11.3 Challenge and Response
@@ -717,7 +717,7 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Authentication-Info = #auth-param` | ABNF | Missing | No typed value. REST-95 |
+| `Authentication-Info = #auth-param` | ABNF | Implemented | ``AuthenticationInfo``, its parameters named once each. `AuthenticationInfoTests.swift`: "A 200's Authentication-Info parses into its parameters, read from the response"; `AuthenticationInfoTests.swift`: "A parameter given twice throws MalformedAuthentication, its names compared case-insensitively"; `AuthenticationPropertyTests.swift`: "A parameter list spelled in any case, either value form, BWS around =, and any OWS and empty elements parses to its model" |
 
 ### §11.7.1 Proxy-Authenticate
 
@@ -737,7 +737,7 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Proxy-Authentication-Info = #auth-param` | ABNF | Missing | No typed value. REST-95 |
+| `Proxy-Authentication-Info = #auth-param` | ABNF | Implemented | ``ProxyAuthenticationInfo``. `AuthenticationInfoTests.swift`: "A Proxy-Authentication-Info parses into its parameters, read from the response"; `AuthenticationInfoTests.swift`: "A value that breaks the #auth-param grammar throws MalformedAuthentication"; `AuthenticationPropertyTests.swift`: "Any list of parameters serializes as Authentication-Info and Proxy-Authentication-Info and parses back to the same parameters" |
 
 ### §12.1 Proactive Negotiation
 

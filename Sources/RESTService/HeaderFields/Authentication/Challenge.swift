@@ -22,7 +22,7 @@ public struct Challenge: Hashable, Sendable {
     /// The authentication scheme, a token, as it was written, such as `Basic`.
     public let scheme: String
     /// The token68 or the parameters after the scheme.
-    let information: AuthenticationInformation
+    let token68OrParameters: Token68OrParameters
 
     /// A challenge of `scheme` followed by `token68`.
     ///
@@ -35,7 +35,7 @@ public struct Challenge: Hashable, Sendable {
     /// - Complexity: O(*n*), where *n* is the length of `scheme` and `token68` in UTF-8.
     public init(scheme: String, token68: String) throws(MalformedAuthentication) {
         guard scheme.utf8.isToken else { throw MalformedAuthentication() }
-        self.init(uncheckedScheme: scheme, information: try .token68(checking: token68))
+        self.init(uncheckedScheme: scheme, token68OrParameters: try .token68(checking: token68))
     }
 
     /// A challenge of `scheme` followed by `parameters`; the scheme alone when there are none.
@@ -49,21 +49,21 @@ public struct Challenge: Hashable, Sendable {
     ///   of parameters.
     public init(scheme: String, parameters: [AuthenticationParameter] = []) throws(MalformedAuthentication) {
         guard scheme.utf8.isToken else { throw MalformedAuthentication() }
-        self.init(uncheckedScheme: scheme, information: try .parameters(checking: parameters))
+        self.init(uncheckedScheme: scheme, token68OrParameters: try .parameters(checking: parameters))
     }
 
     /// A challenge whose parts the caller has already checked.
-    init(uncheckedScheme scheme: String, information: AuthenticationInformation) {
+    init(uncheckedScheme scheme: String, token68OrParameters: Token68OrParameters) {
         self.scheme = scheme
-        self.information = information
+        self.token68OrParameters = token68OrParameters
     }
 
     /// The token68 after the scheme, or `nil` when the challenge holds parameters or nothing.
-    public var token68: String? { information.token68 }
+    public var token68: String? { token68OrParameters.token68 }
 
     /// The auth-params after the scheme, in the order they were written, no two with the same
     /// name; empty for a token68 or a scheme alone.
-    public var parameters: [AuthenticationParameter] { information.parameters }
+    public var parameters: [AuthenticationParameter] { token68OrParameters.parameters }
 
     /// The value of the parameter named `name`, compared case-insensitively, or `nil` when the
     /// challenge has none by that name.
@@ -95,18 +95,18 @@ public struct Challenge: Hashable, Sendable {
 
 extension Challenge {
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.scheme.asciiLowercased == rhs.scheme.asciiLowercased && lhs.information == rhs.information
+        lhs.scheme.asciiLowercased == rhs.scheme.asciiLowercased && lhs.token68OrParameters == rhs.token68OrParameters
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(scheme.asciiLowercased)
-        hasher.combine(information)
+        hasher.combine(token68OrParameters)
     }
 
     /// The challenge as it is sent: the scheme, then a space and the token68 or the parameters
     /// separated by a comma and a space.
     var fieldValue: String {
-        information.fieldValue(scheme: scheme)
+        token68OrParameters.fieldValue(scheme: scheme)
     }
 }
 
@@ -148,7 +148,7 @@ extension [Challenge] {
         func finish() throws(MalformedAuthentication) {
             guard let scheme else { return }
             guard parameters.hasDistinctNames else { throw MalformedAuthentication() }
-            challenges.append(Challenge(uncheckedScheme: scheme, information: token68.map { .token68($0) } ?? .parameters(parameters)))
+            challenges.append(Challenge(uncheckedScheme: scheme, token68OrParameters: token68.map { .token68($0) } ?? .parameters(parameters)))
         }
         for element in elements {
             switch element {
@@ -158,8 +158,8 @@ extension [Challenge] {
             case .challenge(let newScheme, let start):
                 try finish()
                 scheme = newScheme
-                token68 = start.information.token68
-                parameters = start.information.parameters
+                token68 = start.token68OrParameters.token68
+                parameters = start.token68OrParameters.parameters
                 takesParameters = start.takesParameters
             }
         }
@@ -172,7 +172,7 @@ extension [Challenge] {
 /// challenge.
 private enum ChallengeListElement {
     case parameter(AuthenticationParameter)
-    case challenge(scheme: String, start: InformationStart)
+    case challenge(scheme: String, start: Token68OrParametersStart)
 
     /// Reads the list's elements, empty ones skipped, with OWS around the list.
     static func listParser() -> some Parser<Substring.UTF8View, [ChallengeListElement]> {
@@ -190,9 +190,9 @@ private enum ChallengeListElement {
                     AuthenticationParameter.parser()
                 }
                 .map(ChallengeListElement.parameter)
-                Parse { (scheme: String, start: InformationStart) in ChallengeListElement.challenge(scheme: scheme, start: start) } with: {
+                Parse { (scheme: String, start: Token68OrParametersStart) in ChallengeListElement.challenge(scheme: scheme, start: start) } with: {
                     Token()
-                    InformationStart.parser()
+                    Token68OrParametersStart.parser()
                 }
             }
         }

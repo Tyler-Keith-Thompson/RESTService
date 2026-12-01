@@ -1,17 +1,20 @@
-// WWWAuthenticate, ProxyAuthenticate, Authorization, ProxyAuthorization and Basic credentials
-// against a model. Each input is one of four kinds: pieces of the grammar strung together
-// (schemes, `=`, quotes, backslashes, commas, whitespace, token68 characters, controls and
-// non-ASCII characters), a list of challenges built from a model and spelled in any of the ways
-// RFC 9110 §11 and §5.6.1.2 have a recipient accept (any case, either value form, BWS around `=`,
-// OWS and empty elements anywhere), such a spelling with one to three bytes inserted, replaced or
-// removed, mostly bytes the grammar gives meaning to, or a Basic user-id and password.
+// WWWAuthenticate, ProxyAuthenticate, Authorization, ProxyAuthorization, AuthenticationInfo,
+// ProxyAuthenticationInfo and Basic credentials against a model. Each input is one of six kinds:
+// pieces of the grammar strung together (schemes, `=`, quotes, backslashes, commas, whitespace,
+// token68 characters, controls and non-ASCII characters), a list of challenges or a list of
+// parameters built from a model and spelled in any of the ways RFC 9110 §11 and §5.6.1.2 have a
+// recipient accept (any case, either value form, BWS around `=`, OWS and empty elements
+// anywhere), either spelling with one to three bytes inserted, replaced or removed, mostly bytes
+// the grammar gives meaning to, or a Basic user-id and password.
 //
 // For any value: `WWWAuthenticate` and `ProxyAuthenticate` parse it exactly when a naive
 // reference says it is `#challenge`, to the challenges, schemes, token68s and parameters as
 // written, in order, that the reference reads; `Authorization` and `ProxyAuthorization` exactly
-// when the reference says it is one `credentials`. A parsed value serializes and parses back to
-// itself, and serializes the same way again; a copy taken before that is still equal. For a built
-// list, it parses to its model. Every pair of challenges read compares as RFC 9110 §11.1 and §11.2
+// when the reference says it is one `credentials`; `AuthenticationInfo` and
+// `ProxyAuthenticationInfo` exactly when the reference says it is `#auth-param` with no name
+// twice, to the parameters it reads. A parsed value serializes and parses back to itself, and
+// serializes the same way again; a copy taken before that is still equal. For a built list, it
+// parses to its model. Every pair of challenges read compares as RFC 9110 §11.1 and §11.2
 // say (scheme and names case-insensitive, values and token68s exact, in order), and equal ones hash
 // alike. Basic credentials build exactly when the user-id holds no colon and neither holds a
 // control character (RFC 7617 §2), and decode back to both; no description of credentials holds
@@ -41,7 +44,7 @@ enum FuzzAuthentication {
     static let grammarBytes: [UInt8] = [0x20, 0x09, 0x2C, 0x22, 0x3D, 0x5C, 0x2F, 0x61, 0x21, 0x00, 0x7F, 0xC3]
 
     static func fuzz(_ input: inout FuzzInput) {
-        switch input.int(below: 4) {
+        switch input.int(below: 6) {
         case 0:
             let fieldValue = (0 ..< input.int(in: 0 ... 14)).map { _ in pieces[input.int(below: pieces.count)] }.joined()
             checkAnyValue(fieldValue)
@@ -51,20 +54,34 @@ enum FuzzAuthentication {
             let actual = checkAnyValue(fieldValue)
             check(actual.map { $0.map { Reference.Model($0).comparable } == model.map(\.comparable) } ?? false, "\(fieldValue.debugDescription), spelled from \(model), parsed as \(String(describing: actual))")
         case 2:
-            var bytes = Array(spelled(builtModel(&input), &input).utf8)
-            for _ in 0 ... input.int(below: 3) {
-                let position = input.int(below: bytes.count + 1)
-                let byte = input.int(below: 4) == 0 ? UInt8(input.byte()) : grammarBytes[input.int(below: grammarBytes.count)]
-                switch input.int(below: 3) {
-                case 0: bytes.insert(byte, at: position)
-                case 1 where position < bytes.count: bytes[position] = byte
-                default: if position < bytes.count { bytes.remove(at: position) }
-                }
-            }
-            checkAnyValue(String(decoding: bytes, as: UTF8.self))
+            checkAnyValue(mutated(spelled(builtModel(&input), &input), &input))
+        case 3:
+            let model = builtParameters(&input, upTo: 4)
+            let fieldValue = spelledParameters(model, &input)
+            checkAnyValue(fieldValue)
+            let actual = try? AuthenticationInfo(fieldValue)
+            check(actual?.parameters.map { Reference.Parameter(name: $0.name.lowercased(), value: $0.value) } == model.map { Reference.Parameter(name: $0.name.lowercased(), value: $0.value) }, "\(fieldValue.debugDescription), spelled from \(model), parsed as \(String(describing: actual))")
+        case 4:
+            checkAnyValue(mutated(spelledParameters(builtParameters(&input, upTo: 4), &input), &input))
         default:
             checkBasic(&input)
         }
+    }
+
+    /// `fieldValue` with one to three bytes inserted, replaced or removed, mostly bytes the grammar
+    /// gives meaning to.
+    static func mutated(_ fieldValue: String, _ input: inout FuzzInput) -> String {
+        var bytes = Array(fieldValue.utf8)
+        for _ in 0 ... input.int(below: 3) {
+            let position = input.int(below: bytes.count + 1)
+            let byte = input.int(below: 4) == 0 ? UInt8(input.byte()) : grammarBytes[input.int(below: grammarBytes.count)]
+            switch input.int(below: 3) {
+            case 0: bytes.insert(byte, at: position)
+            case 1 where position < bytes.count: bytes[position] = byte
+            default: if position < bytes.count { bytes.remove(at: position) }
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// Checks every property of `fieldValue` against the reference, and returns the challenges
@@ -97,6 +114,19 @@ enum FuzzAuthentication {
             let reparsed = try? Authorization(Authorization(actualCredentials).fieldValue).credentials
             check(reparsed == actualCredentials, "\(Authorization(actualCredentials).fieldValue.debugDescription) parsed back as \(String(describing: reparsed.map { Authorization($0).fieldValue }))")
             checkRedacted(actualCredentials)
+        }
+
+        let expectedParameters = Reference.parameters(fieldValue)
+        let actualInfo = try? AuthenticationInfo(fieldValue)
+        let actualProxyInfo = try? ProxyAuthenticationInfo(fieldValue)
+        check(actualInfo.map { $0.parameters.map { Reference.Parameter(name: $0.name, value: $0.value) } } == expectedParameters, "AuthenticationInfo(\(fieldValue.debugDescription)) is \(String(describing: actualInfo)), the reference read \(String(describing: expectedParameters))")
+        check(actualProxyInfo?.parameters == actualInfo?.parameters, "ProxyAuthenticationInfo(\(fieldValue.debugDescription)) is \(String(describing: actualProxyInfo)), AuthenticationInfo read \(String(describing: actualInfo))")
+        if let actualInfo {
+            let snapshot = actualInfo
+            let reparsed = try? AuthenticationInfo(actualInfo.fieldValue)
+            check(reparsed == actualInfo && reparsed?.fieldValue == actualInfo.fieldValue, "\(actualInfo) serialized as \(actualInfo.fieldValue.debugDescription), which parsed as \(String(describing: reparsed))")
+            check((try? AuthenticationInfo(actualInfo.parameters)) == actualInfo, "\(actualInfo)'s parameters don't build it again")
+            check(snapshot == actualInfo, "a copy of \(actualInfo) changed")
         }
         return actual?.challenges
     }
@@ -170,45 +200,92 @@ enum FuzzAuthentication {
             case 1:
                 return Reference.Model(scheme: scheme, token68: word(token68Characters, 1 ... 3) + String(repeating: "=", count: input.int(below: 3)), parameters: [])
             default:
-                var parameters: [Reference.Parameter] = []
-                for _ in 0 ..< input.int(in: 0 ... 3) {
-                    let name = word(nameCharacters, 1 ... 2)
-                    // Names are distinct in a challenge, compared case-insensitively.
-                    guard !parameters.contains(where: { $0.name.lowercased() == name.lowercased() }) else { continue }
-                    parameters.append(Reference.Parameter(name: name, value: word(valueCharacters, 0 ... 3)))
-                }
-                return Reference.Model(scheme: scheme, token68: nil, parameters: parameters)
+                return Reference.Model(scheme: scheme, token68: nil, parameters: builtParameters(&input, upTo: 3))
             }
         }
+    }
+
+    /// Up to `limit` parameters from small alphabets, with distinct names: names are distinct in
+    /// a challenge or an Authentication-Info, compared case-insensitively.
+    static func builtParameters(_ input: inout FuzzInput, upTo limit: Int) -> [Reference.Parameter] {
+        func word(_ characters: [Character], _ range: ClosedRange<Int>) -> String {
+            String((0 ..< input.int(in: range)).map { _ in characters[input.int(below: characters.count)] })
+        }
+        var parameters: [Reference.Parameter] = []
+        for _ in 0 ..< input.int(in: 0 ... limit) {
+            let name = word(nameCharacters, 1 ... 2)
+            guard !parameters.contains(where: { $0.name.lowercased() == name.lowercased() }) else { continue }
+            parameters.append(Reference.Parameter(name: name, value: word(valueCharacters, 0 ... 3)))
+        }
+        return parameters
+    }
+
+    /// The parameters spelled as a list, with case, value forms, BWS, OWS and empty elements as
+    /// the input picks.
+    static func spelledParameters(_ parameters: [Reference.Parameter], _ input: inout FuzzInput) -> String {
+        var text = input.int(below: 2) == 0 ? whitespace(&input) : separator(&input)
+        for (index, parameter) in parameters.enumerated() {
+            if index > 0 { text += separator(&input) }
+            text += spelledParameter(parameter, &input)
+        }
+        return text + (input.int(below: 2) == 0 ? whitespace(&input) : separator(&input))
     }
 
     /// The challenges spelled as a list, with case, value forms, BWS, OWS and empty elements as
     /// the input picks.
     static func spelled(_ model: [Reference.Model], _ input: inout FuzzInput) -> String {
-        func whitespace() -> String { ["", "", " ", "\t", " \t "][input.int(below: 5)] }
-        func separator() -> String { whitespace() + "," + (0 ..< input.int(below: 3)).map { _ in whitespace() + "," }.joined() + whitespace() }
-        func anyCase(_ text: String) -> String { String(text.map { input.int(below: 2) == 0 ? Character($0.uppercased()) : Character($0.lowercased()) }) }
-        func value(_ value: String) -> String {
-            let isToken = !value.isEmpty && value.allSatisfy { "!#$%&'*+-.^_`|~".contains($0) || ($0.isASCII && ($0.isLetter || $0.isNumber)) }
-            if isToken, input.int(below: 2) == 0 { return value }
-            return "\"" + value.map { $0 == "\"" || $0 == "\\" || input.int(below: 4) == 0 ? "\\\($0)" : "\($0)" }.joined() + "\""
-        }
-        var text = input.int(below: 2) == 0 ? whitespace() : separator()
+        var text = input.int(below: 2) == 0 ? whitespace(&input) : separator(&input)
         for (index, challenge) in model.enumerated() {
-            if index > 0 { text += separator() }
-            text += anyCase(challenge.scheme)
+            if index > 0 { text += separator(&input) }
+            text += anyCase(challenge.scheme, &input)
             if let token68 = challenge.token68 {
                 text += String(repeating: " ", count: 1 + input.int(below: 2)) + token68
             } else if !challenge.parameters.isEmpty {
                 text += String(repeating: " ", count: 1 + input.int(below: 2))
-                if input.int(below: 4) == 0 { text += "," + whitespace() }
+                if input.int(below: 4) == 0 { text += "," + whitespace(&input) }
                 for (parameterIndex, parameter) in challenge.parameters.enumerated() {
-                    if parameterIndex > 0 { text += separator() }
-                    text += anyCase(parameter.name) + whitespace() + "=" + whitespace() + value(parameter.value)
+                    if parameterIndex > 0 { text += separator(&input) }
+                    text += spelledParameter(parameter, &input)
                 }
             }
         }
-        return text + (input.int(below: 2) == 0 ? whitespace() : separator())
+        return text + (input.int(below: 2) == 0 ? whitespace(&input) : separator(&input))
+    }
+
+    /// Optional whitespace.
+    static func whitespace(_ input: inout FuzzInput) -> String {
+        ["", "", " ", "\t", " \t "][input.int(below: 5)]
+    }
+
+    /// A comma with whitespace around it, then empty elements.
+    static func separator(_ input: inout FuzzInput) -> String {
+        var text = whitespace(&input) + ","
+        for _ in 0 ..< input.int(below: 3) { text += whitespace(&input) + "," }
+        return text + whitespace(&input)
+    }
+
+    /// `text` with each letter in either case.
+    static func anyCase(_ text: String, _ input: inout FuzzInput) -> String {
+        String(text.map { input.int(below: 2) == 0 ? Character($0.uppercased()) : Character($0.lowercased()) })
+    }
+
+    /// A parameter, its name in any case, BWS on either side of its `=`, and its value as a token
+    /// when it is one and the input says so, and otherwise as a quoted-string with any character
+    /// escaped.
+    static func spelledParameter(_ parameter: Reference.Parameter, _ input: inout FuzzInput) -> String {
+        let value = parameter.value
+        let isToken = !value.isEmpty && value.allSatisfy { "!#$%&'*+-.^_`|~".contains($0) || ($0.isASCII && ($0.isLetter || $0.isNumber)) }
+        var spelledValue = "\""
+        if isToken, input.int(below: 2) == 0 {
+            spelledValue = value
+        } else {
+            for character in value {
+                if character == "\"" || character == "\\" || input.int(below: 4) == 0 { spelledValue += "\\" }
+                spelledValue.append(character)
+            }
+            spelledValue += "\""
+        }
+        return anyCase(parameter.name, &input) + whitespace(&input) + "=" + whitespace(&input) + spelledValue
     }
 }
 
@@ -319,6 +396,20 @@ enum Reference {
             }
         }
         return credentials.hasDistinctNames ? credentials : nil
+    }
+
+    /// Reads `fieldValue` as `#auth-param` (RFC 9110 §11.6.3, §11.7.3), or gives `nil` when the
+    /// grammar rejects it or a name occurs twice.
+    static func parameters(_ fieldValue: String) -> [Parameter]? {
+        var parameters: [Parameter] = []
+        for raw in elements(fieldValue) {
+            switch element(raw) {
+            case .empty: continue
+            case .parameter(let parameter): parameters.append(parameter)
+            default: return nil
+            }
+        }
+        return Model(scheme: "", token68: nil, parameters: parameters).hasDistinctNames ? parameters : nil
     }
 
     /// The text between the commas outside quoted-strings, OWS included.

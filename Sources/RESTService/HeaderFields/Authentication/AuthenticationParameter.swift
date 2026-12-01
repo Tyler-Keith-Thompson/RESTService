@@ -68,6 +68,34 @@ extension [AuthenticationParameter] {
         let name = name.asciiLowercased
         return first { $0.name.asciiLowercased == name }?.value
     }
+
+    /// The parameters as a list field value, separated by a comma and a space, the form RFC 9110
+    /// §5.6.1.1 has a sender generate; empty for none.
+    var listFieldValue: String {
+        map(\.fieldValue).joined(separator: ", ")
+    }
+}
+
+extension [AuthenticationParameter] {
+    /// Parses `#auth-param` (RFC 9110 §11.6.3, §11.7.3) in the recipient's list form (§5.6.1.2),
+    /// with OWS around it.
+    ///
+    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar or names a
+    ///   parameter twice, compared case-insensitively.
+    init(parsing fieldValue: String) throws(MalformedAuthentication) {
+        let parameters: [AuthenticationParameter]
+        do {
+            // Authentication-Info = #auth-param (RFC 9110 §11.6.3), and
+            // Proxy-Authentication-Info = #auth-param (§11.7.3). Every element is an auth-param,
+            // which starts with a token character, as CommaSeparatedList needs. An element that
+            // fails ends the list, and the End that the String overload of `parse` adds throws.
+            parameters = try CommaSeparatedList { AuthenticationParameter.parser() }.parse(fieldValue)
+        } catch {
+            throw MalformedAuthentication()
+        }
+        guard parameters.hasDistinctNames else { throw MalformedAuthentication() }
+        self = parameters
+    }
 }
 
 extension AuthenticationParameter {

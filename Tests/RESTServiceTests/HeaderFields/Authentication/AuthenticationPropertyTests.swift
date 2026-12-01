@@ -1,7 +1,8 @@
-// Property tests of the authentication fields: any list of challenges and any credentials
-// serialize and parse back to themselves, a list spelled from a naive model in any way RFC 9110
-// §11 lets a sender or recipient write it (any case, either value form, BWS, OWS and empty
-// elements) parses to the model, and any user-id and password Basic accepts decode back.
+// Property tests of the authentication fields: any list of challenges, any credentials and any
+// list of parameters (Authentication-Info) serialize and parse back to themselves, a list spelled
+// from a naive model in any way RFC 9110 §11 lets a sender or recipient write it (any case, either
+// value form, BWS, OWS and empty elements) parses to the model, and any user-id and password Basic
+// accepts decode back.
 // propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
 // come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
 // reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
@@ -84,6 +85,42 @@ struct AuthenticationPropertyTests {
         }
     }
 
+    @Test("Any list of parameters serializes as Authentication-Info and Proxy-Authentication-Info and parses back to the same parameters", .tags(.randomized))
+    func parametersRoundTrip() async {
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let expected = try AuthenticationInfo(Self.parameters(&generator))
+
+            let actual = try AuthenticationInfo(expected.fieldValue)
+            let actualProxy = try ProxyAuthenticationInfo(ProxyAuthenticationInfo(expected.parameters).fieldValue)
+
+            #expect(actual == expected)
+            #expect(actual.fieldValue == expected.fieldValue)
+            #expect(actualProxy.parameters == expected.parameters)
+        }
+    }
+
+    @Test("A parameter list spelled in any case, either value form, BWS around =, and any OWS and empty elements parses to its model", .tags(.randomized))
+    func anyParameterSpelling() async {
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let expected = try Self.parameters(&generator)
+            let choices = (0 ..< 64).map { _ in generator.integer(in: 0 ... 255) }
+            var spelling = Spelling(choices: choices)
+            let fieldValue = spelling.parameterList(expected)
+
+            let actual = try AuthenticationInfo(fieldValue)
+            let actualProxy = try ProxyAuthenticationInfo(fieldValue)
+
+            #expect(actual.parameters == expected, "\(fieldValue.debugDescription)")
+            #expect(actualProxy.parameters == expected, "\(fieldValue.debugDescription)")
+        }
+    }
+
     @Test("Any user-id without a colon and any password encode as Basic credentials and decode back", .tags(.randomized))
     func basicRoundTrip() async {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
@@ -117,6 +154,20 @@ struct AuthenticationPropertyTests {
             (indices(into: tokenCharacters, length: 1 ... 5), indices(into: valueCharacters, length: 0 ... 6))
         }
         return (kind, scheme, token68, padding, parameters)
+    }
+
+    /// Up to five parameters drawn from `generator`, with distinct names.
+    static func parameters(_ generator: inout some RandomNumberGenerator) throws -> [AuthenticationParameter] {
+        func indices(into characters: [Character], length: ClosedRange<Int>) -> [Int] {
+            (0 ..< generator.integer(in: length)).map { _ in generator.integer(in: 0 ..< characters.count) }
+        }
+        return try (0 ..< generator.integer(in: 0 ... 5)).map { index in
+            // A position suffix keeps the names distinct, whatever their case.
+            try AuthenticationParameter(
+                name: String(indices(into: tokenCharacters, length: 1 ... 5).map { tokenCharacters[$0] }) + "\(index)",
+                value: String(indices(into: valueCharacters, length: 0 ... 6).map { valueCharacters[$0] })
+            )
+        }
     }
 
     /// The challenge a model's choices describe.
@@ -203,6 +254,16 @@ private struct Spelling {
                     text += self.parameter(parameter)
                 }
             }
+        }
+        return text + (choose(below: 2) == 0 ? whitespace() : separator())
+    }
+
+    /// The parameters as a list, with OWS and empty elements around and between them.
+    mutating func parameterList(_ parameters: [AuthenticationParameter]) -> String {
+        var text = choose(below: 2) == 0 ? whitespace() : separator()
+        for (index, parameter) in parameters.enumerated() {
+            if index > 0 { text += separator() }
+            text += self.parameter(parameter)
         }
         return text + (choose(below: 2) == 0 ? whitespace() : separator())
     }
