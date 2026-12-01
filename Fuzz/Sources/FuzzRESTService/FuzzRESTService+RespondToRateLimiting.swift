@@ -1,7 +1,8 @@
 // respondToRateLimiting against the naive model RespondToRateLimitingPropertyTests walks, extended
 // with the waits. Each input picks a run of answers (2xx, 304, 404, 500, and 429s and 503s with no
 // Retry-After, a malformed one, 0, small and huge delay-seconds, and HTTP-dates past and ahead of
-// a Date field, or far past or far future without one), each with or without a RateLimit field
+// a Date field in any of the three forms, or far past or far future without one or with one that
+// doesn't read), each with or without a RateLimit field
 // (one to three service limits with a=0 or more, w absent, 0, small or huge, as Tokens or
 // Strings, sometimes with a malformed member) and an Age field (absent, 0, positive, a list, or
 // malformed), then a method, whether non-idempotent methods are retried, the retry count, the
@@ -10,7 +11,8 @@
 //
 // The model walks the answers: a 429 or 503 to an idempotent method (or any, opted in) while
 // retries remain is waited out and sent again. Its wait is the Retry-After (delay-seconds capped
-// at 2^31, a date measured from the Date field) when one reads, else the longest w of a
+// at 2^31, a date measured from the Date field, or from the response's arrival when that doesn't
+// read) when one reads, else the longest w of a
 // RateLimit service limit with a=0, capped at 2^31, unless the RateLimit field is malformed or
 // the Age field's first member is above 0 or doesn't read. A wait longer than the maximum ends
 // the retries; a wait of zero retries with no sleep the first time and takes the fallback after;
@@ -115,6 +117,12 @@ extension FuzzRESTService {
         RateLimitAnswer(status: 429, headerFields: ["Retry-After": "Sun, 06 Nov 1994 08:49:37 GMT"], retryAfter: .zero),
         RateLimitAnswer(status: 429, headerFields: ["Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"], retryAfter: .seconds(2_147_483_648)),
         RateLimitAnswer(status: 429, headerFields: ["Date": "Fri, 15 Jan 2027 08:00:00 GMT", "Retry-After": "Fri, 15 Jan 2027 08:00:10 GMT"], retryAfter: .seconds(10)),
+        // The Date field in its obsolete forms reads as the same instant.
+        RateLimitAnswer(status: 429, headerFields: ["Date": "Friday, 15-Jan-27 08:00:00 GMT", "Retry-After": "Fri, 15 Jan 2027 08:00:05 GMT"], retryAfter: .seconds(5)),
+        RateLimitAnswer(status: 429, headerFields: ["Date": "Fri Jan 15 08:00:00 2027", "Retry-After": "Fri, 15 Jan 2027 08:00:10 GMT"], retryAfter: .seconds(10)),
+        // A Date field that doesn't read is replaced by when the response arrived (RFC 9110 §6.6.1).
+        RateLimitAnswer(status: 429, headerFields: ["Date": "yesterday", "Retry-After": "Sun, 06 Nov 1994 08:49:37 GMT"], retryAfter: .zero),
+        RateLimitAnswer(status: 429, headerFields: ["Date": "Fri, 15 Jan 2027 08:00:00 GMT, Fri, 15 Jan 2027 08:00:00 GMT", "Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"], retryAfter: .seconds(2_147_483_648)),
         RateLimitAnswer(status: 503),
         RateLimitAnswer(status: 503, headerFields: ["Retry-After": "0"], retryAfter: .zero),
         RateLimitAnswer(status: 503, headerFields: ["Retry-After": "2"], retryAfter: .seconds(2)),

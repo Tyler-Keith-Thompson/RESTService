@@ -15,8 +15,10 @@
 // back from 50 years after receipt, is 0000 through 9999; the day name may be any of the form's,
 // as RFC 9110 §5.6.7 has a recipient be robust), and then to the instant the reference counts day
 // by day from 0000-01-01, whichever day name it was written with. delay(after:) never traps, is
-// never negative and never longer than 2^31 seconds, from the receipt date or any other. Nothing
-// may trap.
+// never negative and never longer than 2^31 seconds, from the receipt date or any other. Every
+// value also parses as a Date field (OriginationDate), which shares the HTTP-date grammar: exactly
+// when it parses as a Retry-After HTTP-date, to the same instant, so a built date's is the
+// reference's, and it serializes and parses back to itself. Nothing may trap.
 
 import Foundation
 import FuzzSupport
@@ -67,6 +69,7 @@ enum FuzzRetryAfter {
     @discardableResult
     static func checkAnyValue(_ fieldValue: String, receivedAt: Date) -> RetryAfter? {
         let actual = try? RetryAfter(fieldValue, context: receivedAt)
+        checkOriginationDate(fieldValue, receivedAt: receivedAt, retryAfter: actual)
         let trimmed = String(fieldValue.drop { $0 == " " || $0 == "\t" }.reversed().drop { $0 == " " || $0 == "\t" }.reversed())
         if trimmed.isEmpty {
             check(actual == nil, "\(fieldValue.debugDescription) is only whitespace but parsed as \(String(describing: actual))")
@@ -91,6 +94,18 @@ enum FuzzRetryAfter {
             check(delay <= .seconds(2_147_483_648), "\(actual) gave \(delay) after \(start), past 2^31 seconds")
         }
         return actual
+    }
+
+    /// Checks that `fieldValue` parses as a `Date` field exactly when it parses as a `Retry-After`
+    /// HTTP-date, to the same instant, and that the parsed value serializes and parses back to
+    /// itself; a built date's `Retry-After` is checked against the reference, so this one is too.
+    static func checkOriginationDate(_ fieldValue: String, receivedAt: Date, retryAfter: RetryAfter?) {
+        let actual = try? OriginationDate(fieldValue, context: receivedAt)
+        let expected: OriginationDate? = if case .httpDate(let date) = retryAfter { OriginationDate(date) } else { nil }
+        check(actual == expected, "\(fieldValue.debugDescription) received at \(receivedAt) parsed as the Date field \(String(describing: actual)), expected \(String(describing: expected))")
+        guard let actual else { return }
+        let reparsed = try? OriginationDate(actual.fieldValue, context: receivedAt)
+        check(reparsed == actual, "the Date field \(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
     }
 
     /// An HTTP-date in a form the input picks, from fields that may be out of range, and what the

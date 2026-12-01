@@ -31,25 +31,19 @@ extension HTTPResponse {
     // Internal, for every operator that waits as a server asks (responding to rate limiting now,
     // polling a 202 Accepted later); an operator treats a field it can't read as absent.
     //
-    // RFC 9110 §10.2.3 names no clock to measure an HTTP-date against. The response's `Date`
-    // field is the server's clock, the one that wrote the Retry-After date, so measuring from it
-    // cancels the skew between the two clocks, as RFC 9111 §4.2.1 does for `Expires`; without a
-    // `Date` field that parses (RFC 9110 §6.6.1 lets a 5xx omit it), the client's clock stands in.
+    // RFC 9110 §10.2.3 names no clock to measure an HTTP-date against. The response's `Date` field
+    // is the server's clock, the one that wrote the Retry-After date, so measuring from it cancels
+    // the skew between the two clocks, as RFC 9111 §4.2.1 does for `Expires`. Without a `Date`
+    // field (RFC 9110 §6.6.1 lets a 5xx omit it), or with one that doesn't parse, which §6.6.1
+    // lets a recipient with a clock replace with the time the response was received, the client's
+    // clock stands in.
     /// The wait the `Retry-After` field asks for, or `nil` when the field is absent or malformed.
     ///
     /// Delay-seconds counts from when the response arrived. An HTTP-date counts from the
     /// response's `Date` field when it parses, and from `receivedAt` otherwise.
     func retryAfterDelay(receivedAt: Date) -> Duration? {
         guard let retryAfter = try? retryAfter(receivedAt: receivedAt) else { return nil }
-        return retryAfter.delay(after: serverDate(receivedAt: receivedAt) ?? receivedAt)
-    }
-
-    /// The response's `Date` field, when it holds an HTTP-date.
-    private func serverDate(receivedAt: Date) -> Date? {
-        // `Date` and `Retry-After` share the HTTP-date grammar (RFC 9110 §5.6.7), so its parser
-        // reads both; a `Date` field of digits is malformed, not delay-seconds.
-        guard let fieldValue = headerFields[.date],
-              case .httpDate(let date) = try? RetryAfter(fieldValue, context: receivedAt) else { return nil }
-        return date
+        let serverDate = try? headerFields.value(OriginationDate.self, context: receivedAt)?.date
+        return retryAfter.delay(after: serverDate ?? receivedAt)
     }
 }

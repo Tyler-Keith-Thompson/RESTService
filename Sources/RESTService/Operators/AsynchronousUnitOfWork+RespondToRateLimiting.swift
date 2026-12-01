@@ -20,9 +20,9 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     ///
     /// - the response's `Retry-After` (RFC 9110 §10.2.3), waited exactly, as jitter could retry
     ///   sooner than the server asked. Delay-seconds counts from when the response arrived. An
-    ///   HTTP-date counts from the response's `Date` field when it has one that parses, so the
-    ///   server's clock measures its own date (as RFC 9111 §4.2.1 measures `Expires`), and from
-    ///   when the response arrived when it has none. RFC 9110 §6.6.1 has an origin server with a
+    ///   HTTP-date counts from the response's `Date` field (``OriginationDate``) when it has one
+    ///   that parses, so the server's clock measures its own date (as RFC 9111 §4.2.1 measures
+    ///   `Expires`), and from when the response arrived when it has none. RFC 9110 §6.6.1 has an origin server with a
     ///   clock send `Date` in every 4xx response, a 429 included, and lets a 503 omit it; for a
     ///   response without one, it has the recipient record when the response was received.
     /// - without a `Retry-After` that reads, the response's ``RateLimit`` field

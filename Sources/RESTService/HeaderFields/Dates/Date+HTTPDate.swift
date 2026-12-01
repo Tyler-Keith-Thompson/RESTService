@@ -1,7 +1,7 @@
 import Foundation
 internal import Parsing
 
-// Shared by every field whose value is or holds an HTTP-date (Retry-After, Last-Modified,
+// Shared by every field whose value is or holds an HTTP-date (Date, Retry-After, Last-Modified,
 // If-Modified-Since, If-Unmodified-Since), so they read and write dates the same way.
 extension Date {
     /// The instant an HTTP-date names, in any of its three forms (RFC 9110 §5.6.7), with optional

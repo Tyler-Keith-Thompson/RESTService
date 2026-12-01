@@ -300,6 +300,8 @@ back, so the server applies it only if the current representation is, or isn't, 
 ``EntityTag/strongly(matches:)`` and ``EntityTag/weakly(matches:)`` are the two comparisons of
 RFC 9110 §8.8.3.2, so `W/"a"` and `"a"` match under the weak one and not the strong one.
 ``LastModified`` is the `Last-Modified` field, an HTTP-date read in any of its three forms.
+``OriginationDate`` reads the `Date` field the same way: when the server generated the response,
+by its own clock.
 
 ``IfNoneMatch`` revalidates stored copies: a GET with their tags is answered 304 Not Modified when
 one is still current, and a 304 comes back as the response, not an error. ``IfMatch`` guards a
@@ -600,6 +602,7 @@ Container.RESTServiceLogger.register {
 - ``IfNoneMatch``
 - ``MalformedEntityTag``
 - ``LastModified``
+- ``OriginationDate``
 - ``IfModifiedSince``
 - ``IfUnmodifiedSince``
 - ``MalformedHTTPDate``
