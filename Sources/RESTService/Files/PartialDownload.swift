@@ -114,7 +114,9 @@ final class PartialDownload: @unchecked Sendable {
 
 extension URL {
     // open(2) with O_RDONLY, as a directory can't be opened for writing, then fsync(2) and close(2).
-    fileprivate func synchronizeDirectory() {
+    // Package access, as RESTServiceURLSession's background session moves its downloads the same
+    // way.
+    package func synchronizeDirectory() {
         withUnsafeFileSystemRepresentation { path in
             guard let path else { return }
             let descriptor = open(path, O_RDONLY)

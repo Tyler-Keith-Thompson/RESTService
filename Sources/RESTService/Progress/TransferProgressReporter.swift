@@ -12,14 +12,18 @@ import Synchronization
 // Progress waiting to be read is coalesced, one value per direction, rather than queued: a slow
 // reader would otherwise hold a value for every chunk of a large body. The newest value replaces an
 // unread one, so the last value of each body, its whole size, is never lost.
+//
+// Package access, so RESTServiceURLSession's background session reports to it too: the system
+// carries out its transfers, outside the process and through no body the client reads, so they
+// report from the session's delegate.
 /// Where the transfers of one execution of a unit of work report their progress, for the
 /// ``Afluent/AsynchronousUnitOfWork/transferEvents()`` sequence running it to read.
-final class TransferProgressReporter: Sendable {
+package final class TransferProgressReporter: Sendable {
     /// The reporter of the `transferEvents()` sequence executing the current task's work, if any.
-    @TaskLocal static var current: TransferProgressReporter?
+    @TaskLocal package static var current: TransferProgressReporter?
 
     /// Which body a progress value is for.
-    enum Direction: Sendable {
+    package enum Direction: Sendable {
         /// The request's body.
         case upload
         /// The response's body.
@@ -45,7 +49,7 @@ final class TransferProgressReporter: Sendable {
     }
 
     /// Records `progress` of the body going in `direction`, replacing an unread value for it.
-    func report(_ progress: TransferProgress, _ direction: Direction) {
+    package func report(_ progress: TransferProgress, _ direction: Direction) {
         state.withLock { state in
             if let index = state.unread.firstIndex(where: { $0.direction == direction }) {
                 state.unread[index].progress = progress

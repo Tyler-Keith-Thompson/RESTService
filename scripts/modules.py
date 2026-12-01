@@ -45,7 +45,7 @@ PACKAGES = [
     # releases only.
     ("mockable", "https://github.com/Kolos65/Mockable", "minor:0.6.5"),
     # Lazy units of work (`DeferredTask`) that requests are built from.
-    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.55"),
+    ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.63"),
     # Factories on `Container` that the default client is registered with.
     ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.29"),
     # Apple's HTTP vocabulary (HTTPRequest, HTTPResponse, HTTPField) and its Foundation bridge.
@@ -164,8 +164,8 @@ MODULES = [
      ["RESTService", "afluent/Afluent", "swift-http-types/HTTPTypes"]),
     # Transports. Each sends the client's requests over one HTTP stack and re-exports the core, so
     # a service imports the transport it sends with and gets the client too.
-    ("RESTServiceURLSession", "Transports", "The transport that sends the client's requests over a `URLSession`, registered with DependencyInjection.",
-     ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-openapi-runtime/OpenAPIRuntime"]),
+    ("RESTServiceURLSession", "Transports", "The transport that sends the client's requests over a `URLSession`, and uploads and downloads that a background `URLSession` carries out while the app is suspended, registered with DependencyInjection.",
+     ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime"]),
     ("RESTServiceAsyncHTTPClient", "Transports", "The transport that sends the client's requests over an AsyncHTTPClient `HTTPClient`, registered with DependencyInjection.",
      ["RESTService", "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix", "swift-openapi-runtime/OpenAPIRuntime"]),
     # Macros. A product of its own that RESTService doesn't depend on, so only an adopter who

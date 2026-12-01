@@ -161,8 +161,9 @@ extension Container {
 
 extension HTTPRequest {
     // HTTPTypes traps on a URL without a scheme (and on Linux on one URLComponents can't read),
-    // so the URL is checked here, where a caller gets an error instead.
-    fileprivate init(method: Method, checking url: URL, headerFields: HTTPFields) throws(RESTServiceError) {
+    // so the URL is checked here, where a caller gets an error instead. Package access, as
+    // RESTServiceURLSession's background session builds its requests with it too.
+    package init(method: Method, checking url: URL, headerFields: HTTPFields) throws(RESTServiceError) {
         guard url.scheme != nil, URLComponents(url: url, resolvingAgainstBaseURL: true)?.string != nil else {
             throw .invalidRequest
         }

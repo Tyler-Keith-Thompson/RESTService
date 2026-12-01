@@ -69,14 +69,16 @@ struct FileChunks: AsyncSequence, Sendable {
 
 extension HTTPBody {
     // `.multiple`, as each iteration opens the file again from its start, so a retry, or a
-    // transport that has to send the body again, sends it whole.
+    // transport that has to send the body again, sends it whole. Package access, as
+    // RESTServiceURLSession's background session checks a file it uploads with it, so both
+    // throw the same errors for the same file.
     /// A body of the file at `fileURL`, as long as the file is now, read a chunk at a time each
     /// time the body is iterated.
     ///
     /// - Throws: ``FileTransferError/fileReadNoSuchFile`` when there is no file at `fileURL`, or
     ///   it isn't a file URL, and ``FileTransferError/fileReadUnknown`` when it isn't a regular
     ///   file or can't be read.
-    static func readingFile(_ fileURL: URL) throws(FileTransferError) -> HTTPBody {
+    package static func readingFile(_ fileURL: URL) throws(FileTransferError) -> HTTPBody {
         guard fileURL.isFileURL else { throw .fileReadNoSuchFile }
         // The attributes of the file a link leads to, as reading the link would read that file.
         let resolved = fileURL.resolvingSymlinksInPath()

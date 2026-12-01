@@ -33,13 +33,28 @@ caching, so each service can set up its own. A `URLError` reaches the caller as 
 ``/RESTService/TransportFailure`` inside ``/RESTService/RESTServiceError/transportFailed(_:request:)``.
 <doc:SendingOverURLSession> covers caching, redirects and how tests stub the session.
 
+On Apple platforms, ``RESTServiceBackgroundSession`` uploads and downloads files through a
+background session, so the system carries them on while the app is suspended or terminated.
+<doc:TransferringInTheBackground> covers making the session, the transfers that finish after a
+relaunch, and the events the system wakes the app for.
+
 ## Topics
 
 ### Essentials
 
 - <doc:SendingOverURLSession>
+- <doc:TransferringInTheBackground>
 
 ### Registrations
 
 - ``DependencyInjection/Container/RESTServiceURLSessionTransport``
 - ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)``
+- ``DependencyInjection/Container/RESTServiceBackgroundSession``
+- ``DependencyInjection/Container/RESTServiceBackgroundURLSession``
+
+### Background transfers
+
+- ``RESTServiceBackgroundSession``
+- ``BackgroundSessionConfiguration``
+- ``BackgroundTransfer``
+- ``NotBackgroundConfiguration``

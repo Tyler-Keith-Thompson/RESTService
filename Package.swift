@@ -24,7 +24,7 @@ let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/x-sheep/swift-property-based", from: "2.0.1"),
     .package(url: "https://github.com/Tyler-Keith-Thompson/SwiftPRNG", .upToNextMinor(from: "0.0.14")),
     .package(url: "https://github.com/Kolos65/Mockable", .upToNextMinor(from: "0.6.5")),
-    .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.55"),
+    .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.63"),
     .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.29"),
     .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
     .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
@@ -44,7 +44,7 @@ let targets: [Target] = [
     // Content
     .target(name: "RESTServiceContent", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types")], exclude: bazelFiles),
     // Transports
-    .target(name: "RESTServiceURLSession", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime")], exclude: bazelFiles),
+    .target(name: "RESTServiceURLSession", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "Logging", package: "swift-log"), .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
     .target(name: "RESTServiceAsyncHTTPClient", dependencies: ["RESTService", .product(name: "AsyncHTTPClient", package: "async-http-client"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "NIOCore", package: "swift-nio"), .product(name: "NIOHTTP1", package: "swift-nio"), .product(name: "NIOPosix", package: "swift-nio"), .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime")], exclude: bazelFiles),
     // Macros
     .target(name: "URLMacro", dependencies: ["URLMacros"], exclude: bazelFiles),
