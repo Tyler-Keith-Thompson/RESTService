@@ -8,6 +8,7 @@ import HTTPTypes
 import Logging
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Synchronization
 import Testing
 import URLMacro
@@ -42,7 +43,7 @@ struct RESTServiceRedirectTests {
                     .cookie: "session=abc",
                     apiKey: "key",
                 ],
-                transport: Container.RESTServiceURLSessionTransport(session)
+                session: session
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -73,7 +74,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -104,7 +105,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [apiKey: "key", .cookie: "session=abc"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [apiKey: "key", .cookie: "session=abc"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -136,7 +137,7 @@ struct RESTServiceRedirectTests {
             let configuration = RESTServiceConfiguration(
                 baseURL: baseURL,
                 headerFields: [.accept: expectedAccept, .cookie: expectedCookie, apiKey: expectedAPIKey],
-                transport: Container.RESTServiceURLSessionTransport(session)
+                session: session
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -163,7 +164,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [.authorization: expected], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [.authorization: expected], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -191,7 +192,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: "key"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: "key"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -220,7 +221,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: expected], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: expected], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -243,7 +244,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.accept: "application/json"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [.accept: "application/json"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -274,7 +275,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(back, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: "key"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: "key"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -300,7 +301,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, method: .post, respond: StubbedResponse(status: .created))
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [.authorization: "Bearer token"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [.authorization: "Bearer token"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -339,7 +340,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [apiKey: expectedAPIKey], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [apiKey: expectedAPIKey], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -384,7 +385,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, method: .put, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -418,7 +419,7 @@ struct RESTServiceRedirectTests {
             let cookieStorage = try #require(session.configuration.httpCookieStorage)
             cookieStorage.setCookie(stored)
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [.cookie: expected], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [.cookie: expected], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -447,7 +448,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(again, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [.cookie: "session=explicit"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [.cookie: "session=explicit"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -480,7 +481,7 @@ struct RESTServiceRedirectTests {
                     NetworkStub(location, respond: StubbedResponse(status: expectedStatus, body: expectedBody))
                 )
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
                 let actual = try await sut.get(requested).execute()
 
@@ -502,7 +503,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, respond: StubbedResponse(status: expected))
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -526,7 +527,7 @@ struct RESTServiceRedirectTests {
                 NetworkStub(location, fail: URLError(.timedOut))
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -557,7 +558,7 @@ struct RESTServiceRedirectTests {
                 delegate: delegate
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [apiKey: "key"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [apiKey: "key"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)

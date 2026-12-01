@@ -10,6 +10,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -102,7 +103,7 @@ struct HTTPErrorInitializerTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
                 _ = try await sut.get(url).execute()

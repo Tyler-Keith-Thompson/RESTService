@@ -3,6 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import HTTPTypes
+import RESTService
 import Synchronization
 
 /// The task delegate a request is sent with, which makes the request a redirect sends what

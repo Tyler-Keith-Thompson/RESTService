@@ -10,6 +10,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -30,7 +31,7 @@ struct RESTServiceTraceTests {
             let configuration = RESTServiceConfiguration(
                 baseURL: baseURL,
                 headerFields: [.authorization: "Bearer secret", .cookie: "session=abc", clientName: "weather/1.0"],
-                transport: Container.RESTServiceURLSessionTransport(session)
+                session: session
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -59,7 +60,7 @@ struct RESTServiceTraceTests {
             let configuration = RESTServiceConfiguration(
                 baseURL: baseURL,
                 headerFields: [.authorization: expectedAuthorization, .cookie: expectedCookie, clientName: expectedClient],
-                transport: Container.RESTServiceURLSessionTransport(session)
+                session: session
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -85,7 +86,7 @@ struct RESTServiceTraceTests {
             Container.RESTServiceURLSessionTransport.useProduction()
             let configuration = RESTServiceConfiguration(
                 headerFields: [.authorization: "Bearer secret", .cookie: "session=abc", clientName: "weather/1.0"],
-                transport: Container.RESTServiceURLSessionTransport(session)
+                session: session
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -114,7 +115,7 @@ struct RESTServiceTraceTests {
             Container.RESTServiceURLSessionTransport.useProduction()
             let configuration = RESTServiceConfiguration(
                 headerFields: [.authorization: "Bearer secret", .cookie: "session=abc"],
-                transport: Container.RESTServiceURLSessionTransport(session)
+                session: session
             )
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -143,7 +144,7 @@ struct RESTServiceTraceTests {
             let expectedTrace: String = "probe"
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(headerFields: [.authorization: "Bearer secret"], transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(headerFields: [.authorization: "Bearer secret"], session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -169,7 +170,7 @@ struct RESTServiceTraceTests {
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -193,7 +194,7 @@ struct RESTServiceTraceTests {
             let expectedSent: Int = 0
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -220,7 +221,7 @@ struct RESTServiceTraceTests {
             let expectedBodies: [Data] = [Data()]
             let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -241,7 +242,7 @@ struct RESTServiceTraceTests {
             let expectedBodies: [Data] = [body]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = Container.RESTService(configuration)
@@ -309,7 +310,7 @@ struct RESTServiceTraceTests {
                 }
                 let session = URLSession.stubbed(NetworkStub(url, method: .trace, respond: StubbedResponse()))
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let configuration = RESTServiceConfiguration(headerFields: defaults, transport: Container.RESTServiceURLSessionTransport(session))
+                let configuration = RESTServiceConfiguration(headerFields: defaults, session: session)
                 let sut = Container.RESTService(configuration)
 
                 _ = try await sut.request(url, method: method, body: nil) { request in

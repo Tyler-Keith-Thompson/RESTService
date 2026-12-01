@@ -19,16 +19,13 @@ import Mockable
 /// A client sends every request through the transport in its
 /// ``RESTServiceConfiguration/transport``, built from what the client does first: the URL resolved
 /// against the base URL, the default header fields, the request modifier's changes, and the checks
-/// RFC 9110 sets for every transport. ``DependencyInjection/Container/RESTServiceURLSessionTransport`` builds
-/// the default transport. A test registers a `MockRESTServiceTransport`, which `@Mockable` makes in
-/// debug builds, to answer requests without a network.
+/// RFC 9110 sets for every transport.
+/// [RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession)
+/// sends over a `URLSession`. A test puts a `MockRESTServiceTransport`, which `@Mockable` makes in
+/// debug builds, in the configuration to answer requests without a network.
 ///
 /// A transport has no opinion on the status: a 404 or a 503 is an answer it returns like a 200,
 /// and the client throws ``HTTPClientError`` or ``HTTPServerError`` for it.
-///
-/// Two configurations compare their transports by value when the transport is `Hashable`, by
-/// identity when it is a class, and by type otherwise, so make a transport that is a value type
-/// `Hashable` to tell its instances apart.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTServiceTransport: Sendable {
     /// Sends `request` with `body` and returns the answer.

@@ -10,6 +10,7 @@ import HTTPTypes
 import Logging
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -34,7 +35,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -68,7 +69,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -100,7 +101,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -132,7 +133,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -166,7 +167,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(3)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -201,7 +202,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let finished = Finished()
             let work = sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }, maximumWait: .seconds(60))
             let execution = Task {
@@ -255,7 +256,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(3)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -291,7 +292,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(3)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -325,7 +326,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(3)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -357,7 +358,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 
@@ -389,7 +390,7 @@ struct RespondToRateLimitingRateLimitFieldTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
 

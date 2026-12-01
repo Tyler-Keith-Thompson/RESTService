@@ -49,6 +49,7 @@ import FuzzSupport
 import HTTPTypes
 import Logging
 import RESTService
+import RESTServiceURLSession
 import Synchronization
 import URLMacro
 
@@ -196,7 +197,7 @@ enum FuzzRESTService {
             expectedHops.append(makesGET ? (.get, nil) : last)
         }
 
-        let client = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, transport: Container.RESTServiceURLSessionTransport(session)))
+        let client = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, session: session))
         let work = client.request(url, method: method, body: requestBody) { request in
             var request = request
             switch modifier {

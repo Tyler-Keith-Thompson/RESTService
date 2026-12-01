@@ -8,6 +8,7 @@ import HTTPTypes
 import Logging
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -27,7 +28,7 @@ struct ConditionalRequestTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(url) {
                 var request = $0
@@ -58,7 +59,7 @@ struct ConditionalRequestTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func put() async throws {
                 _ = try await sut.put(url, body: Data("edited".utf8)) {
@@ -86,7 +87,7 @@ struct ConditionalRequestTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await sut.delete(url) {
                 var request = $0
@@ -114,7 +115,7 @@ struct ConditionalRequestTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let first = try await sut.get(url).execute()
             let lastModified = try #require(try first.response.headerFields.value(LastModified.self, context: receivedAt))
 
@@ -141,7 +142,7 @@ struct ConditionalRequestTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func put() async throws {
                 _ = try await sut.put(url, body: Data("edited".utf8)) {
@@ -167,7 +168,7 @@ struct ConditionalRequestTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(url).execute()
 

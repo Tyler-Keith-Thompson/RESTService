@@ -8,6 +8,7 @@ import HTTPTypes
 import Logging
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -27,7 +28,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(requested).execute().url
 
@@ -45,7 +46,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, session: session))
 
             let actual = try await sut.get(url).execute().url
 
@@ -65,7 +66,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
                 _ = try await sut.get(requested).execute()
@@ -89,7 +90,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
                 _ = try await sut.get(requested).execute()
@@ -114,7 +115,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             func createdLocation() async throws -> URL? {
                 let output = try await sut.post(requested, body: Data("{}".utf8)).execute()
                 return try output.response.headerFields.value(Location.self, context: output.url)?.url
@@ -140,7 +141,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             func problemType() async throws -> URL? {
                 do {
                     _ = try await sut.post(requested, body: Data("{}".utf8)).execute()
@@ -175,7 +176,7 @@ struct RESTServiceResponseURLTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(requested).execute()
 

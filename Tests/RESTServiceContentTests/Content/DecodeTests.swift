@@ -10,6 +10,7 @@ import Mockable
 import RESTService
 import RESTServiceContent
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Synchronization
 import Testing
 import URLMacro
@@ -71,7 +72,7 @@ struct DecodeTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
 
@@ -123,7 +124,7 @@ struct DecodeTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 try await sut.get(url).decode(type: Account.self, decoder: decoder).execute()
@@ -222,7 +223,7 @@ struct DecodeTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -299,7 +300,7 @@ struct DecodeTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 try await sut.put(url, body: nil).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -348,7 +349,7 @@ struct DecodeTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: HTTPClientError.notFound) {
                 try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -367,7 +368,7 @@ struct DecodeTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: RESTServiceError.self) {
                 try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
@@ -413,7 +414,7 @@ struct DecodeTests {
                 .request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any)
                 .willProduce { _, _, _, _ in DeferredTask { RESTServiceResponse(data: body, response: response, url: url) }.eraseToAnyUnitOfWork() }
             Container.RESTService.register { _ in mock }
-            let sut = Container.RESTService(RESTServiceConfiguration())
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
 
             let actual = try await sut.get(url).decode(type: Account.self, decoder: JSONDecoder()).execute()
 

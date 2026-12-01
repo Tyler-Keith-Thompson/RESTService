@@ -44,7 +44,7 @@ struct RESTServiceMockTests {
                 .willProduce { _, _, _, _ in DeferredTask { response }.eraseToAnyUnitOfWork() }
             Container.RESTService.register { _ in mock }
             // Made after the registration, since it resolves the client when it is made.
-            let sut = GreetingClient(configuration: RESTServiceConfiguration())
+            let sut = GreetingClient(configuration: RESTServiceConfiguration(transport: MockRESTServiceTransport()))
 
             let actual = try await sut.greeting(at: url)
 
@@ -66,7 +66,7 @@ struct RESTServiceMockTests {
                 .request(.value(url), method: .value(.post), body: .value(expectedBody), requestModifier: .any)
                 .willProduce { _, _, _, _ in DeferredTask { response }.eraseToAnyUnitOfWork() }
             Container.RESTService.register { _ in mock }
-            let sut = GreetingClient(configuration: RESTServiceConfiguration())
+            let sut = GreetingClient(configuration: RESTServiceConfiguration(transport: MockRESTServiceTransport()))
 
             let actual = try await sut.send(greeting, to: url)
 
@@ -78,18 +78,23 @@ struct RESTServiceMockTests {
     @Test("The factory hands a registration the configuration the consumer resolves the client with")
     func registrationReceivesConfiguration() {
         withTestContainer {
-            let expected = RESTServiceConfiguration(baseURL: #URL("https://greetings.example.com/"), headerFields: [.accept: "text/plain"])
-            let expectedReceived: [RESTServiceConfiguration] = [expected]
+            let expectedBaseURL = #URL("https://greetings.example.com/")
+            let expectedHeaderFields: HTTPFields = [.accept: "text/plain"]
+            let expectedTransport = MockRESTServiceTransport()
+            let expectedCount: Int = 1
             let received = Mutex<[RESTServiceConfiguration]>([])
             Container.RESTService.register { configuration in
                 received.withLock { $0.append(configuration) }
                 return MockRESTService()
             }
 
-            _ = GreetingClient(configuration: expected)
+            _ = GreetingClient(configuration: RESTServiceConfiguration(baseURL: expectedBaseURL, headerFields: expectedHeaderFields, transport: expectedTransport))
 
             let actual = received.withLock { $0 }
-            #expect(actual == expectedReceived)
+            #expect(actual.count == expectedCount)
+            #expect(actual.first?.baseURL == expectedBaseURL)
+            #expect(actual.first?.headerFields == expectedHeaderFields)
+            #expect(actual.first?.transport as? MockRESTServiceTransport === expectedTransport)
         }
     }
 
@@ -126,7 +131,7 @@ struct RESTServiceMockTests {
             Container.RESTService.register { _ in mock }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration())
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
 
             let actual = try await sut.get(url)
                 .respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) })

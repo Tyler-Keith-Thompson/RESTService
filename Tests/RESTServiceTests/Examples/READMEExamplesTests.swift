@@ -5,8 +5,8 @@ import Foundation
 import FoundationNetworking
 #endif
 import Logging
-import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -33,7 +33,7 @@ struct READMEExamplesTests {
             let expectedAuthorization: String = "Bearer secret"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expected)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+            let configuration = RESTServiceConfiguration(session: session)
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
 

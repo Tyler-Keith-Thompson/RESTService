@@ -20,6 +20,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -71,7 +72,7 @@ struct RESTServicePropertyTests {
                     NetworkStub(url, method: method, respond: StubbedResponse(status: .init(code: status), headerFields: fields, body: body))
                 )
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let configuration = RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session))
+                let configuration = RESTServiceConfiguration(session: session)
                 let sut = Container.RESTService(configuration)
 
                 // A 4xx or 5xx arrives in its class's error, carrying the response, its body and URL.
@@ -144,7 +145,7 @@ struct RESTServicePropertyTests {
                 }
                 let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, transport: Container.RESTServiceURLSessionTransport(session))
+                let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: defaults, session: session)
                 let sut = Container.RESTService(configuration)
 
                 _ = try await sut.get(requested) { request in

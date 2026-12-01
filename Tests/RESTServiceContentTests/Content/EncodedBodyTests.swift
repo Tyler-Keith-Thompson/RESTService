@@ -10,6 +10,7 @@ import Mockable
 import RESTService
 import RESTServiceContent
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Synchronization
 import Testing
 import URLMacro
@@ -54,7 +55,7 @@ struct EncodedBodyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await sut.post(url, body: account, encoder: encoder).execute()
 
@@ -83,7 +84,7 @@ struct EncodedBodyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await sut.put(url, body: account, encoder: encoder).execute()
             _ = try await sut.patch(url, body: account, encoder: encoder).execute()
@@ -107,7 +108,7 @@ struct EncodedBodyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(headerFields: [.contentType: "text/plain"], transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(headerFields: [.contentType: "text/plain"], session: session))
 
             _ = try await sut.post(url, body: account, encoder: JSONEncoder()) {
                 var request = $0
@@ -131,7 +132,7 @@ struct EncodedBodyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             await #expect(throws: EncodingError.self) {
                 try await sut.post(url, body: notANumber, encoder: JSONEncoder()).execute()
@@ -154,7 +155,7 @@ struct EncodedBodyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let work = sut.post(url, body: account, encoder: encoder)
             let before = session.receivedRequests.count
 
@@ -196,7 +197,7 @@ struct EncodedBodyTests {
                     .eraseToAnyUnitOfWork()
                 }
             Container.RESTService.register { _ in mock }
-            let sut = Container.RESTService(RESTServiceConfiguration())
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
 
             let actual = try await sut.post(url, body: account, encoder: encoder).retry(2).execute()
 
@@ -220,7 +221,7 @@ struct EncodedBodyTests {
                 .request(.value(url), method: .value(.post), body: .value(encoded), requestModifier: .any)
                 .willProduce { _, _, _, _ in DeferredTask { RESTServiceResponse(data: Data(), response: HTTPResponse(status: .created), url: url) }.eraseToAnyUnitOfWork() }
             Container.RESTService.register { _ in mock }
-            let sut = Container.RESTService(RESTServiceConfiguration())
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
 
             _ = try await sut.post(url, body: account, encoder: encoder).execute()
 
@@ -239,7 +240,7 @@ struct EncodedBodyTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await sut.post(url, body: body).execute()
 

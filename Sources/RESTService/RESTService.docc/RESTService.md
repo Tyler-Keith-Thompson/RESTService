@@ -21,14 +21,30 @@ ended at. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError`` carryin
 the response, its body and that URL. When no response arrives, a ``RESTServiceError`` says why, and
 cancelled work throws `CancellationError`.
 The configuration holds a base URL that relative URLs resolve against, header fields requests
-start with, and the ``RESTServiceTransport`` that sends them, which by default is
-``DependencyInjection/Container/RESTServiceURLSessionTransport`` over the shared session. Each client keeps
-the configuration it was built with, so clients with different configurations work side by side.
+start with, and the ``RESTServiceTransport`` that sends them. Each client keeps the configuration
+it was built with, so clients with different configurations work side by side.
 
 ```swift
 let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
 let output = try await client.get(url).execute()
 ```
+
+### Choosing a transport
+
+A transport is a product of its own, so an app builds only the HTTP stack it sends with.
+[RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession)
+sends over a `URLSession`. It re-exports RESTService, so its import is the only one a service
+needs, and it adds a configuration initializer that takes a session in place of the transport,
+`URLSession.shared` by default:
+
+```swift
+import RESTServiceURLSession
+
+let client = Container.RESTService(RESTServiceConfiguration(session: session))
+```
+
+[Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
+covers what the session decides: redirects, cookies and caching.
 
 ### Changing a request
 
@@ -334,7 +350,8 @@ do {
 
 A service built on the client holds one, built from the configuration its requests share, and is
 registered as a factory of its own. It injects the client with `@ConstructorInjected`,
-`@LazyInjected` or `@Injected`, passing the configuration after the factory:
+`@LazyInjected` or `@Injected`, passing the configuration after the factory. This one sends over
+the shared session, through RESTServiceURLSession's initializer:
 
 ```swift
 /// The forecasts of a weather API.
@@ -352,7 +369,9 @@ of its own that RESTService doesn't depend on, so only code that imports it buil
 
 The configuration is evaluated as a stored property's initial value is, when the service is made,
 so it can be a literal or read static properties and other factories, but not the service's own
-properties. <doc:BuildingAService> builds one, and
+properties. RESTServiceURLSession's initializer resolves the transport when the configuration is
+made, so a test that mocks the client still registers a transport. <doc:BuildingAService> builds
+one, and
 <doc:TestingCodeThatUsesTheClient> tests it with a mock client or over a mock transport.
 
 ### Logging
@@ -432,7 +451,6 @@ Container.RESTServiceLogger.register {
 
 - ``RESTServiceTransport``
 - ``TransportFailure``
-- ``DependencyInjection/Container/RESTServiceURLSessionTransport``
 
 ### Error statuses
 

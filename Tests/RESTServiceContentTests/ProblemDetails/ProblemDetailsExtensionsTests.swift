@@ -8,6 +8,7 @@ import Logging
 import RESTService
 import RESTServiceContent
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -134,7 +135,7 @@ struct ProblemDetailsExtensionsTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
             let outOfCredit = #URL("https://example.com/probs/out-of-credit")
 
             func purchase() async throws -> RESTServiceResponse {

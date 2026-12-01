@@ -8,6 +8,7 @@ import FoundationNetworking
 import Logging
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -73,7 +74,7 @@ struct RetryingTransportFailuresExamplesTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await profileRetryingOnce(at: url, from: client)
 
@@ -98,7 +99,7 @@ struct RetryingTransportFailuresExamplesTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await feed(at: url, from: client)
 
@@ -122,7 +123,7 @@ struct RetryingTransportFailuresExamplesTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await submitPayment(Data("{}".utf8), key: key, at: url, with: client)
 
@@ -146,7 +147,7 @@ struct RetryingTransportFailuresExamplesTests {
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await resilientProfile(at: url, from: client)
 
@@ -170,7 +171,7 @@ struct RetryingTransportFailuresExamplesTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTServiceClock.register { AnyClock(ImmediateClock()) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await profileRetryingOnce(at: url, from: client)
 

@@ -9,6 +9,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -39,7 +40,7 @@ struct URLSessionTransportFailureTests {
             Container.RESTServiceURLSessionTransport.useProduction()
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -61,7 +62,7 @@ struct URLSessionTransportFailureTests {
             Container.RESTServiceURLSessionTransport.useProduction()
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -126,7 +127,7 @@ struct URLSessionTransportFailureTests {
                 let code = codes[generator.integer(in: 0 ..< codes.count)]
                 let expected = reference(code)
                 let session = URLSession.stubbed(NetworkStub(url, method: method, fail: URLError(code)))
-                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
                 func send() async throws {
                     _ = try await sut.request(url, method: method, body: nil).execute()

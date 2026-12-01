@@ -17,7 +17,7 @@ status errors and operators) and replaces only the transport.
 
 The examples test the GitHub service of <doc:BuildingAService>, whose transport comes from a
 `gitHubTransport` factory. Their file imports `Foundation`, `Logging` (swift-log), `Mockable`,
-`RESTService`, `Testing` and `AfluentTesting`.
+`RESTServiceURLSession`, `Testing` and `AfluentTesting`.
 
 ### Mocking the client
 
@@ -155,9 +155,8 @@ container. Its other dependencies need registrations too:
   `LogHandler` that records lets a test read the records.
 - ``DependencyInjection/Container/RESTServiceClock``, which `respondToRateLimiting` resolves when it
   is applied. An `ImmediateClock` from swift-clocks finishes every wait at once.
-- ``DependencyInjection/Container/RESTServiceURLSessionTransport``, which a client resolves over
-  `URLSession.shared` when it is built from a configuration with no transport. A
-  `MockRESTServiceTransport` registered with `register { _ in transport }` answers its requests.
+- The transport factory the configuration reads, here `gitHubTransport`. A
+  `MockRESTServiceTransport` registered on it answers the client's requests.
 
 Each can opt into production with `useProduction()` instead. For the transport, that sends real
 requests.
@@ -205,12 +204,13 @@ func listFollowsPages() async throws {
 `RepositoryList` resolves the service with `@Injected`, so it is made inside the test container,
 after the registrations, and so is every object that resolves a dependency when it is made.
 
-To run the real URLSession transport instead, opt `gitHubTransport` into production, or register
-it as a transport over a stubbed session, and also call
-`Container.RESTServiceURLSessionTransport.useProduction()`: `gitHubTransport` builds its transport
-from that factory, and the test stops as unregistered without it. A stubbed session's
-configuration lists a `URLProtocol` subclass that answers requests, as
-``DependencyInjection/Container/RESTServiceURLSessionTransport`` describes.
+To run the real URLSession transport instead, register `gitHubTransport` as a transport over a
+stubbed session, and also call `Container.RESTServiceURLSessionTransport.useProduction()`:
+`gitHubTransport` builds its transport from that factory, and the test stops as unregistered
+without it. A stubbed session's configuration lists a `URLProtocol` subclass that answers
+requests, as
+[Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
+describes.
 
 ### Waiting on a test clock
 

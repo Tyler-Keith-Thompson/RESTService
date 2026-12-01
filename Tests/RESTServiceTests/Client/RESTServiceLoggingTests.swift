@@ -12,6 +12,7 @@ import FoundationNetworking
 import Logging
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -41,7 +42,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             _ = try await sut.get(url).execute()
 
@@ -64,7 +65,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -95,7 +96,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func get() async throws {
                 _ = try await sut.get(url).execute()
@@ -121,7 +122,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).execute() }
             try await gate.requestReceived()
 
@@ -149,7 +150,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func get() async throws {
                 _ = try await sut.get(url) {
@@ -190,7 +191,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
             let execution = Task { try await sut.get(url).respondToRateLimiting(fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(100)) }).execute() }
             // The wait has begun once the clock holds a sleep; checkSuspension throws while it does.
             try await wait(until: await (try? clock.checkSuspension()) == nil, timeout: .seconds(30))
@@ -223,7 +224,7 @@ struct RESTServiceLoggingTests {
             Container.RESTServiceLogger.register { logs.logger() }
             Container.RESTService.useProduction()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
             func execute() async throws {
                 _ = try await sut.get(url).respondToRateLimiting(retries: 1, fallback: { ExponentialBackoffStrategy(initialDelay: .seconds(1)) }).execute()

@@ -28,6 +28,7 @@ import Foundation
 import FuzzSupport
 import HTTPTypes
 import RESTService
+import RESTServiceURLSession
 import Synchronization
 import URLMacro
 
@@ -147,7 +148,7 @@ extension FuzzRESTService {
         StubProtocol.reset(answering: answers.map { StubProtocol.Answer(status: $0.status, headerFields: $0.headerFields, body: Data()) })
         recordingClock.reset()
         let url = #URL("https://api.example.com/users")
-        let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+        let client = Container.RESTService(RESTServiceConfiguration(session: session))
         let attempts = Attempts()
         let work = client.request(url, method: method, body: nil) { request in
             // About to send request `attempt`: everything before it must be as modelled.

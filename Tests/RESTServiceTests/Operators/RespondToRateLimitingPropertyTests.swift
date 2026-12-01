@@ -25,6 +25,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -153,7 +154,7 @@ struct RespondToRateLimitingPropertyTests {
                 let stubs = sequence.map { NetworkStub(url, method: method, respond: StubbedResponse(status: $0.status, headerFields: $0.headerFields)) }
                 let session = URLSession.stubbed(stubs)
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
                 let start = clock.now
 
                 let actual: HTTPResponse.Status?

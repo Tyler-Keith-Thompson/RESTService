@@ -47,7 +47,7 @@ PACKAGES = [
     # Lazy units of work (`DeferredTask`) that requests are built from.
     ("afluent", "https://github.com/Tyler-Keith-Thompson/Afluent", "1.1.55"),
     # Factories on `Container` that the default client is registered with.
-    ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.25"),
+    ("dependencyinjection", "https://github.com/Tyler-Keith-Thompson/DependencyInjection", "1.0.29"),
     # Apple's HTTP vocabulary (HTTPRequest, HTTPResponse, HTTPField) and its Foundation bridge.
     ("swift-http-types", "https://github.com/apple/swift-http-types", "1.8.0"),
     # The client's logger (`Logger(label:)`), which the application's LoggingSystem directs.
@@ -149,6 +149,10 @@ MODULES = [
     # Codable API, so a service that reads its bodies another way never imports this.
     ("RESTServiceContent", "Content", "Response content decoded into `Decodable` values and `Encodable` request bodies, each by its media type.",
      ["RESTService", "afluent/Afluent", "swift-http-types/HTTPTypes"]),
+    # Transports. Each sends the client's requests over one HTTP stack and re-exports the core, so
+    # a service imports the transport it sends with and gets the client too.
+    ("RESTServiceURLSession", "Transports", "The transport that sends the client's requests over a `URLSession`, registered with DependencyInjection.",
+     ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation"]),
     # Macros. A product of its own that RESTService doesn't depend on, so only an adopter who
     # imports it builds swift-syntax.
     ("URLMacro", "Macros", "`#URL(\"…\")`: a URL written as a string literal, checked when the code compiles.", ["URLMacros"]),
@@ -257,8 +261,9 @@ EXECUTABLES = [
 # Test targets. SwiftPM rejects a target with no sources, so list a target only once its directory
 # holds tests. (name, dependencies)
 TEST_TARGETS = [
-    (f"{PROJECT}Tests", [PROJECT, "RESTServiceContent", TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
-    ("RESTServiceContentTests", [PROJECT, "RESTServiceContent", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
+    (f"{PROJECT}Tests", [PROJECT, "RESTServiceContent", "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
+    ("RESTServiceURLSessionTests", [PROJECT, "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
+    ("RESTServiceContentTests", [PROJECT, "RESTServiceContent", "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("URLMacroTests", ["URLMacro"]),
     ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport", "swiftprng/Generators", "swiftprng/Sampling"]),
 ]

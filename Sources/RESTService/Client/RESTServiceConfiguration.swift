@@ -18,11 +18,8 @@ import HTTPTypes
 /// A GET to `URL(string: "users")` from that client goes to `https://api.example.com/v1/users`
 /// with an `Accept: application/json` field, through `transport`.
 ///
-/// Configurations are equal when their base URLs and header fields are equal and their transports
-/// are: by value for a `Hashable` transport, by identity for a class, and by type for any other.
-/// A configuration with no transport equals only one with no transport.
-/// Two configurations with transports from ``DependencyInjection/Container/RESTServiceURLSessionTransport``
-/// are equal when the transports send over the same session.
+/// [RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession)
+/// adds an initializer that takes a `URLSession` in place of the transport.
 public struct RESTServiceConfiguration: Sendable {
     /// The URL a request's URL resolves against when it has no scheme; `nil` for none.
     ///
@@ -53,16 +50,10 @@ public struct RESTServiceConfiguration: Sendable {
     /// The request modifier receives them in the `HTTPRequest`, so a field it sets with the same
     /// name replaces the default, and one it removes isn't sent.
     ///
-    /// A transport that follows redirects decides which fields a redirect keeps;
-    /// ``DependencyInjection/Container/RESTServiceURLSessionTransport`` lists what its redirects keep.
+    /// A transport that follows redirects decides which fields a redirect keeps.
     public var headerFields: HTTPFields
-    /// The transport that sends requests and returns their answers; `nil` sends with the
-    /// URLSession transport over `URLSession.shared`.
-    ///
-    /// With `nil`, ``DependencyInjection/Container/RESTService`` resolves the transport from
-    /// ``DependencyInjection/Container/RESTServiceURLSessionTransport`` as it builds the client, so
-    /// a transport registered on that factory sends the client's requests.
-    public var transport: (any RESTServiceTransport)?
+    /// The transport that sends requests and returns their answers.
+    public var transport: any RESTServiceTransport
 
     /// A configuration with `baseURL`, `headerFields` and `transport`.
     ///
@@ -71,46 +62,14 @@ public struct RESTServiceConfiguration: Sendable {
     ///     scheme can't be sent.
     ///   - headerFields: The header fields a request to the base URL's origin starts with, or
     ///     every request when there is no base URL; none by default.
-    ///   - transport: The transport that sends requests; `nil` by default, which sends with the
-    ///     URLSession transport over `URLSession.shared`.
+    ///   - transport: The transport that sends requests.
     public init(
         baseURL: URL? = nil,
         headerFields: HTTPFields = [:],
-        transport: (any RESTServiceTransport)? = nil
+        transport: any RESTServiceTransport
     ) {
         self.baseURL = baseURL
         self.headerFields = headerFields
         self.transport = transport
-    }
-}
-
-// Hashable because DependencyInjection's parameterized factories take a Hashable parameter, and
-// this is `Container.RESTService`'s. A transport isn't required to be Hashable, so a Mockable mock
-// (a class) conforms without help; it is compared by value when it is, by identity when it is a
-// class, and otherwise by type, which keeps equality reflexive for every transport.
-extension RESTServiceConfiguration: Hashable {
-    public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.baseURL == rhs.baseURL && lhs.headerFields == rhs.headerFields && lhs.transportIdentity == rhs.transportIdentity
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(baseURL)
-        hasher.combine(headerFields)
-        hasher.combine(transportIdentity)
-    }
-}
-
-extension RESTServiceConfiguration {
-    // `nil` when there is no transport, so a configuration without one equals only another
-    // without one: the transport it gets is resolved when a client is built, not here.
-    fileprivate var transportIdentity: AnyHashable? {
-        guard let transport else { return nil }
-        if let hashable = transport as? any Hashable {
-            return AnyHashable(hashable)
-        }
-        if type(of: transport) is AnyClass {
-            return AnyHashable(ObjectIdentifier(transport as AnyObject))
-        }
-        return AnyHashable(ObjectIdentifier(type(of: transport)))
     }
 }

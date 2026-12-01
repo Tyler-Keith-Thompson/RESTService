@@ -23,7 +23,7 @@ let package = Package(
     dependencies: [
         .package(path: ".."),
         .package(url: "https://github.com/Tyler-Keith-Thompson/Afluent", from: "1.1.55"),
-        .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.25"),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.29"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
         // Not API vocabulary: the fuzzer silences the client's logs.
@@ -34,8 +34,9 @@ let package = Package(
         .systemLibrary(name: "CLibFuzzer", path: "Sources/CLibFuzzer"),
         .target(name: "FuzzSupport", dependencies: ["CLibFuzzer"]),
         // One target per fuzzed module: target("Fuzz<Module>", ["<Module>"]).
-        // URLMacro: `#URL` for the targets' literal URLs.
-        target("FuzzRESTService", ["RESTService", "URLMacro"], [
+        // URLMacro: `#URL` for the targets' literal URLs. RESTServiceURLSession: the requests go
+        // over a session whose URLProtocol answers them.
+        target("FuzzRESTService", ["RESTService", "RESTServiceURLSession", "URLMacro"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "Clocks", package: "swift-clocks"),
             .product(name: "DependencyInjection", package: "dependencyinjection"),

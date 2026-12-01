@@ -17,6 +17,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -39,7 +40,7 @@ struct HTTPErrorStatusPropertyTests {
                 let expectedStatus = HTTPResponse.Status(code: code)
                 let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expectedStatus)))
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
                 let actualClass: String
                 let actualStatus: HTTPResponse.Status?

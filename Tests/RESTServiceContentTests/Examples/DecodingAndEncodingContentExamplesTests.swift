@@ -10,6 +10,7 @@ import Logging
 import RESTService
 import RESTServiceContent
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -108,7 +109,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await user(at: url, from: client)
 
@@ -124,7 +125,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await userIfAny(at: url, from: client)
 
@@ -142,7 +143,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: UnreadableUser.self) { try await userIfAny(at: url, from: client) }
 
@@ -168,7 +169,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             var actual: [[User]] = []
             for try await page in users(at: first, from: client) {
@@ -188,7 +189,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: ContentDecodingError.self) {
                 for try await _ in users(at: url, from: client) {}
@@ -217,7 +218,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await create(newUser, at: url, with: client)
 
@@ -242,7 +243,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = try await update(settings, at: url, with: client)
 
@@ -264,7 +265,7 @@ struct DecodingAndEncodingContentExamplesTests {
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             Container.RESTServiceURLSessionTransport.useProduction()
-            let client = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
 
             let actual = await #expect(throws: ContentDecodingError.self) { try await update(settings, at: url, with: client) }
 

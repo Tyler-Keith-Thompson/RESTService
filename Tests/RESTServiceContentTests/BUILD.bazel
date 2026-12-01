@@ -20,6 +20,7 @@ swift_library(
     deps = [
         "//Sources/RESTService",
         "//Sources/RESTServiceContent",
+        "//Sources/RESTServiceURLSession",
         "//Tests/RESTServiceTestSupport",
         "@swiftpkg_afluent//:Afluent",
         "@swiftpkg_dependencyinjection//:DependencyInjection",

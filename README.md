@@ -1,10 +1,11 @@
 # RESTService
 
-RESTService is an HTTP client for Swift that supports every HTTP method and models the HTTP spec as types: methods, status codes, headers and their typed values, such as the `Retry-After` header that comes with a rate-limited response. Requests are Afluent units of work, so retries, timeouts and other operators compose onto them. The client is a protocol that is trivial to mock, registered with DependencyInjection, and sends through a transport you supply (a `URLSession` by default), so each service you build on it can carry its own configuration.
+RESTService is an HTTP client for Swift that supports every HTTP method and models the HTTP spec as types: methods, status codes, headers and their typed values, such as the `Retry-After` header that comes with a rate-limited response. Requests are Afluent units of work, so retries, timeouts and other operators compose onto them. The client is a protocol that is trivial to mock, registered with DependencyInjection, and sends through a transport you supply, such as a `URLSession` of your own, so each service you build on it can carry its own configuration.
 
 [Documentation](https://tyler-keith-thompson.github.io/RESTService/documentation/)
 
 Guides: [Building a service with its own configuration](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/buildingaservice),
+[Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession),
 [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent),
 [Testing code that uses the client](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/testingcodethatusestheclient),
 [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits)
@@ -21,11 +22,12 @@ dependencies: [
 ],
 ```
 
-Then add the product to your target:
+Then add the transport you send with to your target. `RESTServiceURLSession` sends over a
+`URLSession` and brings the client with it:
 
 ```swift
 .target(name: "MyApp", dependencies: [
-    .product(name: "RESTService", package: "RESTService"),
+    .product(name: "RESTServiceURLSession", package: "RESTService"),
 ]),
 ```
 
@@ -38,7 +40,7 @@ request if you need to, and execute the work:
 
 ```swift
 import Foundation
-import RESTService
+import RESTServiceURLSession
 
 func profile(at url: URL, token: String, configuration: RESTServiceConfiguration) async throws -> Data {
     let output = try await Container.RESTService(configuration)
@@ -58,7 +60,8 @@ Nothing is sent until `execute()`. A 1xx, 2xx or 3xx status comes back as the bo
 `catch HTTPClientError.notFound` handles a 404. The work also throws a `RESTServiceError` when the
 request failed, the answer wasn't HTTP or the URL was unusable, `CancellationError` when it was
 cancelled, or whatever your modifier threw. A `RESTServiceConfiguration` holds a base URL for
-relative URLs, default header fields and the transport that sends requests;
+relative URLs, default header fields and the transport that sends requests.
+`RESTServiceURLSession` re-exports the client and adds `RESTServiceConfiguration(session:)`, so
 `RESTServiceConfiguration()` has none of the first two and sends over `URLSession.shared`. Each
 client keeps the configuration it was built with.
 
@@ -66,7 +69,8 @@ client keeps the configuration it was built with.
 
 | Module | Holds |
 |---|---|
-| `RESTService` | The HTTP client |
+| `RESTService` | The HTTP client and the transport protocol it sends through |
+| `RESTServiceURLSession` | The transport that sends over a `URLSession`, re-exporting `RESTService` (its own product) |
 | `RESTServiceContent` | Response content decoded into `Decodable` values and `Encodable` request bodies, by media type (its own product) |
 | `URLMacro` | `#URL("…")`, a URL literal checked when the code compiles (its own product, so only code that imports it builds swift-syntax) |
 

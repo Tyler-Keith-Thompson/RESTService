@@ -20,8 +20,8 @@ for its callers' tests.
 ```swift
 import Foundation
 import Mockable
-import RESTService
 import RESTServiceContent
+import RESTServiceURLSession
 import URLMacro
 
 /// A repository, as GitHub's REST API describes one.
@@ -48,10 +48,13 @@ protocol GitHubService: Sendable {
 ### Its factories
 
 Each thing a test may replace gets a factory of its own: the transport, the credentials and the
-service. The transport is the one ``DependencyInjection/Container/RESTServiceURLSessionTransport`` builds
-over a session of the service's own. It is `.cached`, so every request shares one connection
-pool, and the session's configuration is the place for what the session decides, such as timeouts
-and caching. A test registers a `MockRESTServiceTransport` in its place. The
+service. The transport is the one `Container.RESTServiceURLSessionTransport` builds over a session
+of the service's own, from
+[RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession),
+which re-exports RESTService. It is `.cached`, so every request shares one connection pool, and
+the session's configuration is the place for what the session decides, such as timeouts and
+caching ([Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
+sets up a cache). A test registers a `MockRESTServiceTransport` in its place. The
 credentials are none until the app signs in. The service is built afresh each time it is
 resolved, which costs only a client, and returns the protocol, so a test can register a mock in
 its place.
@@ -198,93 +201,17 @@ even when a `Link` field points elsewhere. Without a base URL, every request get
 modifier receives the default header fields in the `HTTPRequest`, so it can replace one by
 setting a field with the same name, or remove one.
 
-The URLSession transport follows redirects itself, and RFC 9110 §15.4 says a client doing so
-should remove "Resource-specific header fields, including (but not limited to) Referer, Origin,
-Authorization, and Cookie". A redirect to an origin other than that of the URL that answered with
-it loses every field the request was sent with, the defaults and the modifier's alike, and any
-`Authorization`, `Proxy-Authorization` or `Cookie`. Only the fields that describe a resent body,
-such as `Content-Type`, stay. A redirect that changes the method to GET (a 303, or a 301 or 302
-answering a POST) sends no body and none of the fields that describe one, as RFC 9110 §15.4
-says. ``DependencyInjection/Container/RESTServiceURLSessionTransport`` lists exactly what crosses, and what
-Linux does differently.
+A transport that follows redirects decides which fields a redirect keeps. The URLSession
+transport removes the defaults, the modifier's fields and any credentials from a redirect to
+another origin, as RFC 9110 §15.4 advises;
+[Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
+says exactly what crosses.
 
 A TRACE never gets the default header fields, because its response echoes the request, and
 RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored
 credentials, in one. When a request modifier turns another method into TRACE, the defaults it
 still returns unchanged are removed, and the fields it set itself are sent. A TRACE can't carry a
 body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing.
-
-### Caching with the URLSession transport
-
-RESTService leaves HTTP caching (RFC 9111) to the transport. The URLSession transport leaves it
-to its session's cache, so each service sets up its own caching in its session's configuration.
-The configuration's `urlCache` is the cache. A default configuration's is the shared cache, an
-ephemeral one's is a private cache in memory, as the GitHub session above has, and `nil` turns
-caching off. Its `requestCachePolicy` says when the cache answers a request. The transport builds
-each request with the default policy, so the configuration's policy applies to every request the
-service sends. This session keeps up to 20 MB of responses in memory, and HTTP's caching rules
-decide when one answers a request:
-
-```swift
-extension Container {
-    /// The session forecast requests go over, keeping their responses in memory.
-    static let forecastSession = Factory(scope: .cached) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = URLCache(memoryCapacity: 20_000_000, diskCapacity: 0, diskPath: nil)
-        configuration.requestCachePolicy = .useProtocolCachePolicy
-        return URLSession(configuration: configuration)
-    }
-}
-```
-
-With `.useProtocolCachePolicy`, the default, the cache answers with a stored response that is
-still fresh and revalidates one that is stale or must be revalidated. To revalidate, a cache
-sends the stored response's `ETag` in `If-None-Match` and its `Last-Modified` in
-`If-Modified-Since` (RFC 9111 §4.3.1). A 304 Not Modified tells the cache to use its stored
-response as if it were the content of a 200 (RFC 9110 §15.4.5), so the caller gets the stored 200
-and its body, not the 304. The response's `Cache-Control` decides whether it is stored and for
-how long. A response with `no-store` isn't stored (RFC 9111 §5.2.2.5), and one with `Vary`
-answers a later request only when the request header fields it names match (RFC 9111 §4.1).
-
-On Linux, swift-corelibs-foundation's `URLSession` stores no HTTP response in its cache. Every
-request goes to the server, nothing is revalidated, and the configuration's policy changes
-nothing.
-
-A request modifier can make a request conditional itself, setting ``IfNoneMatch`` to the entity
-tags of the copies the service keeps. Only a 4xx or 5xx throws, so RESTService returns a 304 as
-the response. Its data is empty, as a 304 has no content (RFC 9110 §15.4.5):
-
-```swift
-/// The body at `url`, or `nil` when the copy tagged `storedTag` is still current.
-func bodyIfChanged(at url: URL, from client: any RESTService, storedTag: EntityTag) async throws -> Data? {
-    let output = try await client.get(url) {
-        var request = $0
-        request.headerFields.setValue(IfNoneMatch.entityTags([storedTag]))
-        return request
-    }.execute()
-    return output.response.status == .notModified ? nil : output.data
-}
-```
-
-The 304 reaches the caller only when the session's cache doesn't answer the request first.
-Apple's documentation doesn't say how `URLCache` treats conditional fields a request sets itself.
-On macOS, a request for a URL the cache holds a response for comes back as that stored 200 in
-place of the server's 304. A service that keeps its own copies should turn the session's cache
-off, so each 304 comes back as the server sent it:
-
-```swift
-extension Container {
-    /// The session for requests that carry their own validators, so each 304 reaches the caller.
-    static let revalidatingSession = Factory(scope: .cached) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
-    }
-}
-```
-
-With `.reloadIgnoringLocalCacheData`, every request is loaded from the server and no stored
-response answers it. Setting `urlCache` to `nil` turns caching off as well.
 
 ### Testing the service
 

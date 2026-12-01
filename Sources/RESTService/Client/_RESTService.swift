@@ -8,11 +8,8 @@ import Logging
 // The leading underscore keeps the conformer out of autocomplete, so callers reach for the
 // protocol and resolve it from `Container.RESTService`.
 struct _RESTService: RESTService {
-    /// The base URL and default header fields this client sends its requests with.
+    /// The base URL, default header fields and transport this client sends its requests with.
     let configuration: RESTServiceConfiguration
-    /// The transport this client sends its requests through: the configuration's, or the one
-    /// resolved for it when the client was built.
-    let transport: any RESTServiceTransport
     /// The logger this client's requests log to.
     let logger: Logger
 
@@ -22,7 +19,7 @@ struct _RESTService: RESTService {
         body: Data?,
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
-        let transport = self.transport
+        let transport = configuration.transport
         let logger = self.logger
         // Resolved once, here, rather than in the work: it depends on the URL and the
         // configuration alone, so every execution gets the same target, and the log names the
@@ -91,19 +88,16 @@ struct _RESTService: RESTService {
 // property's initial value, so it can't read `self`; a consumer whose instances each need a
 // different configuration calls `Container.RESTService(configuration)` in its init instead.
 //
-// The scope is unique, a new client per resolution, and must stay so while configurations compare
-// a transport that is neither Hashable nor a class by its type alone: a `.cached` or `.shared`
-// scope keyed by the configuration could hand one caller a client bound to another caller's
-// transport of the same type.
+// The scope is unique, a new client per resolution: a client holds nothing but its configuration
+// and logger, and a `.cached` or `.shared` scope would need a Hashable configuration, which a
+// transport (a Mockable mock, a class) needn't be.
 extension Container {
     /// The default ``RESTService/RESTService``, sending its requests with the configuration it
     /// is resolved with.
     ///
     /// Each resolution builds a client with that configuration's base URL, default header
     /// fields and transport, and the logger ``RESTServiceLogger`` resolves to then; clients hold
-    /// no other state. A configuration with no transport gets the one
-    /// ``RESTServiceURLSessionTransport`` resolves to over `URLSession.shared`, also then. Pass
-    /// `RESTServiceConfiguration()` for no base URL, no default fields and that transport:
+    /// no other state.
     ///
     /// ```swift
     /// let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
@@ -111,21 +105,13 @@ extension Container {
     ///
     /// Tests register a mock for every configuration with `register { _ in mock }`, or resolve
     /// the real client with `useProduction()`, a logger registered on ``RESTServiceLogger``, and
-    /// a `MockRESTServiceTransport` in the configuration or registered on
-    /// ``RESTServiceURLSessionTransport``.
+    /// a `MockRESTServiceTransport` in the configuration.
     public static let RESTService = Factory { (configuration: RESTServiceConfiguration) in
         // The logger is injected, not the `private static let logger` the house rules give a type
         // that logs, because the owner asked that an application can send these records to the
         // logging it already uses. Resolved here, as the client is built, so a client logs to the
-        // logger registered in the container that built it, however late its work runs. The
-        // default transport is resolved here too, rather than built by the configuration's default
-        // argument, so a test that registers a transport on its factory replaces it, and one that
-        // forgets stops as unregistered rather than reaching the network.
-        _RESTService(
-            configuration: configuration,
-            transport: configuration.transport ?? Container.RESTServiceURLSessionTransport(.shared),
-            logger: Container.RESTServiceLogger()
-        ) as RESTService
+        // logger registered in the container that built it, however late its work runs.
+        _RESTService(configuration: configuration, logger: Container.RESTServiceLogger()) as RESTService
     }
 }
 

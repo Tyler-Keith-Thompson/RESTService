@@ -27,10 +27,12 @@ Within a module, files sit in folders by area, as in Afluent: never loose at the
 `Sources/<Module>` or `Tests/<Module>Tests`. A test file sits in the folder that mirrors its
 subject's. RESTService's areas are `Client/`, `Errors/`, `Operators/`, `Pagination/`,
 `Registrations/`, `Status/`, `ProblemDetails/`, `Extensions/`, `Transport/`, which holds the
-transport protocol and has a folder for each transport (`URLSession/`), and `HeaderFields/`, which
-has a folder for each family of fields, holding that family's `Malformed…` error. Put a new file in its
-area's folder, or start a new folder when no area fits. Bazel's `glob(["**/*.swift"])` and SwiftPM
-both read subfolders, so moving a file changes no build file.
+transport protocol, and `HeaderFields/`, which has a folder for each family of fields, holding
+that family's `Malformed…` error. A transport module (RESTServiceURLSession) has `Transport/`,
+`Registrations/` and `Client/` (the configuration initializer it adds); its tests add
+`Examples/` for its DocC articles' examples and `TestSupport/` for the URLProtocol stub's own
+tests. Put a new file in its area's folder, or start a new folder when no area fits. Bazel's
+`glob(["**/*.swift"])` and SwiftPM both read subfolders, so moving a file changes no build file.
 
 `Fuzz/` is a separate SwiftPM package of libFuzzer targets that Bazel ignores, built with a
 swift.org toolchain through swiftly (`swiftly install 6.4.3`); see `Fuzz/README.md`.

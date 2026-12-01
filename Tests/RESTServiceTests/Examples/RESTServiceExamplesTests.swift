@@ -4,6 +4,7 @@
 import Foundation
 import Mockable
 import RESTService
+import RESTServiceURLSession
 import Testing
 import URLMacro
 
@@ -21,11 +22,12 @@ struct RESTServiceExamplesTests {
     @Test("ForecastService resolves its client with the configuration it passes after the factory")
     func forecastServiceResolvesWithConfiguration() {
         withTestContainer {
-            let expectedConfiguration = RESTServiceConfiguration(baseURL: ForecastService.api)
+            let expectedBaseURL = ForecastService.api
             let expected = MockRESTService()
             let other = MockRESTService()
+            Container.RESTServiceURLSessionTransport.register { _ in MockRESTServiceTransport() }
             Container.RESTService.register { configuration in
-                configuration == expectedConfiguration ? expected : other
+                configuration.baseURL == expectedBaseURL ? expected : other
             }
 
             let sut = ForecastService()

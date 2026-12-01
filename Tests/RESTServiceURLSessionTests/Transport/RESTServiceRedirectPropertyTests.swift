@@ -20,6 +20,7 @@ import Logging
 import PropertyBased
 import RESTService
 import RESTServiceTestSupport
+import RESTServiceURLSession
 import Sampling
 import Testing
 import URLMacro
@@ -59,7 +60,7 @@ struct RESTServiceRedirectPropertyTests {
                     NetworkStub(location, respond: StubbedResponse())
                 )
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let configuration = RESTServiceConfiguration(headerFields: [apiKey: "kept", .authorization: "kept"], transport: Container.RESTServiceURLSessionTransport(session))
+                let configuration = RESTServiceConfiguration(headerFields: [apiKey: "kept", .authorization: "kept"], session: session)
                 let sut = Container.RESTService(configuration)
 
                 _ = try await sut.get(requested) { request in
@@ -111,7 +112,7 @@ struct RESTServiceRedirectPropertyTests {
                     NetworkStub(location, method: redirectedMethod, respond: StubbedResponse())
                 )
                 Container.RESTServiceURLSessionTransport.useProduction()
-                let sut = Container.RESTService(RESTServiceConfiguration(transport: Container.RESTServiceURLSessionTransport(session)))
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
 
                 _ = try await sut.request(requested, method: method, body: nil) { request in
                     var request = request
