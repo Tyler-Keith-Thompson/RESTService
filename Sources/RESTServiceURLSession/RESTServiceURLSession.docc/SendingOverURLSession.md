@@ -27,6 +27,23 @@ a POST) sends no body and none of the fields that describe one, as RFC 9110 §15
 what Linux does differently. The session's own delegate still decides whether a redirect is
 followed, and a redirect it refuses is the answer.
 
+### Streamed bodies
+
+On Apple platforms a streamed response's body reaches the consumer of
+``/RESTService/RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)`` a
+piece at a time, as the session receives it, and a streamed request body is read as the session
+sends it, with a `Content-Length` when its length is known and in chunks when it isn't. The
+session doesn't wait for the consumer: bytes that arrive before it reads them are held in memory.
+On Linux, swift-corelibs-foundation hands a response's bytes only to the delegate of the session,
+which the transport doesn't own, and reads an upload's stream only while bytes are already
+waiting in it, so the transport collects the request body before sending it and the response
+body before answering. The consumer gets the whole body as one chunk, and a connection lost
+partway throws before it runs.
+
+A redirect that would send a streamed body again (a 307 or 308, or a 301 or 302 answering
+anything but a POST) isn't followed, since the body has been read, and is the answer. A redirect
+that changes the method to GET is followed without the body.
+
 ### Caching
 
 RESTService leaves HTTP caching (RFC 9111) to the transport. The URLSession transport leaves it

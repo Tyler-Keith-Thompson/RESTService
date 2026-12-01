@@ -32,9 +32,16 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     // task come one redirect at a time, so the lock is never contended. Each attempt sends its
     // request with a new delegate, so a retry starts within the origin again.
     private let hasLeftOrigin = Mutex(false)
+    /// Whether the request's content is streamed, so it can't be sent again.
+    private let streamsContent: Bool
 
     /// A delegate for sending `request`, the request the modifier returned.
-    init(sending request: HTTPRequest) {
+    ///
+    /// - Parameters:
+    ///   - request: The request the modifier returned.
+    ///   - streamsContent: Whether the request's content is read as it is sent, so a redirect
+    ///     that would send it again is refused, and is the answer.
+    init(sending request: HTTPRequest, streamingContent streamsContent: Bool = false) {
         // Every field the request was sent with, whether a default or the modifier's: both were
         // added by the calling context, and this delegate can't tell which carry a secret (an
         // `X-Api-Key`, a session token under any name), so it takes the safe reading of §15.4's
@@ -49,6 +56,7 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
             .subtracting(Self.contentFields)
         sentMethod = request.method
         sentCookie = request.headerFields[.cookie]
+        self.streamsContent = streamsContent
     }
 
     func urlSession(
@@ -58,6 +66,15 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
+        // A streamed body was read as it was sent, so there is nothing to send a second time. A
+        // redirect that keeps the method (a 307 or 308, or a 301 or 302 answering anything but a
+        // POST) would send it again, and RFC 9110 §15.4 leaves following a redirect to the user
+        // agent ("MAY"), so it isn't followed: the redirect is the answer, as AsyncHTTPClient
+        // answers with one when the body can't be sent again. Sending the request again without
+        // its body was rejected, as that is another request than the one the caller made.
+        if streamsContent, !request.changesMethodToGETOrHEAD(from: sentMethod) {
+            return completionHandler(nil)
+        }
         let leaves = response.leavesOrigin(redirectingTo: request)
         let hasLeft = hasLeftOrigin.withLock { hasLeft in
             hasLeft = hasLeft || leaves

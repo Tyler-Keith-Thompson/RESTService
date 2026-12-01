@@ -4,10 +4,12 @@ import Afluent
 /// flight.
 ///
 /// Give it to a ``NetworkStub``: a request that stub matches is recorded, then waits for
-/// ``open()`` before it is answered. A request the session cancels meanwhile is never answered.
+/// ``open()`` before it is answered. A request the session cancels meanwhile is never answered,
+/// and ``requestStopped()`` returns.
 public struct ResponseGate: Sendable {
     private let received = SingleValueSubject<Void>()
     private let opened = SingleValueSubject<Void>()
+    private let stopped = SingleValueSubject<Void>()
 
     /// A gate that is closed and has held no request yet.
     public init() {}
@@ -19,6 +21,14 @@ public struct ResponseGate: Sendable {
         try await received.arrival()
     }
 
+    /// Waits until the session stopped loading a request while this gate held it, as it does when
+    /// the request's task is cancelled.
+    ///
+    /// - Throws: `CancellationError` when the waiting task is cancelled.
+    public func requestStopped() async throws {
+        try await stopped.arrival()
+    }
+
     /// Lets every held request, and every later one, be answered.
     public func open() {
         // A second open is harmless.
@@ -26,9 +36,17 @@ public struct ResponseGate: Sendable {
     }
 
     /// Records that a request arrived, then waits until the gate opens.
+    ///
+    /// - Throws: `CancellationError` when the session stops loading the request first, which is
+    ///   recorded for ``requestStopped()``.
     func hold() async throws {
         try? received.send()
-        try await opened.arrival()
+        do {
+            try await opened.arrival()
+        } catch {
+            try? stopped.send()
+            throw error
+        }
     }
 }
 

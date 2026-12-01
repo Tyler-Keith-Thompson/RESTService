@@ -19,6 +19,7 @@ swift_library(
         "@swiftpkg_swift_http_types//:HTTPTypesFoundation",
         "@swiftpkg_swift_http_structured_headers//:RawStructuredFieldValues",
         "@swiftpkg_swift_log//:Logging",
+        "@swiftpkg_swift_openapi_runtime//:OpenAPIRuntime",
         "@swiftpkg_swift_parsing//:Parsing",
     ],
     visibility = ["//visibility:public"],

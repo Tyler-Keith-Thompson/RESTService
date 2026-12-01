@@ -1,5 +1,5 @@
 {
-  "originHash" : "92e7955f248088844286b818c4fbb8af7d91733d3434fc198e1dd4711c68561c",
+  "originHash" : "8d6343c9333f1f0927b4cdb21a87aa8f6d186053624793cb1ee29b54f681d586",
   "pins" : [
     {
       "identity" : "afluent",
@@ -233,6 +233,15 @@
       "state" : {
         "revision" : "0c0290ff6b24942dadb83a929ffaaa1481df04a2",
         "version" : "1.1.1"
+      }
+    },
+    {
+      "identity" : "swift-openapi-runtime",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-openapi-runtime",
+      "state" : {
+        "revision" : "b9ebb3f06f1dac717156a04f0919ad444cbcf8f5",
+        "version" : "1.13.4"
       }
     },
     {

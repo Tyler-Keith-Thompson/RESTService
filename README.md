@@ -10,6 +10,7 @@ Guides: [Choosing a transport](https://tyler-keith-thompson.github.io/RESTServic
 [Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient),
 [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent),
 [Testing code that uses the client](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/testingcodethatusestheclient),
+[Streaming bodies](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/streamingbodies),
 [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits)
 and [Retrying transport failures](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/retryingtransportfailures).
 

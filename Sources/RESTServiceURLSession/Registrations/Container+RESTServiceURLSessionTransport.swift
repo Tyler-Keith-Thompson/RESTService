@@ -80,7 +80,8 @@ extension Container {
     ///
     /// Tests resolve the real transport with `useProduction()` over a session whose
     /// `URLProtocol` stubs the network, or register a `MockRESTServiceTransport` for every
-    /// session with `register { _ in mock }`.
+    /// session with `register { _ in mock }`. A mock that answers streamed requests stubs
+    /// ``/RESTService/RESTServiceTransport/stream(_:body:)`` as well as `send`.
     public static let RESTServiceURLSessionTransport = Factory(scope: .unique) { (session: URLSession) in
         _URLSessionTransport(session: session) as RESTServiceTransport
     }

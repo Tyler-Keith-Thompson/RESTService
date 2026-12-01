@@ -112,6 +112,11 @@ struct HTTP1TestServer: Sendable {
                     receiver.yield(part)
                 }
                 receiver.finish()
+            } catch let error as IOError where error.errnoCode == ECONNRESET {
+                // A client that closes its end with response bytes still unread sends a reset
+                // rather than a FIN, as Linux does, so the read fails rather than ends. Either way
+                // the client ended the connection, which a test waiting for a part sees as Closed.
+                receiver.finish()
             } catch {
                 receiver.finish(throwing: error)
             }

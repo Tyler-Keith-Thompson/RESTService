@@ -9,6 +9,12 @@
 import Foundation
 @_exported import HTTPTypes
 import Mockable
+// HTTPBody alone, with the iteration behavior its initializers take, rather than the whole of
+// OpenAPIRuntime: the module's other public names (`Configuration`, `ClientError`, `ServerError`,
+// `ClientTransport`) are its generated clients' vocabulary, and would crowd and shadow names in
+// every file that imports RESTService.
+@_exported import class OpenAPIRuntime.HTTPBody
+@_exported import enum OpenAPIRuntime.IterationBehavior
 
 /// An HTTP client whose requests are lazy units of work.
 ///
@@ -133,4 +139,67 @@ public protocol RESTService: Sendable {
         body: Data?,
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<RESTServiceResponse>
+
+    // A requirement of its own, as `request` is, so a mock stubs it and the extension's spelling
+    // reaches the stub. The response is handed to a closure that runs inside the work, rather than
+    // returned from it: a body returned out of the work would outlive it, so cancelling the work
+    // couldn't stop the transfer, and a retry couldn't read a body again. Named after Alamofire's
+    // `streamRequest`; `get` and `post` overloads taking a closure were rejected, as a trailing
+    // closure would then fit both the buffered spelling's request modifier and this one's
+    // consumer, and calls that compile today could turn ambiguous.
+    /// A request with `method` to `url`, carrying `body` as it is read, whose response
+    /// `consumingResponse` reads as it arrives.
+    ///
+    /// The request is built, changed and checked as ``request(_:method:body:requestModifier:)``
+    /// builds, changes and checks one, and goes out through the configuration's transport, which
+    /// returns as soon as the response's status and header fields arrive. For a 1xx, 2xx or 3xx
+    /// status, `consumingResponse` gets them and the body, and reads the body chunk by chunk as it
+    /// arrives; what it returns is the work's output. The transfer lasts while `consumingResponse`
+    /// runs: when it returns, any body it left unread is abandoned, and cancelling the work cancels
+    /// the task reading the body, which ends the transfer. Read the body inside
+    /// `consumingResponse`, and don't return or keep the response or its body: once the closure
+    /// has returned, cancelling the work no longer stops the transfer.
+    ///
+    /// A 4xx or 5xx status throws ``HTTPClientError`` or ``HTTPServerError`` before
+    /// `consumingResponse` runs, as the buffered request does. Its ``HTTPError/data`` holds the
+    /// body's first 1 MiB (1,048,576 bytes); the rest is abandoned unread, so the error's data is
+    /// the whole body only when the body is no longer than that.
+    ///
+    /// A HEAD response's body is empty, whatever the transport delivers (RFC 9110 §9.3.2).
+    ///
+    /// A body whose `iterationBehavior` is `.single` can be sent once. The first execution whose
+    /// transport starts reading it sends it. Every later execution of the same work, a retry's
+    /// included, throws ``RESTServiceError/invalidRequest`` as soon as its transport starts
+    /// reading the body, so none of the body goes out again. An execution that fails before its
+    /// transport reads the body, such as one failing with ``TransportFailure/notSent``, leaves
+    /// the body whole for the next. A `.multiple` body is sent again on
+    /// every execution. A transport never sends a body twice within one execution, so a redirect
+    /// that would resend it is the answer, not followed.
+    ///
+    /// - Parameters:
+    ///   - url: The URL to send the request to, absolute or relative to the configuration's base
+    ///     URL.
+    ///   - method: The request's method.
+    ///   - body: The request's body, sent as it is read; `nil` for none. A body whose length is
+    ///     known to be zero is no content (RFC 9110 §6.4), sent as `nil` is. A TRACE can't carry
+    ///     content (RFC 9110 §9.3.8), so a TRACE with any other body throws
+    ///     ``RESTServiceError/invalidRequest`` and sends nothing.
+    ///   - requestModifier: Runs on every execution, before the request is sent, as it does for
+    ///     ``request(_:method:body:requestModifier:)``.
+    ///   - consumingResponse: Runs on every execution that gets a 1xx, 2xx or 3xx status, with the
+    ///     response, its body as it arrives and the URL it came from.
+    /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
+    ///   gives what `consumingResponse` returns. It throws what
+    ///   ``request(_:method:body:requestModifier:)``'s work throws; whatever `consumingResponse`
+    ///   and `body` throw, unchanged; and, from reading the response's body,
+    ///   ``RESTServiceError/transportFailed(_:request:)`` when the exchange fails partway, such as
+    ///   ``TransportFailure/connectionLost`` when the connection drops before the body's end, and
+    ///   `CancellationError` when the work is cancelled.
+    func streamRequest<Output: Sendable>(
+        _ url: URL,
+        method: HTTPRequest.Method,
+        body: HTTPBody?,
+        requestModifier: @escaping RequestModifier,
+        consumingResponse: @escaping @Sendable (RESTServiceStreamedResponse) async throws -> Output
+    ) -> any AsynchronousUnitOfWork<Output>
 }

@@ -1,3 +1,4 @@
+import Afluent
 import AsyncHTTPClient
 #if canImport(Darwin)
 import Darwin
@@ -11,6 +12,7 @@ import HTTPTypes
 import NIOCore
 import NIOHTTP1
 import NIOPosix
+import OpenAPIRuntime
 import RESTService
 
 // The leading underscore keeps the conformer out of autocomplete, so callers reach for the
@@ -53,6 +55,32 @@ struct _AsyncHTTPClientTransport: RESTServiceTransport {
             throw error.failure
         }
     }
+
+    // AsyncHTTPClient streams both bodies itself: it reads the request's body as it writes it, and
+    // returns from `execute` once the response's head arrives, with a body that arrives as it is
+    // read. Dropping that body, or cancelling the task reading it, cancels the request, which
+    // closes the connection. A redirect that would send a streamed body again isn't followed:
+    // AsyncHTTPClient answers with the redirect when the body can't be sent twice.
+    func stream(_ request: HTTPRequest, body: HTTPBody?) async throws -> RESTServiceStreamedResponse {
+        let clientRequest = try HTTPClientRequest(sending: request, streaming: body)
+        guard let sentURL = request.url else { throw RESTServiceError.invalidRequest }
+        do {
+            let response = try await client.execute(clientRequest, deadline: .distantFuture)
+            let httpResponse = try HTTPResponse(response)
+            // AsyncHTTPClient hands the body on as it was sent, encoded or not.
+            let length = httpResponse.announcedBodyLength(answering: request.method, decodingContent: false)
+            let received = response.body
+                .map { ArraySlice($0.readableBytesView) }
+                .mapError { $0.failure }
+            return RESTServiceStreamedResponse(
+                response: httpResponse,
+                body: HTTPBody(received, length: length, iterationBehavior: .single),
+                url: response.url ?? sentURL
+            )
+        } catch {
+            throw error.failure
+        }
+    }
 }
 
 extension HTTPClientRequest {
@@ -82,6 +110,19 @@ extension HTTPClientRequest {
         if let body, !body.isEmpty {
             self.body = .bytes(ByteBuffer(bytes: body))
         }
+    }
+
+    // A body known to be empty is no content, sent as no body, as an empty Data body is.
+    fileprivate init(sending request: HTTPRequest, streaming body: HTTPBody?) throws(RESTServiceError) {
+        try self.init(sending: request, body: nil)
+        guard let body, body.length != .known(0) else { return }
+        let length: Body.Length = switch body.length {
+        case .known(let length): .known(length)
+        case .unknown: .unknown
+        }
+        // The body's own error is marked, so it reaches the caller unchanged rather than as the
+        // transport failure AsyncHTTPClient's error would be read as.
+        self.body = .stream(body.map { ByteBuffer(bytes: $0) }.mapError { RequestBodyFailure(underlying: $0) }, length: length)
     }
 
     // The schemes AsyncHTTPClient sends to a host or a Unix domain socket named by the authority.
@@ -129,6 +170,9 @@ extension Error {
         // RESTService has an HTTPClientError of its own, the 4xx answer.
         case let error as AsyncHTTPClient.HTTPClientError: error.failure
         case is CancellationError, is RESTServiceError, is TransportFailure: self
+        // The request's body threw while AsyncHTTPClient read it, which isn't the connection's
+        // doing.
+        case let error as RequestBodyFailure: error.underlying
         // A host's name didn't resolve, or every address it resolved to refused the connection.
         case is NIOConnectionError: TransportFailure.notSent
         case let error as ChannelError: error.failure
@@ -191,4 +235,10 @@ extension CInt {
         default: .other
         }
     }
+}
+
+/// An error a streamed request's body threw while AsyncHTTPClient read it.
+private struct RequestBodyFailure: Error {
+    /// The error the body threw.
+    let underlying: any Error
 }

@@ -84,6 +84,55 @@ public struct NetworkStub: Sendable {
         self.init(url, method: method, answer: .redirect(status, location), heldBy: gate)
     }
 
+    /// A stub that answers `method` requests for `url` with `response`'s status and header
+    /// fields, once `gate` opens, then delivers its body a piece at a time, each piece once its
+    /// own gate opens, and finishes, or fails with `error`.
+    ///
+    /// Each piece reaches the session on its own, so a caller reading the body as it arrives gets
+    /// a piece before a later one's gate opens. When the session stops loading the request (its
+    /// task was cancelled), the piece waiting at a gate is never delivered, and that gate's
+    /// ``ResponseGate/requestStopped()`` returns.
+    ///
+    /// - Parameters:
+    ///   - url: The URL a request must have to match, compared exactly.
+    ///   - method: The method a request must have to match; GET by default.
+    ///   - response: The response's status and header fields; its body is left out.
+    ///   - chunks: The pieces of the body, in order.
+    ///   - error: The error the request fails with after the last piece, as a connection that
+    ///     drops partway through the body does; `nil` by default, which finishes the body.
+    ///   - gate: The gate a matching request waits at before its status and header fields are
+    ///     delivered; none by default.
+    public init(
+        _ url: URL,
+        method: HTTPRequest.Method = .get,
+        respond response: StubbedResponse,
+        inChunks chunks: [StubbedChunk],
+        thenFail error: URLError? = nil,
+        heldBy gate: ResponseGate? = nil
+    ) {
+        self.init(url, method: method, answer: .streamed(response, chunks, error), heldBy: gate)
+    }
+
+    /// A stub that reads the first `count` bytes of a matching request's body, then stops reading
+    /// it and never answers, as a server that stalls partway through an upload does.
+    ///
+    /// The stub neither reads the rest of the body nor closes the stream it reads from. `gate`'s
+    /// ``ResponseGate/requestReceived()`` returns once the bytes are read, and its
+    /// ``ResponseGate/requestStopped()`` once the session stops loading the request. Opening the
+    /// gate changes nothing: the request is never answered.
+    ///
+    /// The prefix is recorded as the request's body. On Linux, where URLSession hands a protocol
+    /// the body as data, the whole body is.
+    ///
+    /// - Parameters:
+    ///   - url: The URL a request must have to match, compared exactly.
+    ///   - method: The method a request must have to match; POST by default.
+    ///   - count: How many bytes of the body to read before stalling.
+    ///   - gate: The gate that records the request.
+    public init(_ url: URL, method: HTTPRequest.Method = .post, stallAfterReading count: Int, heldBy gate: ResponseGate) {
+        self.init(url, method: method, answer: .stalled(readingFirst: count), heldBy: gate)
+    }
+
     private init(_ url: URL, method: HTTPRequest.Method, answer: Answer, heldBy gate: ResponseGate?) {
         self.method = method
         self.url = url
@@ -103,5 +152,10 @@ extension NetworkStub {
         case failure(URLError)
         /// A redirect with this status to this URL, which the session follows.
         case redirect(HTTPResponse.Status, URL)
+        /// An HTTP response with this status and these header fields, whose body is delivered in
+        /// these pieces, then finishes, or fails with this error.
+        case streamed(StubbedResponse, [StubbedChunk], URLError?)
+        /// No answer, after reading this many bytes of the request's body and no more.
+        case stalled(readingFirst: Int)
     }
 }

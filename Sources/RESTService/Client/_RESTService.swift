@@ -4,6 +4,7 @@ import Foundation
 import HTTPTypes
 import HTTPTypesFoundation
 import Logging
+import OpenAPIRuntime
 
 // The leading underscore keeps the conformer out of autocomplete, so callers reach for the
 // protocol and resolve it from `Container.RESTService`.
@@ -20,6 +21,44 @@ struct _RESTService: RESTService {
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
         let transport = configuration.transport
+        return exchange(url, method: method, carryingContent: body?.isEmpty == false, requestModifier: requestModifier) { request in
+            try await transport.send(request, body: body).answering(request)
+        }
+    }
+
+    func streamRequest<Output: Sendable>(
+        _ url: URL,
+        method: HTTPRequest.Method,
+        body: HTTPBody?,
+        requestModifier: @escaping RequestModifier,
+        consumingResponse: @escaping @Sendable (RESTServiceStreamedResponse) async throws -> Output
+    ) -> any AsynchronousUnitOfWork<Output> {
+        let transport = configuration.transport
+        // Made once per call, outside the work, so it outlives each execution: the work may be
+        // executed again (a retry, a second `execute()`), and a single-pass body that an earlier
+        // execution's transport read has nothing left to send.
+        let claim = body.map(BodyClaim.init)
+        // Content is the body's octets (RFC 9110 §6.4), so only a length known to be zero is
+        // known to be none; any other body may carry some.
+        let carriesContent = body.map { $0.length != .known(0) } ?? false
+        return exchange(url, method: method, carryingContent: carriesContent, requestModifier: requestModifier) { request in
+            let streamed = try await transport.stream(request, body: claim?.bodyToSend())
+            return try await consumingResponse(streamed.readingFailures(of: request).answering(request))
+        }
+    }
+
+    // The steps both spellings share, so a streamed request is built, checked, sent and logged as
+    // a buffered one is: the URL resolved against the base, the default fields for its origin, the
+    // modifier, the checks RFC 9110 sets for every transport, the transport failure stated with
+    // the request it failed, and the records each attempt logs. `send` is what differs: it sends
+    // the request it is handed and gives the work's output.
+    private func exchange<Output: Sendable>(
+        _ url: URL,
+        method: HTTPRequest.Method,
+        carryingContent carriesContent: Bool,
+        requestModifier: @escaping RequestModifier,
+        sending send: @escaping @Sendable (HTTPRequest) async throws -> Output
+    ) -> any AsynchronousUnitOfWork<Output> {
         let logger = self.logger
         // Resolved once, here, rather than in the work: it depends on the URL and the
         // configuration alone, so every execution gets the same target, and the log names the
@@ -50,12 +89,11 @@ struct _RESTService: RESTService {
             try await requestModifier(try HTTPRequest(method: method, checking: target, headerFields: headerFields))
                 .removingDefaults(headerFields)
         }
-            .tryMap { request in try request.checkedForSending(body: body) }
+            .tryMap { request in try request.checkedForSending(carryingContent: carriesContent) }
             .flatMap { request in
-                DeferredTask { try await transport.send(request, body: body) }
+                DeferredTask { try await send(request) }
                     .handleEvents(receiveOperation: { logger.debug("Handing request to transport", metadata: request.logMetadata) })
                     .mapError { error in (error as? TransportFailure).map { RESTServiceError.transportFailed($0, request: request) } ?? error }
-                    .tryMap { try $0.answering(request) }
             }
             .handleEvents(
                 receiveError: { error in
@@ -154,7 +192,7 @@ extension URL {
 
 extension HTTPRequest {
     // Checks that hold whatever the transport, so no transport needs to repeat them.
-    fileprivate func checkedForSending(body: Data?) throws(RESTServiceError) -> HTTPRequest {
+    fileprivate func checkedForSending(carryingContent carriesContent: Bool) throws(RESTServiceError) -> HTTPRequest {
         // RFC 9110 §9.3.6 gives CONNECT a request-target "consisting of only the host and port
         // number of the tunnel destination", and the tunnel it opens is no body a unit of work
         // could answer with, whatever sends it. So every CONNECT throws. Sending one to the path,
@@ -163,7 +201,7 @@ extension HTTPRequest {
         guard method != .connect else { throw .invalidRequest }
         // RFC 9110 §9.3.8: a client MUST NOT send content in a TRACE. Content is the body's octets
         // (§6.4), so an empty body is no content, and is sent as `nil` is.
-        guard method != .trace || body?.isEmpty != false else { throw .invalidRequest }
+        guard method != .trace || !carriesContent else { throw .invalidRequest }
         return self
     }
 
@@ -190,6 +228,53 @@ extension RESTServiceResponse {
         case .serverError: throw try HTTPServerError(request: request, response: response, data: body, url: url)
         case .informational, .successful, .redirection, .invalid: return RESTServiceResponse(data: body, response: response, url: url)
         }
+    }
+}
+
+extension RESTServiceStreamedResponse {
+    // A transport states a failure partway through the body as a TransportFailure, as it does one
+    // before the head; the client states it with the request it failed, as the exchange does.
+    fileprivate func readingFailures(of request: HTTPRequest) -> RESTServiceStreamedResponse {
+        RESTServiceStreamedResponse(
+            response: response,
+            body: HTTPBody(StreamedBody(body, answering: request), length: body.length, iterationBehavior: body.iterationBehavior),
+            url: url
+        )
+    }
+
+    // As RESTServiceResponse's `answering`: a HEAD response has no content (RFC 9110 §9.3.2), and
+    // a 4xx or 5xx is thrown, classified by the code's first digit. An error carries its body as
+    // data, read here, before the consumer would have run, up to `errorBodyLimit`: a problem
+    // description is a few hundred bytes, and an error status on a download can stream for as
+    // long as a success would, which the error's data can't hold.
+    fileprivate func answering(_ request: HTTPRequest) async throws -> RESTServiceStreamedResponse {
+        let kind = response.status.kind
+        guard kind == .clientError || kind == .serverError else {
+            return request.method == .head ? RESTServiceStreamedResponse(response: response, body: HTTPBody(), url: url) : self
+        }
+        let data = request.method == .head ? Data() : try await body.collectedPrefix(Self.errorBodyLimit)
+        // The initializers throw only for a status outside their class, which the guard rules out.
+        if kind == .clientError {
+            throw try HTTPClientError(request: request, response: response, data: data, url: url)
+        }
+        throw try HTTPServerError(request: request, response: response, data: data, url: url)
+    }
+
+    // 1 MiB: far more than an error explanation needs, and little enough to hold in memory for
+    // as long as the error is kept.
+    private static let errorBodyLimit = 1_048_576
+}
+
+extension HTTPBody {
+    // Reads at most `maxLength` bytes, then stops reading, so the rest of the body is abandoned
+    // when the body is released.
+    fileprivate func collectedPrefix(_ maxLength: Int) async throws -> Data {
+        var data = Data()
+        for try await chunk in self {
+            data.append(contentsOf: chunk.prefix(maxLength - data.count))
+            if data.count == maxLength { break }
+        }
+        return data
     }
 }
 

@@ -303,4 +303,50 @@ struct StubbedSessionSecondParallelSuiteTests {
 
         #expect(actual == expected)
     }
+
+    @Test("A streamed answer delivers its status, then its pieces in order, then finishes")
+    func streamedAnswerDeliversPieces() async throws {
+        let url = #URL("https://example.com/export")
+        let expectedStatus: Int = 200
+        let expectedBody = Data("first,second".utf8)
+        let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("first,".utf8)), StubbedChunk(Data("second".utf8))]))
+
+        let (actualBody, response) = try await sut.data(from: url)
+
+        let actual = try #require(response as? HTTPURLResponse)
+        #expect(actual.statusCode == expectedStatus)
+        #expect(actualBody == expectedBody)
+    }
+
+    @Test("A streamed answer that fails after its pieces fails with the error's code")
+    func streamedAnswerFails() async throws {
+        let url = #URL("https://example.com/export")
+        let expectedCode = URLError.Code.networkConnectionLost
+        let sut = URLSession.stubbed(
+            NetworkStub(url, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("first,".utf8))], thenFail: URLError(.networkConnectionLost))
+        )
+
+        let actual = await #expect(throws: URLError.self) {
+            try await sut.data(from: url)
+        }
+
+        #expect(actual?.code == expectedCode)
+    }
+
+    @Test("A piece behind a gate waits for it, and the gate says when the session stopped loading the request instead")
+    func gatedPieceStopsWithTheRequest() async throws {
+        let url = #URL("https://example.com/export")
+        let gate = ResponseGate()
+        let sut = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("first,".utf8)), StubbedChunk(Data("second".utf8), heldBy: gate)]))
+        let loading = Task { try await sut.data(from: url) }
+        try await gate.requestReceived()
+
+        loading.cancel()
+
+        try await gate.requestStopped()
+        func awaitLoading() async throws {
+            _ = try await loading.value
+        }
+        await #expect(throws: (any Error).self) { try await awaitLoading() }
+    }
 }

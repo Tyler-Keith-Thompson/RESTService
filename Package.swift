@@ -34,16 +34,17 @@ let dependencies: [Package.Dependency] = [
     .package(url: "https://github.com/swiftlang/swift-syntax", "600.0.0"..<"605.0.0"),
     .package(url: "https://github.com/swift-server/async-http-client", from: "1.37.1"),
     .package(url: "https://github.com/apple/swift-nio", from: "2.105.2"),
+    .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.13.4"),
 ]
 
 let targets: [Target] = [
     // Client
-    .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "RawStructuredFieldValues", package: "swift-http-structured-headers"), .product(name: "Logging", package: "swift-log"), .product(name: "Parsing", package: "swift-parsing")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
+    .target(name: "RESTService", dependencies: [.product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "Mockable", package: "mockable"), .product(name: "Clocks", package: "swift-clocks"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "RawStructuredFieldValues", package: "swift-http-structured-headers"), .product(name: "Logging", package: "swift-log"), .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"), .product(name: "Parsing", package: "swift-parsing")], exclude: bazelFiles, swiftSettings: [.define("MOCKING", .when(configuration: .debug))]),
     // Content
     .target(name: "RESTServiceContent", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "HTTPTypes", package: "swift-http-types")], exclude: bazelFiles),
     // Transports
-    .target(name: "RESTServiceURLSession", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types")], exclude: bazelFiles),
-    .target(name: "RESTServiceAsyncHTTPClient", dependencies: ["RESTService", .product(name: "AsyncHTTPClient", package: "async-http-client"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "NIOCore", package: "swift-nio"), .product(name: "NIOHTTP1", package: "swift-nio"), .product(name: "NIOPosix", package: "swift-nio")], exclude: bazelFiles),
+    .target(name: "RESTServiceURLSession", dependencies: ["RESTService", .product(name: "Afluent", package: "afluent"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "HTTPTypesFoundation", package: "swift-http-types"), .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime")], exclude: bazelFiles),
+    .target(name: "RESTServiceAsyncHTTPClient", dependencies: ["RESTService", .product(name: "AsyncHTTPClient", package: "async-http-client"), .product(name: "DependencyInjection", package: "dependencyinjection"), .product(name: "HTTPTypes", package: "swift-http-types"), .product(name: "NIOCore", package: "swift-nio"), .product(name: "NIOHTTP1", package: "swift-nio"), .product(name: "NIOPosix", package: "swift-nio"), .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime")], exclude: bazelFiles),
     // Macros
     .target(name: "URLMacro", dependencies: ["URLMacros"], exclude: bazelFiles),
     // Macros: compiler plugin

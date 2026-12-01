@@ -69,6 +69,10 @@ PACKAGES = [
     # The event loops and errors RESTServiceAsyncHTTPClient reads AsyncHTTPClient's failures
     # through, and the HTTP/1 server its tests answer requests with.
     ("swift-nio", "https://github.com/apple/swift-nio", "2.105.2"),
+    # HTTPBody: the asynchronous byte-chunk body that streamed requests and responses are read
+    # and written as, in the core and both transports, rather than a body type of our own or
+    # one transport's.
+    ("swift-openapi-runtime", "https://github.com/apple/swift-openapi-runtime", "1.13.4"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -149,7 +153,7 @@ MOCKING = "mockable/Mockable"
 MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured transport, registered with DependencyInjection.",
-     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-parsing/Parsing"]),
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime", "swift-parsing/Parsing"]),
     # Content. Body encoding and decoding, apart from the client: RESTService depends on no
     # Codable API, so a service that reads its bodies another way never imports this.
     ("RESTServiceContent", "Content", "Response content decoded into `Decodable` values and `Encodable` request bodies, each by its media type.",
@@ -157,9 +161,9 @@ MODULES = [
     # Transports. Each sends the client's requests over one HTTP stack and re-exports the core, so
     # a service imports the transport it sends with and gets the client too.
     ("RESTServiceURLSession", "Transports", "The transport that sends the client's requests over a `URLSession`, registered with DependencyInjection.",
-     ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation"]),
+     ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-openapi-runtime/OpenAPIRuntime"]),
     ("RESTServiceAsyncHTTPClient", "Transports", "The transport that sends the client's requests over an AsyncHTTPClient `HTTPClient`, registered with DependencyInjection.",
-     ["RESTService", "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix"]),
+     ["RESTService", "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix", "swift-openapi-runtime/OpenAPIRuntime"]),
     # Macros. A product of its own that RESTService doesn't depend on, so only an adopter who
     # imports it builds swift-syntax.
     ("URLMacro", "Macros", "`#URL(\"…\")`: a URL written as a string literal, checked when the code compiles.", ["URLMacros"]),

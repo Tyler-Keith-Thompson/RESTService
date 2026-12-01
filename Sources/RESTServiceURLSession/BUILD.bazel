@@ -14,6 +14,7 @@ swift_library(
         "@swiftpkg_dependencyinjection//:DependencyInjection",
         "@swiftpkg_swift_http_types//:HTTPTypes",
         "@swiftpkg_swift_http_types//:HTTPTypesFoundation",
+        "@swiftpkg_swift_openapi_runtime//:OpenAPIRuntime",
     ],
     visibility = ["//visibility:public"],
 )

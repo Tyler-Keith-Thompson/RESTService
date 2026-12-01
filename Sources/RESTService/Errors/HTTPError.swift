@@ -23,7 +23,8 @@ public protocol HTTPError: Error, Hashable, Sendable, CustomStringConvertible {
     var request: HTTPRequest? { get }
     /// The response that carried the status, with its header fields; `nil` for a constant.
     var response: HTTPResponse? { get }
-    /// The response's body, such as a problem description; `nil` for a constant.
+    /// The response's body, such as a problem description; `nil` for a constant. For a streamed
+    /// request it is the body's first 1 MiB.
     var data: Data? { get }
     /// The URL the response came from: the one a redirect ended at, or the request's URL when it
     /// wasn't redirected; `nil` for a constant. RFC 3986 §5.1.3 makes it the base URI to resolve

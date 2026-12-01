@@ -83,6 +83,16 @@ extension StubURLProtocol {
         case .failure(let error):
             client.urlProtocol(self, didFailWithError: error)
             return
+        case .streamed(let stubbed, let chunks, let ending):
+            guard let httpResponse = stub.httpURLResponse(for: stubbed) else {
+                client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            client.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
+            deliver(chunks, endingWith: ending, client: client)
+            return
+        case .stalled:
+            return
         case .redirect(let status, let location):
             // A relative location is sent as written, and followed resolved against the URL that
             // answered, as RFC 9110 §10.2.2 has a recipient resolve one.
@@ -98,6 +108,56 @@ extension StubURLProtocol {
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: body)
         client.urlProtocolDidFinishLoading(self)
+    }
+}
+
+extension StubURLProtocol {
+    // Each piece in a call of its own, so the session hands each on as it arrives. Pieces behind a
+    // gate wait in a task, as a gated answer does, which stopLoading cancels, so a request the
+    // session stopped gets nothing more. The task replaces any that held the answer's head: that
+    // one has finished its wait, and is answering from this call.
+    fileprivate func deliver(_ chunks: [StubbedChunk], endingWith ending: URLError?, client: any URLProtocolClient) {
+        // URLSession accepts a protocol's answer from any thread, as `load` notes for gated stubs.
+        nonisolated(unsafe) let unsafeSelf = self
+        held.withLock { held in
+            held = Task {
+                #if !canImport(Darwin)
+                // swift-corelibs-foundation 6.4.3 keeps only the last piece a protocol loads for
+                // a completion-handler task: its client's `urlProtocol(_:didLoad:)` sets the
+                // protocol's response data to that piece rather than appending it
+                // (URLSessionTask.swift:1314-1315), and its own HTTP protocol gathers the whole
+                // body before loading it. So a body that finishes is loaded as one piece once
+                // every gate has opened. One that fails is still loaded piece by piece: the task
+                // fails, so its completion handler gets the error and none of the data.
+                var gathered = Data()
+                #endif
+                for chunk in chunks {
+                    if let gate = chunk.gate {
+                        do {
+                            try await gate.hold()
+                            try Task.checkCancellation()
+                        } catch {
+                            return
+                        }
+                    }
+                    #if !canImport(Darwin)
+                    guard ending != nil else {
+                        gathered.append(chunk.data)
+                        continue
+                    }
+                    #endif
+                    client.urlProtocol(unsafeSelf, didLoad: chunk.data)
+                }
+                if let ending {
+                    client.urlProtocol(unsafeSelf, didFailWithError: ending)
+                } else {
+                    #if !canImport(Darwin)
+                    client.urlProtocol(unsafeSelf, didLoad: gathered)
+                    #endif
+                    client.urlProtocolDidFinishLoading(unsafeSelf)
+                }
+            }
+        }
     }
 }
 
@@ -211,14 +271,7 @@ enum StubRegistry {
     /// Records `request` as received by `session`, and returns the first of the session's stubs
     /// that matches it, used up when a later one matches too.
     static func receive(_ request: URLRequest, session: ObjectIdentifier) -> NetworkStub? {
-        let body = request.sentBody
-        return registry.withLock { registry in
-            // A request URLSession hands a protocol has a method and an absolute URL, so it
-            // converts; one that didn't would go unrecorded and fail the test that reads it.
-            if let httpRequest = request.httpRequest {
-                registry.sessions[session]?.receivedRequests.append(httpRequest)
-                registry.sessions[session]?.receivedBodies.append(body)
-            }
+        let stub = registry.withLock { registry -> NetworkStub? in
             let stubs = registry.sessions[session]?.stubs ?? []
             let matching = stubs.indices.filter { stubs[$0].matches(request) }
             guard let first = matching.first else { return nil }
@@ -227,6 +280,18 @@ enum StubRegistry {
             }
             return stubs[first]
         }
+        // Read outside the lock, as reading waits for the body's producer; the stub decides how
+        // much of it is read.
+        let body = request.sentBody(upTo: stub?.bodyReadLimit)
+        registry.withLock { registry in
+            // A request URLSession hands a protocol has a method and an absolute URL, so it
+            // converts; one that didn't would go unrecorded and fail the test that reads it.
+            if let httpRequest = request.httpRequest {
+                registry.sessions[session]?.receivedRequests.append(httpRequest)
+                registry.sessions[session]?.receivedBodies.append(body)
+            }
+        }
+        return stub
     }
 
     #if canImport(Darwin)
@@ -283,6 +348,12 @@ extension NetworkStub {
         request.httpMethod == method.rawValue && request.url == url
     }
 
+    // How many bytes of a matching request's body the stub reads; `nil` for all of them.
+    fileprivate var bodyReadLimit: Int? {
+        guard case .stalled(let count) = answer else { return nil }
+        return count
+    }
+
     fileprivate func httpURLResponse(for response: StubbedResponse) -> HTTPURLResponse? {
         HTTPURLResponse(httpResponse: HTTPResponse(status: response.status, headerFields: response.headerFields), url: url)
     }
@@ -310,15 +381,25 @@ extension URLRequest {
     // Apple's URLSession hands a protocol the body as a stream, Linux's as `httpBody`; neither
     // hands over anything for an empty body, so an absent body reads as an empty one.
     fileprivate var sentBody: Data {
+        sentBody(upTo: nil)
+    }
+
+    // Reads the body to its end, or only its first `limit` bytes, leaving the stream open and
+    // the rest unread, as a server that stalls partway through an upload does.
+    fileprivate func sentBody(upTo limit: Int?) -> Data {
         if let httpBody { return httpBody }
         guard let stream = httpBodyStream else { return Data() }
         stream.open()
-        defer { stream.close() }
         var body = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
         while true {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            guard count > 0 else { return body }
+            let wanted = min(buffer.count, (limit ?? .max) - body.count)
+            guard wanted > 0 else { return body }
+            let count = stream.read(&buffer, maxLength: wanted)
+            guard count > 0 else {
+                stream.close()
+                return body
+            }
             body.append(buffer, count: count)
         }
     }

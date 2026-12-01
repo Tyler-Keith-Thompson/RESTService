@@ -68,7 +68,8 @@ extension Container {
     ///
     /// Tests resolve the real transport with `useProduction()` over a client that reaches a
     /// server the test runs, or register a `MockRESTServiceTransport` for every client with
-    /// `register { _ in mock }`.
+    /// `register { _ in mock }`. A mock that answers streamed requests stubs
+    /// ``/RESTService/RESTServiceTransport/stream(_:body:)`` as well as `send`.
     public static let RESTServiceAsyncHTTPClientTransport = Factory(scope: .unique) { (httpClient: HTTPClient) in
         _AsyncHTTPClientTransport(client: httpClient) as RESTServiceTransport
     }

@@ -144,4 +144,32 @@ struct RESTServiceMockTests {
             verify(mock).request(.value(url), method: .value(.get), body: .value(nil), requestModifier: .any).called(.once)
         }
     }
+
+    @Test("A consumer's streamRequest reaches the mock's streamRequest, whose stubbed work gives the consumer's output")
+    func mockAnswersStreamRequest() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/export")
+            let expected: Int = 42
+            // The consumer's type names the work's output, which the mock is stubbed for.
+            let anyCountingConsumer: Parameter<(RESTServiceStreamedResponse) async throws -> Int> = .any
+            let mock = MockRESTService()
+            given(mock)
+                .streamRequest(.value(url), method: .value(.get), body: .any, requestModifier: .any, consumingResponse: anyCountingConsumer)
+                .willProduce { _, _, _, _, _ in DeferredTask { expected }.eraseToAnyUnitOfWork() }
+            Container.RESTService.register { _ in mock }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: MockRESTServiceTransport()))
+
+            let actual = try await sut.streamRequest(url) { streamed in
+                var count = 0
+                for try await chunk in streamed.body {
+                    count += chunk.count
+                }
+                return count
+            }
+            .execute()
+
+            #expect(actual == expected)
+            verify(mock).streamRequest(.value(url), method: .value(.get), body: .any, requestModifier: .any, consumingResponse: anyCountingConsumer).called(.once)
+        }
+    }
 }

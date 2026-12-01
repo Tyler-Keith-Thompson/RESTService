@@ -53,8 +53,9 @@ its own configuration.
 - Public types are value types. The client's result is the dedicated `RESTServiceResponse`
   (`data`, `response` and the final `url` after redirects), replacing the concept's
   `(data, response)` tuple.
-- Failures are typed throws. Nothing traps at run time on network input. Non-2xx status codes
-  are responses, not errors, unless the caller composes a validation step.
+- Failures are typed throws. Nothing traps at run time on network input. A 4xx throws
+  `HTTPClientError` and a 5xx `HTTPServerError`, carrying the response and its body, buffered or
+  streamed alike (REST-10, REST-74); 1xx to 3xx are responses.
 - Use the owner's libraries first, then Apple's (Foundation, swift-http-types), then Mockable and
   swift-property-based. Writing something by hand requires a commit note naming the package that
   was rejected and why.

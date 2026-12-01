@@ -80,6 +80,13 @@ doesn't decode. The methods that take a body also take an `Encodable` one with a
 `Content-Type`. JSON comes built in. `ContentDecoder` and `ContentEncoder` let you add any
 other format in your own module. [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent) covers all three.
 
+### Streaming bodies
+
+``RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)`` hands a closure
+of yours the response's head and its body as an `HTTPBody` to read a chunk at a time, before the
+whole body has arrived, and takes a request body the same way. <doc:StreamingBodies> covers
+reading, sending, error statuses, cancellation and what each transport streams.
+
 ### Handling error statuses
 
 A 4xx status throws ``HTTPClientError`` and a 5xx ``HTTPServerError``: the client error and
@@ -435,6 +442,7 @@ Container.RESTServiceLogger.register {
 - <doc:TestingCodeThatUsesTheClient>
 - <doc:HandlingRateLimits>
 - <doc:RetryingTransportFailures>
+- <doc:StreamingBodies>
 
 ### The client
 
@@ -466,6 +474,13 @@ Container.RESTServiceLogger.register {
 
 - ``RESTService/request(_:method:body:requestModifier:)``
 - ``RESTService/request(_:method:body:)``
+
+### Streamed bodies
+
+- ``RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)``
+- ``RESTService/streamRequest(_:method:body:consumingResponse:)``
+- ``RESTServiceStreamedResponse``
+- ``RESTServiceTransport/stream(_:body:)``
 
 ### Methods without a body
 

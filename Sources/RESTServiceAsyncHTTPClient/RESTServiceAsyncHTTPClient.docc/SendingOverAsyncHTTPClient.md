@@ -50,6 +50,16 @@ that a redirect to another origin loses `Origin`, `Cookie`, `Authorization` and
 `Proxy-Authorization`, the fields RFC 9110 §15.4 names. A redirect that turns the request into a
 GET drops the body, `Content-Length` and `Content-Type`.
 
+### Streamed bodies
+
+A streamed response's body reaches the consumer of
+``/RESTService/RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)`` a
+piece at a time, and the client reads from the connection only as fast as the consumer reads the
+body. A streamed request body is sent as it is read, with a `Content-Length` when its length is
+known and in chunks when it isn't. A redirect that would send it again isn't followed and is the
+answer, since the body has been read. Cancelling the work, or a consumer returning before the
+body's end, closes the connection.
+
 ### Failures
 
 Each failure becomes a ``/RESTService/TransportFailure`` by whether the request may have reached

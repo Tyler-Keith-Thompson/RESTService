@@ -21,5 +21,6 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax", "600.0.0"..<"605.0.0"),
         .package(url: "https://github.com/swift-server/async-http-client", from: "1.37.1"),
         .package(url: "https://github.com/apple/swift-nio", from: "2.105.2"),
+        .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.13.4"),
     ]
 )
