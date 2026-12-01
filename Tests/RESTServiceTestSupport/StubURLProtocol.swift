@@ -105,12 +105,30 @@ extension StubURLProtocol {
     #if canImport(Darwin)
     // Apple's URLSession follows a redirect a protocol reports: it asks the task's delegate, then
     // loads the request the delegate returns in a new protocol instance. If the delegate refuses,
-    // the redirect is the answer, so it is delivered too, as a protocol that loaded it would.
+    // the redirect is the answer, and it has to be delivered then, as a protocol that loaded it
+    // would. URLProtocolClient's report returns nothing, so the stub learns the decision from the
+    // session's delegate, StubSessionDelegate, which passes a refusal on to URLSession only after
+    // this protocol has delivered the 3xx. A followed redirect is only reported.
+    // A probe on macOS 27 ruled out three other ways. Reporting and then delivering the 3xx at
+    // once let the session take the 3xx before following: under load, 31 of 200 runs of 50
+    // followed redirects ended at the 307 after one request. Reporting alone makes a refused
+    // task hang: it is marked completed, but no answer ever comes. Failing with
+    // NSUserCancelledError afterwards, as Apple's CustomHTTPProtocol sample does, makes a refused
+    // task fail with that error. And stopLoading can tell a refusal apart, since
+    // task.currentRequest is still this request, but by then the session ignores any answer,
+    // whether it is sent at once or later.
     fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
+        if let task {
+            // URLSession accepts a protocol's answer from any thread, as `startLoading` notes for
+            // gated stubs; this one comes on the delegate's, before the session hears the refusal.
+            nonisolated(unsafe) let unsafeSelf = self
+            StubRegistry.awaitDecision(onRedirectOf: task.taskIdentifier, session: ObjectIdentifier(Self.self)) {
+                client.urlProtocol(unsafeSelf, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client.urlProtocol(unsafeSelf, didLoad: Data())
+                client.urlProtocolDidFinishLoading(unsafeSelf)
+            }
+        }
         client.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: response)
-        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client.urlProtocol(self, didLoad: Data())
-        client.urlProtocolDidFinishLoading(self)
     }
     #else
     // swift-corelibs-foundation 6.4.3 traps when a protocol reports a redirect
@@ -155,6 +173,11 @@ enum StubRegistry {
         // list of HTTPRequest that tests read directly (`.map(\.method)`). Each body is appended
         // with its request, under the same lock, so the two lists never fall out of step.
         var receivedBodies: [Data] = []
+        #if canImport(Darwin)
+        // What delivers each reported redirect if its delegate refuses it, by task identifier,
+        // until the delegate decides.
+        var refusals: [Int: @Sendable () -> Void] = [:]
+        #endif
     }
 
     // Shared by every stubbed session, as URLSession reaches the protocol only through its class.
@@ -205,6 +228,24 @@ enum StubRegistry {
             return stubs[first]
         }
     }
+
+    #if canImport(Darwin)
+    /// Keeps `deliver`, which delivers the redirect that task `task` of `session` reported, until
+    /// the delegate decides on that redirect.
+    static func awaitDecision(onRedirectOf task: Int, session: ObjectIdentifier, deliver: @escaping @Sendable () -> Void) {
+        registry.withLock { $0.sessions[session]?.refusals[task] = deliver }
+    }
+
+    /// Records the delegate's decision on the redirect that task `task` of `session` reported,
+    /// and delivers the redirect if the delegate refused it.
+    static func decide(onRedirectOf task: Int, session: ObjectIdentifier, refused: Bool) {
+        let deliver = registry.withLock { $0.sessions[session]?.refusals.removeValue(forKey: task) }
+        // Outside the lock: delivering calls into URLSession, which may call the protocol back.
+        if refused {
+            deliver?()
+        }
+    }
+    #endif
 
     /// The requests `session` has received, oldest first; none for a session that isn't stubbed.
     static func receivedRequests(session: ObjectIdentifier) -> [HTTPRequest] {

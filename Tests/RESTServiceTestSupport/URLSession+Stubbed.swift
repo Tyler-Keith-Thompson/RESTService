@@ -38,11 +38,14 @@ extension URLSession {
     ///   - delegate: The session's delegate.
     /// - Returns: An ephemeral session whose requests go to `stubs`.
     public static func stubbed(_ stubs: [NetworkStub], delegate: (any URLSessionDelegate)?) -> URLSession {
-        let configuration = URLSessionConfiguration.stubbed(stubs)
+        let protocolClass = StubRegistry.register(stubs)
+        let configuration = URLSessionConfiguration.stubbed(by: protocolClass)
+        #if canImport(Darwin)
+        // The stub needs each redirect's decision, which only the delegate sees.
+        let delegate = StubSessionDelegate(passingTo: delegate, protocolClass: ObjectIdentifier(protocolClass))
+        #endif
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-        if let protocolClass = configuration.protocolClasses?.first {
-            StubRegistry.attach(session, to: ObjectIdentifier(protocolClass))
-        }
+        StubRegistry.attach(session, to: ObjectIdentifier(protocolClass))
         return session
     }
 
@@ -68,9 +71,9 @@ extension URLSession {
 }
 
 extension URLSessionConfiguration {
-    fileprivate static func stubbed(_ stubs: [NetworkStub]) -> URLSessionConfiguration {
+    fileprivate static func stubbed(by protocolClass: URLProtocol.Type) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubRegistry.register(stubs)]
+        configuration.protocolClasses = [protocolClass]
         return configuration
     }
 }

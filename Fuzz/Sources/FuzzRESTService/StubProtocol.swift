@@ -125,9 +125,9 @@ extension StubProtocol {
     #if canImport(Darwin)
     // Apple's URLSession follows a redirect a protocol reports: it asks the task's delegate, stops
     // this protocol and loads the request the delegate returns in a new instance. Nothing in the
-    // fuzzer refuses a redirect, so the redirect isn't also delivered as the answer, as
-    // StubURLProtocol delivers it: the session could take that answer before following, ending
-    // the task at the 3xx.
+    // fuzzer refuses a redirect, so the redirect is never also delivered as the answer, as
+    // StubURLProtocol delivers a refused one: delivered at once, the session sometimes takes that
+    // answer before following, ending the task at the 3xx.
     fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
         client.urlProtocol(self, wasRedirectedTo: redirected, redirectResponse: response)
     }

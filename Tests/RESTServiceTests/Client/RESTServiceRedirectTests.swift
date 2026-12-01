@@ -446,6 +446,36 @@ struct RESTServiceRedirectTests {
         }
     }
 
+    // Repeated within the test because a stub that let URLSession finish at the 3xx did so only
+    // sometimes; each round sends with a session of its own, so its requests are counted alone.
+    @Test("A followed redirect sends exactly two requests and answers with the target's response, every time")
+    func followedRedirectSendsTwoRequests() async throws {
+        try await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://api.example.com/people")
+            let expectedURLs: [URL?] = [requested, location]
+            let expectedStatus: HTTPResponse.Status = .ok
+            let expectedBody = Data("people".utf8)
+            let rounds = 50
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+
+            for _ in 0..<rounds {
+                let session = URLSession.stubbed(
+                    NetworkStub(requested, to: location),
+                    NetworkStub(location, respond: StubbedResponse(status: expectedStatus, body: expectedBody))
+                )
+                let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+                let actual = try await sut.get(requested).execute()
+
+                #expect(session.receivedRequests.map(\.url) == expectedURLs)
+                #expect(actual.response.status == expectedStatus)
+                #expect(actual.data == expectedBody)
+            }
+        }
+    }
+
     @Test("A redirect whose target answers with an error status throws that status's error")
     func redirectTargetErrorStatusThrows() async throws {
         await withTestContainer {

@@ -61,8 +61,10 @@ public struct NetworkStub: Sendable {
     /// swift-corelibs-foundation builds it, so whatever a task delegate removes is all that is
     /// removed. Its method and body change as URLSession changes them: a 303, or a 301 or 302
     /// answering a POST, makes a GET without a body; any other status keeps both. A stub for the
-    /// redirected request answers it, and a session or task delegate that refuses the redirect
-    /// gets the redirect as the answer.
+    /// redirected request answers it, and a session delegate that refuses the redirect gets the
+    /// redirect as the answer. So does a task delegate that asks the session's delegate, as the
+    /// client's does; on Apple platforms, a task delegate that refuses without asking it gets no
+    /// answer.
     ///
     /// - Parameters:
     ///   - url: The URL a request must have to match, compared exactly.
