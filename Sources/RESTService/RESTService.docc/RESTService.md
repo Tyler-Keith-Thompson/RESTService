@@ -291,6 +291,20 @@ for try await page in pages {
 }
 ```
 
+#### Allowed methods
+
+``Allow`` is the `Allow` field of RFC 9110 §10.2.1: the methods the target resource supports, in
+the order the server listed them. A server must send it with a 405 Method Not Allowed, which the
+client throws as ``HTTPClientError/methodNotAllowed`` with the response attached, so read the field
+from the error. Each
+method is an `HTTPRequest.Method`, a token compared case-sensitively (§9.1), so `get` is not
+`GET` and an extension method such as `PROPFIND` is kept as written. An empty value means the
+resource allows no methods. A method that isn't a token throws ``MalformedAllow``.
+
+```swift
+let methods = try error.response?.headerFields.value(Allow.self)?.methods ?? []
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -588,6 +602,8 @@ Container.RESTServiceLogger.register {
 - ``WebLink/RelationType``
 - ``WebLink/TargetAttribute``
 - ``MalformedWebLink``
+- ``Allow``
+- ``MalformedAllow``
 
 ### Rate limits
 

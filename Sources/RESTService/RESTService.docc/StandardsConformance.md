@@ -636,7 +636,7 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Allow = #method` | ABNF | Missing | No typed value. REST-96 |
+| `Allow = #method` | ABNF | Implemented | ``Allow``. `AllowTests.swift`: "RFC 9110 §10.2.1's example parses in order"; `AllowTests.swift`: "A value with no methods is the empty list (RFC 9110 §10.2.1)"; `AllowTests.swift`: "Methods compare case-sensitively: get is not GET (RFC 9110 §9.1)"; `AllowTests.swift`: "An element that is not a token, or two methods with no comma between them, throws MalformedAllow"; `AllowTests.swift`: "A 405's Allow parses into its methods, read from the thrown HTTPClientError" |
 | "An origin server MUST generate an Allow header field in a 405 (Method Not Allowed) response and MAY do so in any other response." | MUST, MAY | Not applicable | Origin server only. |
 | "A proxy MUST NOT modify the Allow header field -- it does not need to understand all of the indicated methods in order to handle them according to the generic message handling rules." | MUST NOT | Not applicable | Proxy or intermediary only. |
 
