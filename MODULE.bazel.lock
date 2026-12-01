@@ -619,7 +619,7 @@
           "REPO_MAPPING:rules_swift_package_manager+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:rules_swift_package_manager+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_swift_package_manager+,cgrindel_bazel_starlib cgrindel_bazel_starlib+",
-          "FILE:@@//swift/Package.resolved 80002e371c0e619e1349daca65e23402767e8a11ddbaf0a97edf5032ecf6a37e"
+          "FILE:@@//swift/Package.resolved 9839b3babd66b41e88c17d0a0c6096292038634c6274ccb337336acd369e1bd4"
         ],
         "generatedRepoSpecs": {
           "swift_deps_info": {
@@ -992,9 +992,9 @@
             "repoRuleId": "@@rules_swift_package_manager+//swiftpkg/internal:swift_package.bzl%swift_package",
             "attributes": {
               "bazel_package_name": "swiftpkg_sseservice",
-              "commit": "9f593e6082d22b85a657e70935d9a85dc1d015dc",
+              "commit": "704cfce3ad38412d12d23d7dafed787b6f4e223a",
               "remote": "https://github.com/Tyler-Keith-Thompson/SSEService",
-              "version": "0.0.20",
+              "version": "0.0.23",
               "env": {},
               "env_inherit": [],
               "cached_json_directory": "",

@@ -76,7 +76,7 @@ PACKAGES = [
     # EventStream alone: the text/event-stream parser (WHATWG HTML §9.2.6) that a streamed
     # response's server-sent events are read with. The package's reconnecting client and its
     # transport aren't linked. A 0.x package, so patch releases only.
-    ("sseservice", "https://github.com/Tyler-Keith-Thompson/SSEService", "minor:0.0.20"),
+    ("sseservice", "https://github.com/Tyler-Keith-Thompson/SSEService", "minor:0.0.23"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by

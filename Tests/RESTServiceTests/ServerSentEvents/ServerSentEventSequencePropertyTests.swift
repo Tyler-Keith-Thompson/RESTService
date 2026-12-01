@@ -1,7 +1,7 @@
 // Property test against a naive reference: any stream built from pieces of the text/event-stream
-// format (fields known and unknown, comments, values with spaces, colons, NULL, digits and signs,
-// byte order marks whole or cut short, invalid UTF-8, every line ending), cut into chunks
-// anywhere, reads as a plain transcription of WHATWG HTML §9.2.6 reads the whole stream at once:
+// format (fields known and unknown, comments, values with spaces, colons, NULL, digits up to
+// Int64.max and past it, signs, byte order marks whole or cut short, invalid UTF-8, every line
+// ending), cut into chunks anywhere, reads as a plain transcription of WHATWG HTML §9.2.6 reads the whole stream at once:
 // decoded to a string (a byte order mark cut short becoming U+FFFD, which starts the first line),
 // one leading U+FEFF dropped, split into lines, each line processed in order, with the last event ID
 // starting at the ID a third of them resume after. The events, the last event ID and the
@@ -25,9 +25,10 @@ import URLMacro
 struct ServerSentEventSequencePropertyTests {
     /// Field names: the four the spec defines, more than once so they're common, and others.
     static let names: [[UInt8]] = ["data", "data", "data", "event", "id", "retry", "Data", "ID", "foo", "", " data", "dat"].map { Array($0.utf8) }
-    /// Pieces of values: text, spaces, colons, digits and signs, NULL, a BOM, a two-byte
-    /// character, a byte that is no UTF-8, and the first byte of a two-byte character alone.
-    static let valuePieces: [[UInt8]] = ["a", "message", " ", ":", "0", "7", "15", "-1", "+5", "1.5", "\u{0}", "\u{FEFF}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
+    /// Pieces of values: text, spaces, colons, digits and signs, Int64.max (one more digit after
+    /// it overflows), NULL, a BOM, a two-byte character, a byte that is no UTF-8, and the first
+    /// byte of a two-byte character alone.
+    static let valuePieces: [[UInt8]] = ["a", "message", " ", ":", "0", "7", "15", "-1", "+5", "1.5", "9223372036854775807", "\u{0}", "\u{FEFF}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
     /// A byte order mark, which a stream may start with whole or cut short.
     static let byteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
     /// Line endings.
@@ -198,8 +199,10 @@ private func naiveReading(of stream: [UInt8], resumingAfter resumedAfter: String
                 idBuffer = value
             }
         case "retry":
-            // ASCII digits only; one past what milliseconds in an Int64 hold is ignored too.
-            if !valueScalars.isEmpty, valueScalars.allSatisfy({ ("0" ... "9").contains($0) }), let milliseconds = Int64(value) {
+            // ASCII digits only. §9.2.6 sets no upper bound, so a value past what milliseconds in
+            // an Int64 hold, the only digits Int64(_:) refuses, is the most it holds.
+            if !valueScalars.isEmpty, valueScalars.allSatisfy({ ("0" ... "9").contains($0) }) {
+                let milliseconds = Int64(value) ?? .max
                 reconnectionTime = .milliseconds(milliseconds)
                 blockRetry = .milliseconds(milliseconds)
             }

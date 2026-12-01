@@ -102,6 +102,18 @@ struct ServerSentEventSequenceTests {
             reconnectionTime: .zero
         ),
         EventStreamCase(
+            rule: "A retry of exactly Int64.max milliseconds is taken as it is",
+            chunks: [Array("retry: 9223372036854775807\n\n".utf8)],
+            events: [],
+            reconnectionTime: .milliseconds(Int64.max)
+        ),
+        EventStreamCase(
+            rule: "A retry too large for an Int64, split across chunks, is the event's retry at Int64.max milliseconds",
+            chunks: [Array("retry: 9223372036".utf8), Array("854775808000\ndata: x\n\n".utf8)],
+            events: [Event(data: "x", retry: .milliseconds(Int64.max))],
+            reconnectionTime: .milliseconds(Int64.max)
+        ),
+        EventStreamCase(
             rule: "A retry in an event's block is the event's retry, and not the next event's",
             chunks: [Array("retry: 250\ndata: x\n\ndata: y\n\n".utf8)],
             events: [Event(data: "x", retry: .milliseconds(250)), Event(data: "y")],
@@ -240,11 +252,11 @@ struct ServerSentEventSequenceTests {
         #expect(iterator.reconnectionTime == expectedReconnectionTime)
     }
 
-    @Test("A retry past what milliseconds in an Int64 hold is ignored")
-    func retryPastInt64IsIgnored() async throws {
+    @Test("A retry past what milliseconds in an Int64 hold is the most they hold")
+    func retryPastInt64IsClamped() async throws {
         let url = #URL("https://example.com/events")
-        let expected: Duration? = .milliseconds(9_223_372_036_854_775_807)
-        let body = HTTPBody("retry: 9223372036854775807\nretry: 9223372036854775808\n\n")
+        let expected: Duration? = .milliseconds(Int64.max)
+        let body = HTTPBody("retry: 5\nretry: 9223372036854775808\n\n")
         let streamed = RESTServiceStreamedResponse(response: HTTPResponse(status: .ok, headerFields: [.contentType: "text/event-stream"]), body: body, url: url)
         let sut = try streamed.serverSentEvents()
 

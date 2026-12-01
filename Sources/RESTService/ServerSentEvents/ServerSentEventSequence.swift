@@ -12,8 +12,11 @@ import OpenAPIRuntime
 // input in memory, so the framing across chunks would be hand-written anyway.
 //
 // A sequence of this package's over the parser, rather than SSEService's AsyncEventSequence
-// (`body.events`), as that keeps its parser private: a caller reconnecting on its own needs the
-// last event ID and reconnection time a block without `data:` sets, which dispatches no event.
+// (`body.events`): that one's iterator exposes the last event ID and reconnection time, but always
+// starts its parser's last event ID empty, and nothing can seed it with the ID a resumed stream
+// starts from. Feeding it a made-up `id:` block first was rejected too: it would move the body's
+// own byte order mark off the start of the stream, where §9.2.5 drops it. Ours can go once
+// AsyncEventSequence takes a last event ID to start from.
 //
 // Not Sendable, so the compiler refuses a closure that returns the sequence from its work or sends
 // it to another task, where reading it would outlive the work.
@@ -107,7 +110,8 @@ public struct ServerSentEventSequence: AsyncSequence {
         ///
         /// WHATWG HTML §9.2.6 sets it as soon as the field is read, whether or not its block is
         /// dispatched or completed. A `retry:` value holding anything but ASCII digits is ignored,
-        /// and so is one past 9223372036854775807 milliseconds.
+        /// and one past 9223372036854775807 milliseconds, which §9.2.6 doesn't bound, is that many
+        /// milliseconds.
         public var reconnectionTime: Duration? { parser.reconnectionTime }
 
         /// The next event, reading only as many chunks as it takes to complete it.
@@ -140,7 +144,15 @@ public struct ServerSentEventSequence: AsyncSequence {
                     return nil
                 }
                 chunks = reading
-                pending = parser.parse(chunk).makeIterator()
+                // The parser has no maximum line length, so it never throws LineTooLong. Were it
+                // to, the error reaches the caller through next(), which already throws any
+                // Error, and the stream ends, rather than a trap firing.
+                do {
+                    pending = try parser.parse(chunk).makeIterator()
+                } catch {
+                    end()
+                    throw error
+                }
             }
         }
 

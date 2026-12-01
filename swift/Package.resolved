@@ -1,5 +1,5 @@
 {
-  "originHash" : "c20ea9650cbc4a5b7d9627b4d200d5c3b203cc6531797f21f279af37db59413c",
+  "originHash" : "aa2bae49a1fbc06e2e8eb34a22f469ffcecec1182f1f144d151df1e6b0d68701",
   "pins" : [
     {
       "identity" : "afluent",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Tyler-Keith-Thompson/SSEService",
       "state" : {
-        "revision" : "9f593e6082d22b85a657e70935d9a85dc1d015dc",
-        "version" : "0.0.20"
+        "revision" : "704cfce3ad38412d12d23d7dafed787b6f4e223a",
+        "version" : "0.0.23"
       }
     },
     {

@@ -1,10 +1,10 @@
 // ServerSentEventSequence and LastEventID against a model. Most inputs build one event stream:
 // an optional byte order mark or two, then lines strung from pieces of the text/event-stream
 // format (the four field names and others, comments, blank lines, values with spaces, colons,
-// digits, signs, NULL, a byte order mark, two-byte and invalid UTF-8), each ended by LF, CR or
-// CRLF, maybe a last line cut off, with up to three bytes inserted, replaced or removed (mostly CR,
-// LF, colon, space or a UTF-8 lead byte). The stream is cut into chunks at any points, empty chunks
-// included, and read through the sequence, resumed after an ID or not.
+// digits, signs, Int64.max, NULL, a byte order mark, two-byte and invalid UTF-8), each ended by
+// LF, CR or CRLF, maybe a last line cut off, with up to three bytes inserted, replaced or removed
+// (mostly CR, LF, colon, space or a UTF-8 lead byte). The stream is cut into chunks at any points,
+// empty chunks included, and read through the sequence, resumed after an ID or not.
 //
 // The events, the iterator's last event ID and its reconnection time must be what a naive
 // transcription of WHATWG HTML §9.2.6 reads from the whole stream at once: decoded to scalars, one
@@ -28,7 +28,7 @@ enum FuzzServerSentEvents {
     }
 
     static let names: [[UInt8]] = ["data", "data", "event", "id", "retry", "Data", "foo", "", " data"].map { Array($0.utf8) }
-    static let valuePieces: [[UInt8]] = ["a", " ", ":", "0", "7", "15", "-1", "+5", "\u{0}", "\u{FEFF}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
+    static let valuePieces: [[UInt8]] = ["a", " ", ":", "0", "7", "15", "-1", "+5", "9223372036854775807", "\u{0}", "\u{FEFF}", "é"].map { Array($0.utf8) } + [[0xFF], [0xC3]]
     static let lineEndings: [[UInt8]] = [[0x0A], [0x0D], [0x0D, 0x0A]]
     // LF, CR, colon, space, a letter, NUL, a UTF-8 lead byte, and the first byte of a BOM.
     static let grammarBytes: [UInt8] = [0x0A, 0x0D, 0x3A, 0x20, 0x61, 0x00, 0xC3, 0xEF]
@@ -225,7 +225,10 @@ struct Reference {
                     idBuffer = valueText
                 }
             case "retry":
-                if !value.isEmpty, value.allSatisfy({ ("0" ... "9").contains($0) }), let milliseconds = Int64(valueText) {
+                // A value too large for milliseconds in an Int64 is the most it holds: §9.2.6
+                // sets no upper bound.
+                if !value.isEmpty, value.allSatisfy({ ("0" ... "9").contains($0) }) {
+                    let milliseconds = Int64(valueText) ?? .max
                     reconnectionTime = .milliseconds(milliseconds)
                     blockRetry = .milliseconds(milliseconds)
                 }
