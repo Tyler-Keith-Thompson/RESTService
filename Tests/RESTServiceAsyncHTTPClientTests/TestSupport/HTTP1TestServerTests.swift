@@ -82,6 +82,50 @@ struct HTTP1TestServerTests {
         }
     }
 
+    @Test("Unencoded bytes reach the client exactly as written: the status, each field and the body")
+    func unencodedBytesReachTheClient() async throws {
+        let expectedStatus: UInt = 299
+        let expectedField: [String] = ["as written"]
+        let expectedBody = Data("raw".utf8)
+        let response = Data("HTTP/1.1 299 As Written\r\nX-Raw: as written\r\nContent-Length: 3\r\n\r\nraw".utf8)
+        try await HTTP1TestServer.withServer { server in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { client in
+                let request = HTTPClientRequest(url: try #require(server.url("/")).absoluteString)
+                async let answer = client.execute(request, timeout: .seconds(30))
+                let connection = try await server.accept()
+                _ = try await connection.receiveRequest()
+
+                try await connection.writeUnencoded(response)
+
+                let actual = try await answer
+                let actualBody = try await actual.body.collect(upTo: .max)
+                #expect(actual.status.code == expectedStatus)
+                #expect(actual.headers["X-Raw"] == expectedField)
+                #expect(Data(actualBody.readableBytesView) == expectedBody)
+            }
+        }
+    }
+
+    @Test("Unencoded bytes skip NIO's header validation: a field value holding NUL, which that validation refuses, reaches the client, whose parser refuses it")
+    func unencodedBytesSkipValidation() async throws {
+        let response = Data("HTTP/1.1 200 OK\r\nX-Raw: a\u{0}b\r\nContent-Length: 0\r\n\r\n".utf8)
+        try await HTTP1TestServer.withServer { server in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { client in
+                let request = HTTPClientRequest(url: try #require(server.url("/")).absoluteString)
+                let answer = Task { try await client.execute(request, timeout: .seconds(30)) }
+                let connection = try await server.accept()
+                _ = try await connection.receiveRequest()
+
+                try await connection.writeUnencoded(response)
+
+                func awaitAnswer() async throws {
+                    _ = try await answer.value
+                }
+                await #expect(throws: HTTPParserError.self) { try await awaitAnswer() }
+            }
+        }
+    }
+
     @Test("Closing the connection ends the client's request with an error, and the test's next receive with Closed")
     func closeEndsTheRequest() async throws {
         try await HTTP1TestServer.withServer { server in

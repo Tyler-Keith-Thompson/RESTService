@@ -90,6 +90,32 @@ struct StubbedSessionTests {
         #expect(actualBody == expectedBody)
     }
 
+    // Values both platforms' HTTPURLResponse keep as given. Apple's leaves out a field whose value
+    // holds a CR or LF that isn't obs-fold, which swift-corelibs-foundation's keeps; the transport
+    // tests that send one say what each platform's caller sees.
+    @Test("A stub with raw header fields answers with its status, its body, and each value exactly as written, NUL and obs-fold included", arguments: [
+        "a\u{0}b",
+        "a\r\n b",
+        "a\r\n\tb",
+        "plain",
+    ])
+    func rawHeaderFieldsStub(value: String) async throws {
+        let url = #URL("https://example.com/users")
+        let expectedValue: String = value
+        let expectedStatus: Int = 202
+        let expectedBody = Data("raw".utf8)
+        let sut = URLSession.stubbed(
+            NetworkStub(url, respondWithRawHeaderFields: ["X-Raw": value], status: .accepted, body: expectedBody)
+        )
+
+        let (actualBody, response) = try await sut.data(from: url)
+
+        let actual = try #require(response as? HTTPURLResponse)
+        #expect(actual.statusCode == expectedStatus)
+        #expect(actual.value(forHTTPHeaderField: "X-Raw") == expectedValue)
+        #expect(actualBody == expectedBody)
+    }
+
     @Test("A failing stub fails its request with its URLError's code, and the request is recorded")
     func failingStub() async throws {
         let url = #URL("https://example.com/users")

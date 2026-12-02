@@ -39,6 +39,35 @@ public struct NetworkStub: Sendable {
         self.init(url, method: method, answer: .notHTTP(body), heldBy: gate)
     }
 
+    /// A stub that answers `method` requests for `url` with a `status` response carrying
+    /// `headerFields` exactly as written, and `body`, once `gate` opens.
+    ///
+    /// The fields go to `HTTPURLResponse` as they are, not through `HTTPFields`, which would
+    /// replace a CR, LF or NUL in a value with SP, so a stub can answer with a value no
+    /// `StubbedResponse` can hold, as a server that breaks RFC 9110 §5.5 would. What the response
+    /// keeps is up to `HTTPURLResponse`: Apple's leaves out a field whose value holds a CR or LF
+    /// other than in obs-fold (CR LF then SP or HTAB); swift-corelibs-foundation's keeps every
+    /// value.
+    ///
+    /// - Parameters:
+    ///   - url: The URL a request must have to match, compared exactly.
+    ///   - method: The method a request must have to match; GET by default.
+    ///   - headerFields: The response's header fields, each value as written.
+    ///   - status: The response's status; 200 OK by default.
+    ///   - body: The response's body; empty by default.
+    ///   - gate: The gate a matching request waits at before it is answered; none by default, so
+    ///     the request is answered at once.
+    public init(
+        _ url: URL,
+        method: HTTPRequest.Method = .get,
+        respondWithRawHeaderFields headerFields: [String: String],
+        status: HTTPResponse.Status = .ok,
+        body: Data = Data(),
+        heldBy gate: ResponseGate? = nil
+    ) {
+        self.init(url, method: method, answer: .rawHeaderFields(status, headerFields, body), heldBy: gate)
+    }
+
     /// A stub that fails `method` requests for `url` with `error`, once `gate` opens, as a
     /// transport failure would.
     ///
@@ -148,6 +177,9 @@ extension NetworkStub {
         case response(StubbedResponse)
         /// A plain `URLResponse`, which has no status, with this body.
         case notHTTP(Data)
+        /// An HTTP response with this status, these header fields exactly as written, and this
+        /// body.
+        case rawHeaderFields(HTTPResponse.Status, [String: String], Data)
         /// A transport failure with this error's code.
         case failure(URLError)
         /// A redirect with this status to this URL, which the session follows.

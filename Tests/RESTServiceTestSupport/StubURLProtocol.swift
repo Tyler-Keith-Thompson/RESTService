@@ -77,6 +77,12 @@ extension StubURLProtocol {
                 return
             }
             (response, body) = (httpResponse, stubbed.body)
+        case .rawHeaderFields(let status, let headerFields, let data):
+            guard let httpResponse = HTTPURLResponse(url: stub.url, statusCode: status.code, httpVersion: "HTTP/1.1", headerFields: headerFields) else {
+                client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            (response, body) = (httpResponse, data)
         case .notHTTP(let data):
             response = URLResponse(url: stub.url, mimeType: nil, expectedContentLength: data.count, textEncodingName: nil)
             body = data

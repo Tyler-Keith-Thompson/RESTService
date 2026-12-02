@@ -66,6 +66,32 @@ extension HTTP1TestServer {
             try await outbound.write(contentsOf: parts)
         }
 
+        /// Writes `bytes` to the connection exactly as given, and flushes them.
+        ///
+        /// The bytes skip NIO's response encoder and its header validation, which refuse a field
+        /// value holding CR, LF or NUL, so a test can answer with a response no
+        /// `HTTPServerResponsePart` can carry, as a server that breaks RFC 9110 §5.5 would. Don't
+        /// mix this with ``write(_:)`` or ``respond(status:headers:body:)`` on one connection: the
+        /// encoder doesn't see these bytes, so it can't frame what follows them.
+        ///
+        /// - Parameter bytes: The bytes, a whole response or any part of one.
+        /// - Throws: When the connection is closed.
+        func writeUnencoded(_ bytes: Data) async throws {
+            let channel = channel
+            // The encoder sits next to the pipeline's head, below the header validator and the
+            // async channel's handler, so a write from its context reaches the socket and no
+            // handler that would read or refuse it. Removing the encoder would do the same, but
+            // for the rest of the connection.
+            try await channel.eventLoop.flatSubmit {
+                do {
+                    let context = try channel.pipeline.syncOperations.context(handlerType: HTTPResponseEncoder.self)
+                    return context.writeAndFlush(NIOAny(ByteBuffer(bytes: bytes)))
+                } catch {
+                    return channel.eventLoop.makeFailedFuture(error)
+                }
+            }.get()
+        }
+
         /// Closes the connection.
         func close() async throws {
             try await channel.close()

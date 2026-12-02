@@ -1,7 +1,7 @@
 // RFC 9110 rules the client leaves to swift-http-types and AsyncHTTPClient, pinned over the
 // AsyncHTTPClient transport against an HTTP1TestServer: a field value never goes out holding CR,
-// LF or NUL (§5.5), a request URL's userinfo is never sent (§4.2.4), and a target URI of 8000
-// octets is sent and answered (§4.1).
+// LF or NUL, nor reaches the caller holding one (§5.5), a request URL's userinfo is never sent
+// (§4.2.4), and a target URI of 8000 octets is sent and answered (§4.1).
 //
 // The server reads each request head with NIO's HTTP/1.1 parser, so a test sees the request line's
 // target and every field line as they came over the socket: a CR LF sent raw inside a value would
@@ -53,6 +53,62 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
 
                     #expect(actual.head.headers["X-Injected"] == expectedValue)
                     #expect(actual.head.headers["X-Smuggled"] == expectedSmuggled)
+                }
+            }
+        }
+    }
+
+    // The recipient's half of §5.5: "a recipient of CR, LF, or NUL within a field value MUST
+    // either reject the message or replace each of those characters with SP before further
+    // processing or forwarding of that message." The server writes each response's bytes itself,
+    // past NIO's encoder and its header validation, which would refuse every one of these values.
+    // AsyncHTTPClient reads the head with NIO's HTTP/1.1 parser (llhttp, with no lenient flag
+    // set), which refuses each, so the message is rejected and the caller gets `other`, a response
+    // the transport couldn't read. What each field line is on the wire:
+    // - a CR inside the value is a bare CR, which RFC 9112 §2.2 has a recipient "consider that
+    //   element to be invalid or replace each bare CR with SP";
+    // - a NUL inside the value is NUL, which only §5.5 speaks to;
+    // - an LF inside the value is a bare LF, which RFC 9112 §2.2 lets a recipient read as the
+    //   line's end ("MAY recognize a single LF as a line terminator"): read that way, `a\nb` would
+    //   leave `b` a line with no colon, and `a\nX-Smuggled: yes` would inject a field of its own.
+    //   A CR LF inside a value can't be written: it ends the field line, so the next line is a
+    //   field of its own, as the server meant;
+    // - a CR LF followed by SP or HTAB is obs-fold (RFC 9112 §5.2), the one way a CR LF stays
+    //   inside a value on the wire.
+    @Test("A response field value holding CR, LF or NUL is rejected: the caller gets TransportFailure.other, never the value (RFC 9110 §5.5)", arguments: [
+        "X-Injected: a\rb\r\n",
+        "X-Injected: a\u{0}b\r\n",
+        "X-Injected: a\nb\r\n",
+        "X-Injected: a\nX-Smuggled: yes\r\n",
+        "X-Injected: a\r\n b\r\n",
+        "X-Injected: a\r\n\tb\r\n",
+    ], [false, true])
+    func controlCharactersNeverReceivedRaw(fieldLine: String, streamed: Bool) async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                    let url = try #require(server.url("/users"))
+                    let response = Data("HTTP/1.1 200 OK\r\n\(fieldLine)Content-Length: 8\r\n\r\nanswered".utf8)
+                    let expected = TransportFailure.other
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+
+                    let sending = Task {
+                        let request = HTTPRequest(method: .get, url: url)
+                        if streamed {
+                            _ = try await sut.stream(request, body: nil)
+                        } else {
+                            _ = try await sut.send(request, body: nil)
+                        }
+                    }
+                    let connection = try await server.accept()
+                    _ = try await connection.receiveRequest()
+                    try await connection.writeUnencoded(response)
+
+                    func awaitAnswer() async throws {
+                        try await sending.value
+                    }
+                    await #expect(throws: expected) { try await awaitAnswer() }
                 }
             }
         }

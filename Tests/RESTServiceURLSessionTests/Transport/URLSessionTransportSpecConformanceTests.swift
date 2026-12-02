@@ -1,6 +1,7 @@
 // RFC 9110 rules the client leaves to swift-http-types and Foundation, pinned over the URLSession
-// transport: a field value never goes out holding CR, LF or NUL (§5.5), a request URL's userinfo
-// is never sent (§4.2.4), and a target URI of 8000 octets is sent and answered (§4.1).
+// transport: a field value never goes out holding CR, LF or NUL, nor reaches the caller holding
+// one (§5.5), a request URL's userinfo is never sent (§4.2.4), and a target URI of 8000 octets is
+// sent and answered (§4.1).
 //
 // The stubbed session's URLProtocol sees the URLRequest URLSession hands it, not the bytes on the
 // wire: it sees the URL (and so the request target and the host Host is made from) and the header
@@ -52,6 +53,76 @@ struct URLSessionTransportSpecConformanceTests {
             let actual = try #require(session.receivedRequests.first)
             #expect(actual.headerFields[values: name] == [expectedValue])
             #expect(actual.headerFields[smuggled] == nil)
+        }
+    }
+
+    // The recipient's half of §5.5: "a recipient of CR, LF, or NUL within a field value MUST
+    // either reject the message or replace each of those characters with SP before further
+    // processing or forwarding of that message." The stub hands URLSession an HTTPURLResponse
+    // made from the raw value, which no HTTPFields can hold. The transport reads every response,
+    // a streamed one's head included, through HTTPTypesFoundation's `httpResponse`, which makes
+    // each field with `HTTPField(name:isoLatin1Value:)` and so legalizes its value, replacing each
+    // CR, LF and NUL with SP. A CR LF followed by SP or HTAB is obs-fold, which RFC 9112 §5.2 has
+    // a user agent replace "with one or more SP octets"; legalizing leaves the HTAB, which
+    // field-content allows.
+    //
+    // What reaches the transport differs by platform. swift-corelibs-foundation keeps every value
+    // as given (HTTPURLResponse's `sanitize(headerFields:)` only canonicalizes names), so each is
+    // legalized. Apple's HTTPURLResponse initializer leaves out any field whose value holds a CR
+    // or LF that isn't obs-fold (seen on macOS 27), so those fields never reach the transport,
+    // and the caller sees no value at all; only NUL and obs-fold reach it raw. On a real
+    // exchange Apple's URLSession builds the response from the wire itself; whatever it keeps,
+    // the transport's reading replaces.
+    #if canImport(Darwin)
+    static let receivedValues: [(value: String, expected: [String])] = [
+        ("a\rb", []),
+        ("a\nb", []),
+        ("a\u{0}b", ["a b"]),
+        ("a\r\nX-Smuggled: yes", []),
+        ("a\r\n b", ["a   b"]),
+        ("a\r\n\tb", ["a  \tb"]),
+    ]
+    #else
+    static let receivedValues: [(value: String, expected: [String])] = [
+        ("a\rb", ["a b"]),
+        ("a\nb", ["a b"]),
+        ("a\u{0}b", ["a b"]),
+        ("a\r\nX-Smuggled: yes", ["a  X-Smuggled: yes"]),
+        ("a\r\n b", ["a   b"]),
+        ("a\r\n\tb", ["a  \tb"]),
+    ]
+    #endif
+
+    @Test("A response field value holding CR, LF or NUL reaches the caller with each replaced by SP, or not at all, and injects no field (RFC 9110 §5.5)", arguments: receivedValues, [false, true])
+    func controlCharactersNeverReceivedRaw(raw: (value: String, expected: [String]), streamed: Bool) async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/users")
+            let name = try #require(HTTPField.Name("X-Injected"))
+            let smuggled = try #require(HTTPField.Name("X-Smuggled"))
+            let expectedValues: [String] = raw.expected
+            let expectedBody = Data("answered".utf8)
+            let session = URLSession.stubbed(NetworkStub(url, respondWithRawHeaderFields: ["X-Injected": raw.value], body: expectedBody))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTServiceURLSessionTransport(session)
+
+            let actual: (response: HTTPResponse, body: Data)
+            if streamed {
+                let answer = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
+                var body = Data()
+                for try await chunk in answer.body {
+                    body.append(contentsOf: chunk)
+                }
+                actual = (answer.response, body)
+            } else {
+                let answer = try await sut.send(HTTPRequest(method: .get, url: url), body: nil)
+                actual = (answer.response, answer.data)
+            }
+
+            let controlCharacters = actual.response.headerFields.filter { $0.value.utf8.contains { [0x0D, 0x0A, 0x00].contains($0) } }
+            #expect(actual.response.headerFields[values: name] == expectedValues)
+            #expect(actual.response.headerFields[smuggled] == nil)
+            #expect(controlCharacters.isEmpty)
+            #expect(actual.body == expectedBody)
         }
     }
 
