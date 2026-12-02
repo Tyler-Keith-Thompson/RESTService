@@ -26,6 +26,7 @@ let package = Package(
         .package(url: "https://github.com/Tyler-Keith-Thompson/DependencyInjection", from: "1.0.29"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.8.0"),
         .package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.0"),
+        .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.13.4"),
         // Not API vocabulary: the fuzzer silences the client's logs.
         .package(url: "https://github.com/apple/swift-log", from: "1.17.2"),
     ],
@@ -55,6 +56,14 @@ let package = Package(
         target("FuzzAllow", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzServerSentEvents", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzProblemDetails", ["RESTService", "RESTServiceContent", "URLMacro"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
+        // OpenAPIRuntime: the transport's `send` takes and returns its HTTPBody.
+        target("FuzzRESTServiceOpenAPI", ["RESTService", "RESTServiceOpenAPI"], [
+            .product(name: "DependencyInjection", package: "dependencyinjection"),
+            .product(name: "HTTPTypes", package: "swift-http-types"),
+            .product(name: "HTTPTypesFoundation", package: "swift-http-types"),
+            .product(name: "Logging", package: "swift-log"),
+            .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
+        ]),
         target("FuzzContent", ["RESTService", "RESTServiceContent", "URLMacro"], [
             .product(name: "Afluent", package: "afluent"),
             .product(name: "HTTPTypes", package: "swift-http-types"),

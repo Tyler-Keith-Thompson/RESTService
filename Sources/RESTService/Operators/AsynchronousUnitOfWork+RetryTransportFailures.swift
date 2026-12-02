@@ -4,15 +4,20 @@ import Foundation
 import HTTPTypes
 import Logging
 
-extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
+// On any unit of work, as `respondToRateLimiting` is: it reads only the errors.
+extension AsynchronousUnitOfWork {
     // Built from Afluent's `retry(_:on:_:)`, as `respondToRateLimiting` is: its count is the retry
     // budget and its side effect before each retry is the wait, so the last error is rethrown
     // without waiting for a retry that won't come, and `CancellationError` is never retried. A
     // hand-written loop was rejected, as it would repeat what `retry` does with cancellation and
     // its budget; `retry(_:on:)` with `RESTServiceError` alone was rejected because it retries a
     // request that can't be sent, and any method after a timeout.
-    /// Sends the request again after a transport failure, up to `retries` times, each time after
-    /// the next backoff of the strategy `backoff` builds.
+    /// Runs this work again after a transport failure, up to `retries` times, each time after the
+    /// next backoff of the strategy `backoff` builds.
+    ///
+    /// A retry runs the whole of this work again, everything upstream of the operator, not just
+    /// the request that failed. Whether a method is idempotent is read from that failed request,
+    /// which the error carries.
     ///
     /// It retries a failure whose request can be repeated by RFC 9110 §9.2.2, which lets a client
     /// repeat an idempotent request "if a communication failure occurs before the client is able
@@ -32,7 +37,7 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     ///   `true`, for a request the caller knows is safe to repeat (one carrying an idempotency
     ///   key, say).
     ///
-    /// The method is read from the error's request, the one sent. An error carrying no request,
+    /// An error carrying no request,
     /// such as a mock's `RESTServiceError.transportFailed(.timedOut)` or the constant
     /// `HTTPClientError.requestTimeout`, has no method to call idempotent, so only that opt-in
     /// retries it after a failure that may have left it applied. A mock passes `request:`, or
@@ -58,7 +63,7 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     /// outside bounds the whole call, and throws `TimeoutError` instead.
     ///
     /// - Parameters:
-    ///   - retries: How many times to send the request again; `0` never does. Defaults to `1`, as
+    ///   - retries: How many times to run this work again; `0` never does. Defaults to `1`, as
     ///     RFC 9110 §9.2.2 says a client "SHOULD NOT automatically retry a failed automatic
     ///     retry".
     ///   - backoff: Builds, once per execution, the strategy that says how long to wait before
@@ -79,7 +84,7 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
             ExponentialBackoffStrategy(initialDelay: .seconds(1), maxDelay: .seconds(30), jitter: .full())
         },
         retryingNonIdempotentMethods: Bool = false
-    ) -> some AsynchronousUnitOfWork<RESTServiceResponse> {
+    ) -> some AsynchronousUnitOfWork<Success> {
         let dependencies = OperatorDependencies()
         // The strategy, and the retry that spends it, are built inside the work, so every
         // execution gets its own: an `ExponentialBackoffStrategy` is an actor whose count is never

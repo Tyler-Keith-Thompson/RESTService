@@ -14,6 +14,7 @@ Guides: [Choosing a transport](https://tyler-keith-thompson.github.io/RESTServic
 [Receiving server-sent events](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/serversentevents),
 [Uploading and downloading files](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/transferringfiles),
 [Transferring files in the background](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/transferringinthebackground),
+[Using an OpenAPI-generated client](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceopenapi/usinganopenapigeneratedclient),
 [Handling rate limits](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/handlingratelimits)
 and [Retrying transport failures](https://tyler-keith-thompson.github.io/RESTService/documentation/restservice/retryingtransportfailures).
 
@@ -90,6 +91,7 @@ client keeps the configuration it was built with.
 | `RESTService` | The HTTP client and the transport protocol it sends through |
 | `RESTServiceURLSession` | The transport that sends over a `URLSession`, and background uploads and downloads, re-exporting `RESTService` (its own product) |
 | `RESTServiceAsyncHTTPClient` | The transport that sends over an AsyncHTTPClient `HTTPClient`, re-exporting `RESTService` (its own product, so only code that imports it builds SwiftNIO) |
+| `RESTServiceOpenAPI` | A transport for a client swift-openapi-generator generates, sending through a configuration, and calls to it as units of work that throw the client's errors, re-exporting `RESTService` (its own product) |
 | `RESTServiceContent` | Response content decoded into `Decodable` values and `Encodable` request bodies, by media type (its own product) |
 | `URLMacro` | `#URL("…")`, a URL literal checked when the code compiles (its own product, so only code that imports it builds swift-syntax) |
 

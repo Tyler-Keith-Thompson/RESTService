@@ -1,0 +1,84 @@
+# The OpenAPI document RESTServiceOpenAPITests' generated client comes from. `just openapi`
+# regenerates Tests/RESTServiceOpenAPITests/Generated from it.
+openapi: "3.1.0"
+info:
+  title: Users
+  version: "1.0.0"
+servers:
+  - url: https://api.example.com/v1
+paths:
+  /users/{id}:
+    get:
+      operationId: getUser
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: No user has that identifier.
+  /files:
+    post:
+      operationId: uploadFile
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentEncoding: binary
+      responses:
+        "201":
+          description: The file was stored.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+  /files/{name}:
+    get:
+      operationId: downloadFile
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                contentEncoding: binary
+  /{a}/b:
+    get:
+      operationId: getB
+      parameters:
+        - name: a
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No content.
+components:
+  schemas:
+    User:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string

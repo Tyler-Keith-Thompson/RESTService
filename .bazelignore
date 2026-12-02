@@ -13,3 +13,6 @@ swift/.swiftpm
 
 # The fuzz package builds with SwiftPM.
 Fuzz/.build
+# So does the package `just openapi` runs swift-openapi-generator from.
+tools/openapi-generator/.build
+tools/openapi-generator/.swiftpm

@@ -168,6 +168,11 @@ MODULES = [
      ["RESTService", "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime"]),
     ("RESTServiceAsyncHTTPClient", "Transports", "The transport that sends the client's requests over an AsyncHTTPClient `HTTPClient`, registered with DependencyInjection.",
      ["RESTService", "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "swift-http-types/HTTPTypes", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix", "swift-openapi-runtime/OpenAPIRuntime"]),
+    # OpenAPI. A client apple/swift-openapi-generator generates, sending through a configuration's
+    # transport, so its calls are units of work that throw the client's errors. A product of its
+    # own, so only an adopter with a generated client imports it.
+    ("RESTServiceOpenAPI", "OpenAPI", "A client swift-openapi-generator generates, sending through a configuration's transport, its calls units of work that throw the client's errors.",
+     ["RESTService", "swift-openapi-runtime/OpenAPIRuntime"]),
     # Macros. A product of its own that RESTService doesn't depend on, so only an adopter who
     # imports it builds swift-syntax.
     ("URLMacro", "Macros", "`#URL(\"…\")`: a URL written as a string literal, checked when the code compiles.", ["URLMacros"]),
@@ -280,6 +285,7 @@ TEST_TARGETS = [
     ("RESTServiceURLSessionTests", [PROJECT, "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("RESTServiceAsyncHTTPClientTests", [PROJECT, "RESTServiceAsyncHTTPClient", TEST_SUPPORT, "async-http-client/AsyncHTTPClient", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-nio/NIOCore", "swift-nio/NIOHTTP1", "swift-nio/NIOPosix", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("RESTServiceContentTests", [PROJECT, "RESTServiceContent", "RESTServiceURLSession", TEST_SUPPORT, "afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
+    ("RESTServiceOpenAPITests", [PROJECT, "RESTServiceOpenAPI", TEST_SUPPORT, "afluent/Afluent", "afluent/AfluentTesting", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime", "swift-property-based/PropertyBased", "URLMacro", "swiftprng/Generators", "swiftprng/Sampling"]),
     ("URLMacroTests", ["URLMacro"]),
     ("URLMacrosTests", ["URLMacros", TEST_SUPPORT, "swift-property-based/PropertyBased", "swift-syntax/SwiftSyntax", "swift-syntax/SwiftSyntaxMacroExpansion", "swift-syntax/SwiftSyntaxMacrosGenericTestSupport", "swiftprng/Generators", "swiftprng/Sampling"]),
 ]

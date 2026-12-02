@@ -72,6 +72,11 @@ sources:
         done
     done
 
+[doc('Regenerate the OpenAPI client RESTServiceOpenAPITests sends with, from tools/openapi-generator/openapi.yaml, with the swift-openapi-generator release tools/openapi-generator pins')]
+openapi:
+    rm -rf {{PROJECT_ROOT}}/Tests/RESTServiceOpenAPITests/GeneratedClient
+    {{SWIFT}} run --package-path {{PROJECT_ROOT}}/tools/openapi-generator swift-openapi-generator generate --config {{PROJECT_ROOT}}/tools/openapi-generator/openapi-generator-config.yaml --output-directory {{PROJECT_ROOT}}/Tests/RESTServiceOpenAPITests/GeneratedClient {{PROJECT_ROOT}}/tools/openapi-generator/openapi.yaml
+
 [doc('Build the combined DocC site for every library module into .build/docs (what the DocC workflow publishes)')]
 docs:
     {{BAZEL}} build //:docs

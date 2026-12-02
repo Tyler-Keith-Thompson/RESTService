@@ -5,14 +5,20 @@ import HTTPTypes
 import HTTPTypesFoundation
 import Logging
 
-extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
+// On any unit of work, not only a request's: it reads only the errors, so it applies as well to a
+// streamed request's output, or to a generated OpenAPI client's call (RESTServiceOpenAPI).
+extension AsynchronousUnitOfWork {
     // Built from Afluent's `retry(_:on:_:)`, whose count is the retry budget and whose side effect
     // before each retry is the wait, so the last error is rethrown without waiting for a retry
     // that won't come. A hand-written loop was rejected: it would repeat what `retry` does with
     // cancellation and its budget. A `RetryStrategy` of its own was rejected too: `retry(_:on:_:)`
     // already counts the retries and passes only this error to the wait.
-    /// Responds to rate limiting by sending the request again, up to `retries` times, each time
+    /// Responds to rate limiting by running this work again, up to `retries` times, each time
     /// after waiting as long as the server asks.
+    ///
+    /// A retry runs the whole of this work again, everything upstream of the operator, not just
+    /// the request that was refused. Whether a method is idempotent is read from that refused
+    /// request, which the error carries.
     ///
     /// It retries ``HTTPClientError/tooManyRequests`` (RFC 6585 §4) and
     /// ``HTTPServerError/serviceUnavailable``, which RFC 9110 §15.6.4 makes a temporary overload.
@@ -51,8 +57,7 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     /// request with a non-idempotent method", and neither status says the request wasn't applied.
     /// A POST or PATCH, or an extension method, throws its error unretried unless
     /// `retryingNonIdempotentMethods` is `true`, for a request the caller knows is safe to repeat
-    /// (one carrying an idempotency key, say). The method is read from the error's request, the
-    /// one sent. A constant such as `HTTPClientError.tooManyRequests` carries no request, so only
+    /// (one carrying an idempotency key, say). A constant such as `HTTPClientError.tooManyRequests` carries no request, so only
     /// that opt-in retries it; a mock throws one made with
     /// ``HTTPClientError/init(request:response:data:url:)`` to be retried as a real answer is.
     ///
@@ -76,7 +81,7 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     /// `TimeoutError` instead.
     ///
     /// - Parameters:
-    ///   - retries: How many times to send the request again; `0` never does. Defaults to `3`.
+    ///   - retries: How many times to run this work again; `0` never does. Defaults to `3`.
     ///   - fallback: Builds, once per execution, the strategy that says how long to wait when the
     ///     response has neither a `Retry-After` nor a `RateLimit` field the work can read a wait
     ///     from, or after the one immediate retry, such as an `ExponentialBackoffStrategy` with
@@ -100,7 +105,7 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
         fallback: @escaping @Sendable () -> Fallback,
         maximumWait: Duration? = nil,
         retryingNonIdempotentMethods: Bool = false
-    ) -> some AsynchronousUnitOfWork<RESTServiceResponse> {
+    ) -> some AsynchronousUnitOfWork<Success> {
         let dependencies = OperatorDependencies()
         // The waits, and the retry that spends them, are built inside the work, so every execution
         // gets its own: an `ExponentialBackoffStrategy` is an actor whose count is never reset, and

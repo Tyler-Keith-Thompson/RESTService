@@ -80,6 +80,16 @@ doesn't decode. The methods that take a body also take an `Encodable` one with a
 `Content-Type`. JSON comes built in. `ContentDecoder` and `ContentEncoder` let you add any
 other format in your own module. [Decoding and encoding content](https://tyler-keith-thompson.github.io/RESTService/documentation/restservicecontent/decodingandencodingcontent) covers all three.
 
+### Calling an OpenAPI-generated client
+
+[RESTServiceOpenAPI](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceopenapi),
+a product of its own, sends the requests of a client that swift-openapi-generator generates
+through a configuration's transport. Its call to an operation is a unit of work that throws
+``HTTPClientError``, ``HTTPServerError`` and ``RESTServiceError`` as the client's requests do, so
+the operators below chain onto it unchanged.
+[Using an OpenAPI-generated client](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceopenapi/usinganopenapigeneratedclient)
+covers generating the client, error statuses, streamed bodies and testing.
+
 ### Streaming bodies
 
 ``RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)`` hands a closure

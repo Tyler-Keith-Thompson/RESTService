@@ -33,8 +33,12 @@ error. A transport module (RESTServiceURLSession,
 RESTServiceAsyncHTTPClient) has `Transport/`, `Registrations/` and `Client/` (the configuration
 initializer it adds); its tests add `Examples/` for its DocC articles' examples and
 `TestSupport/` for its fixture and the fixture's own tests. RESTServiceAsyncHTTPClientTests keeps
-its HTTP/1.1 server on a Unix domain socket there, since no other target links SwiftNIO. Put a
-new file in its area's folder, or start a new folder when no area fits. Bazel's
+its HTTP/1.1 server on a Unix domain socket there, since no other target links SwiftNIO.
+RESTServiceOpenAPI has `Transport/`, the `ClientTransport` adapter, and `Client/`, its entry
+points. Its tests call a client generated from `tools/openapi-generator/openapi.yaml`, checked in
+under `GeneratedClient/`; `just openapi` regenerates it with the swift-openapi-generator release
+`tools/openapi-generator` pins, a package of its own that Bazel and the library's manifest never
+read. Put a new file in its area's folder, or start a new folder when no area fits. Bazel's
 `glob(["**/*.swift"])` and SwiftPM both read subfolders, so moving a file changes no build file.
 
 `Fuzz/` is a separate SwiftPM package of libFuzzer targets that Bazel ignores, built with a
@@ -78,6 +82,7 @@ Every shell command gets a timeout. macOS has no `timeout`; use
 | `just sources` | Rewrite the checked-in copies of generated sources (`GENERATED_SOURCES`) that SwiftPM compiles |
 | `just resolve` | Re-resolve Bazel's SwiftPM dependencies after editing `PACKAGES` |
 | `just docs` | Combined DocC site into `.build/docs` |
+| `just openapi` | Regenerate RESTServiceOpenAPITests' generated client from `tools/openapi-generator/openapi.yaml` |
 | `just generate` | Xcode project from the Bazel graph, in `xcode/` |
 | `just buildbuddy-key`, `just ci-secrets` | Store the BuildBuddy key in the Keychain (once per Mac; builds then use the remote cache); set it as this repository's Actions secret with `gh` |
 | `just template-update` | Merge the project template's changes since `.template.json`'s commit; resolve conflicts, then `just modules`, `just test` |
