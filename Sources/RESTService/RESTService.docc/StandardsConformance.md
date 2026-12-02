@@ -34,8 +34,9 @@ Each row has one of these statuses:
 Every missing or deviating row names the backlog item (REST-n) that tracks it.
 
 The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATCH), RFC 6585
-(428, 429, 431 and 511) and RFC 7725 (451). Its rows add up as follows, with the Missing
-(untested) rows counted as Missing:
+(428, 429, 431 and 511) and RFC 7725 (451). It also covers RFC 9111 (caching) and RFC 9112
+(HTTP/1.1) as far as a client sees them. Its rows add up as follows, with the Missing (untested)
+rows counted as Missing:
 
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
@@ -44,7 +45,9 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
-| Total | 186 | 327 | 61 | 5 |
+| RFC 9111 | 16 | 88 | 2 | 0 |
+| RFC 9112 | 20 | 149 | 4 | 1 |
+| Total | 222 | 564 | 67 | 6 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -1424,3 +1427,700 @@ RFC 7725, An HTTP Status Code to Report Legal Obstacles: 451, which the client t
 |---|---|---|---|
 | "When an entity blocks access to a resource and returns status 451, it SHOULD include a "Link" HTTP header field [RFC5988] whose value is a URI reference [RFC3986] identifying itself." | SHOULD | Not applicable | Server-only. |
 | "When used for this purpose, the "Link" header field MUST have a "rel" parameter whose value is "blocked-by"." | MUST | Not applicable | Server-only. |
+
+## RFC 9111
+
+RFC 9111, HTTP Caching, as it affects a client that leaves storing responses and judging their
+freshness to the transport's cache (D10). That cache is `URLCache` under the URLSession transport.
+AsyncHTTPClient has none, and swift-corelibs-foundation's `URLCache` stores nothing, so there a
+caller revalidates with the typed validators and conditional-request fields. A rule on what a
+cache stores, reuses, validates or invalidates is therefore not applicable. The client reads and
+writes ``CacheControl``, and has no typed Age or Expires. §5.4 (Pragma) and §5.5 (Warning) state
+no requirement: RFC 9111 deprecates Pragma and obsoletes Warning, and the client sends neither of
+its own.
+
+### §1 Introduction
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Any client or server MAY use a cache, though not when acting as a tunnel (Section 3.7 of [HTTP])." | MAY | Not applicable | Caching is left to the transport's cache, `URLCache` (D10). |
+
+### §1.2.1 Imported Rules
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `HTTP-date = <HTTP-date, see [HTTP], Section 5.6.7>` | ABNF | Implemented | `HeaderFields/Dates/HTTPDate.swift`, behind ``OriginationDate``, ``LastModified``, ``RetryAfter``, ``IfModifiedSince`` and ``IfUnmodifiedSince``. `HTTPDateFieldTests.swift`: "Each of the three HTTP-date forms parses to the same instant"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| `OWS = <OWS, see [HTTP], Section 5.6.3>` | ABNF | Implemented | `HeaderFields/Parsing/OptionalWhitespace.swift`, around each element of ``CacheControl``. `CacheControlTests.swift`: "Optional whitespace around each directive and empty list elements are skipped" |
+| `field-name = <field-name, see [HTTP], Section 5.1>` | ABNF | Implemented | A `no-cache` or `private` argument is read as a list of swift-http-types `HTTPField.Name`, which only a token makes. ``CacheControl/Directive/noCache(fieldNames:)``. `CacheControlTests.swift`: "no-cache and private read a quoted list of field names, in order"; `HTTPFieldNameTests.swift`: "A field name that isn't a token has no HTTPField.Name, so no request can carry it (RFC 9110 §5.1)" |
+| `quoted-string = <quoted-string, see [HTTP], Section 5.6.4>` | ABNF | Implemented | `HeaderFields/Parsing/QuotedString.swift`, behind ``CacheControl``. `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `MediaTypeTests.swift`: "A quoted-string is read without its quotes, each quoted-pair as the character after the backslash" |
+| `token = <token, see [HTTP], Section 5.6.2>` | ABNF | Implemented | `HeaderFields/Parsing/Token.swift`, behind ``CacheControl``. `CacheControlTests.swift`: "Directive names compare case-insensitively"; `MediaTypeTests.swift`: "Every tchar may appear in a token" |
+
+### §1.2.2 Delta Seconds
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `delta-seconds = 1*DIGIT` | ABNF | Implemented | `HeaderFields/Parsing/DeltaSeconds.swift`, behind ``CacheControl/Directive/maxAge(_:)`` and the other directives that take seconds; an argument that isn't `1*DIGIT` keeps the directive as an ``CacheControl/Directive/extension(_:)``. `CacheControlTests.swift`: "Delta-seconds past 2^31 reads as 2^31, and up to it as written"; `CacheControlTests.swift`: "A defined directive with an argument its definition doesn't allow is kept as an extension, as written" |
+| "If a cache receives a delta-seconds value greater than the greatest integer it can represent, or if any of its subsequent calculations overflows, the cache MUST consider the value to be 2147483648 (2^31) or the greatest positive integer it can conveniently represent." | MUST | Implemented | The client is no cache, but it reads delta-seconds as the clause has a cache read them: `HeaderFields/Parsing/DeltaSeconds.swift` clamps a value past 2^31 to 2^31, for ``CacheControl`` and ``RetryAfter`` alike. `CacheControlTests.swift`: "Delta-seconds past 2^31 reads as 2^31, and up to it as written"; `RetryAfterTests.swift`: "Delay-seconds past 2^31 reads as 2^31, as RFC 9111 §1.2.2 reads delta-seconds too large to represent" |
+
+### §2 Overview of Cache Operation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Although caching is an entirely OPTIONAL feature of HTTP, it can be assumed that reusing a cached response is desirable and that such reuse is the default behavior when no requirement or local configuration prevents it." | OPTIONAL | Not applicable | Caching is left to the transport's cache, `URLCache` (D10). |
+
+### §3 Storing Responses in Caches
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MUST NOT store a response to a request unless:" | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §3.1 Storing Header and Trailer Fields
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Caches MUST include all received response header fields -- including unrecognized ones -- when storing a response; this assures that new HTTP header fields can be successfully deployed." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "This MAY be implemented by doing so before storage." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Likewise, some fields' semantics require them to be removed before forwarding the message, and this MAY be implemented by doing so before storage; see Section 7.6.1 of [HTTP] for some examples." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Header fields that are specific to the proxy that a cache uses when forwarding a request MUST NOT be stored, unless the cache incorporates the identity of the proxy into the cache key." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Caches MAY either store trailer fields separate from header fields or discard them." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Caches MUST NOT combine trailer fields with header fields." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §3.2 Updating Stored Header Fields
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When doing so, the cache MUST add each header field in the provided response to the stored response, replacing field values that are already present, with the following exceptions:" | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Caches in this situation MAY omit these header fields from updating stored responses on an exceptional basis but SHOULD limit such omission to those fields necessary to assure integrity of the stored response." | SHOULD, MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Implementations MAY automatically omit such header fields from updates, even when the processing does not actually occur." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §3.3 Storing Incomplete Responses
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the request method is GET, the response status code is 200 (OK), and the entire response header section has been received, a cache MAY store a response that is not complete (Section 6.1 of [HTTP]) provided that the stored response is recorded as being incomplete." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Likewise, a 206 (Partial Content) response MAY be stored as if it were an incomplete 200 (OK) response." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "However, a cache MUST NOT store incomplete or partial-content responses if it does not support the Range and Content-Range header fields or if it does not understand the range units used in those fields." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MAY complete a stored incomplete response by making a subsequent range request (Section 14.2 of [HTTP]) and combining the successful response with the stored response, as defined in Section 3.4." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MUST NOT use an incomplete response to answer requests unless the response has been made complete, or the request is partial and specifies a range wholly within the incomplete response." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MUST NOT send a partial response to a client without explicitly marking it using the 206 (Partial Content) status code." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §3.4 Combining Partial Content
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MAY combine these ranges into a single stored response, and reuse that response to satisfy later requests, if they all share the same strong validator and the cache complies with the client requirements in Section 15.3.7.3 of [HTTP]." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "When combining the new response with one or more stored responses, a cache MUST update the stored response header fields using the header fields provided in the new response, as per Section 3.2." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §3.5 Storing Responses to Authenticated Requests
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A shared cache MUST NOT use a cached response to a request with an Authorization header field (Section 11.6.2 of [HTTP]) to satisfy any subsequent request unless the response contains a Cache-Control field with a response directive (Section 5.2.2) that allows it to be stored by a shared cache, and the cache conforms to the requirements of that directive for that response." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4 Constructing Responses from Caches
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When presented with a request, a cache MUST NOT reuse a stored response unless:" | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "When a stored response is used to satisfy a request without validation, a cache MUST generate an Age header field (Section 5.1), replacing any present in the response with a value equal to the stored response's current_age; see Section 4.2.3." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MUST write through requests with methods that are unsafe (Section 9.2.1 of [HTTP]) to the origin server; i.e., a cache is not allowed to generate a reply to such a request before having forwarded the request and having received a corresponding response." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "When more than one suitable response is stored, a cache MUST use the most recent one (as determined by the Date header field)." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache without a clock (Section 5.6.7 of [HTTP]) MUST revalidate stored responses upon every use." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.1 Calculating Cache Keys with the Vary Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When a cache receives a request that can be satisfied by a stored response and that stored response contains a Vary header field (Section 12.5.5 of [HTTP]), the cache MUST NOT use that stored response without revalidation unless all the presented request header fields nominated by that Vary field value match those fields in the original request (i.e., the request that caused the cached response to be stored)." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "When a nominated request header field has a known mechanism for ranking preference (e.g., qvalues on Accept and similar request header fields), that mechanism MAY be used to choose a preferred response." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "When a cache has multiple stored responses for a target URI and one or more omits the Vary header field, the cache SHOULD choose the most recent (see Section 4.2.3) stored response with a valid Vary field value." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.2 Freshness
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Although all date formats are specified to be case-sensitive, a cache recipient SHOULD match the field value case-insensitively." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If a cache recipient's internal implementation of time has less resolution than the value of an HTTP-date, the recipient MUST internally represent a parsed Expires date as the nearest time equal to or earlier than the received value." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache recipient MUST NOT allow local time zones to influence the calculation or comparison of an age or expiration time." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache recipient SHOULD consider a date with a zone abbreviation other than "GMT" to be invalid for calculating expiration." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.2.2 Calculating Heuristic Freshness
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Since origin servers do not always provide explicit expiration times, a cache MAY assign a heuristic expiration time when an explicit time is not specified, employing algorithms that use other field values (such as the Last-Modified time) to estimate a plausible expiration time." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). ``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable`` names the statuses a cache may assign one to. |
+| "A cache MUST NOT use heuristics to determine freshness when an explicit expiration time is present in the stored response." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.2.3 Calculating Age
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MUST interpret this value relative to the time the request was initiated, not the time that the response was received." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "The corrected_age_value MAY be used as the corrected_initial_age." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.2.4 Serving Stale Responses
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MUST NOT generate a stale response if it is prohibited by an explicit in-protocol directive (e.g., by a no-cache response directive, a must-revalidate response directive, or an applicable s-maxage or proxy-revalidate response directive; see Section 5.2.2)." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MUST NOT generate a stale response unless it is disconnected or doing so is explicitly permitted by the client or origin server (e.g., by the max-stale request directive in Section 5.2.1, extension directives such as those defined in [RFC5861], or configuration in accordance with an out-of-band contract)." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.3.1 Sending a Validation Request
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "MUST send the relevant entity tags (using If-Match, If-None-Match, or If-Range) if the entity tags were provided in the stored response(s) being validated." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "SHOULD send the Last-Modified value (using If-Modified-Since) if the request is not for a subrange, a single stored response is being validated, and that response contains a Last-Modified value." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "MAY send the Last-Modified value (using If-Unmodified-Since or If-Range) if the request is for a subrange, a single stored response is being validated, and that response contains only a Last-Modified value (not an entity tag)." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.3.2 Handling a Received Validation Request
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If a cache receives a request that can be satisfied by reusing a stored 200 (OK) or 206 (Partial Content) response, as per Section 4, the cache SHOULD evaluate any applicable conditional header field preconditions received in that request with respect to the corresponding validators contained within the stored response." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MUST NOT evaluate conditional header fields that only apply to an origin server, occur in a request with semantics that cannot be satisfied with a cached response, or occur in a request with a target resource for which it has no stored responses; such preconditions are likely intended for some other (inbound) server." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If a request contains an If-Modified-Since header field and the Last-Modified header field is not present in a stored response, a cache SHOULD use the stored response's Date field value (or, if no Date field is present, the time that the stored response was received) to evaluate the conditional." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "When a cache decides to forward a request to revalidate its own stored responses for a request that contains an If-None-Match list of entity tags, the cache MAY combine the received list with a list of entity tags from its own stored set of responses (fresh or stale) and send the union of the two lists as a replacement If-None-Match header field value in the forwarded request." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If a stored response contains only partial content, the cache MUST NOT include its entity tag in the union unless the request is for a range that would be fully satisfied by that partial stored response." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If the response to the forwarded request is 304 (Not Modified) and has an ETag field value with an entity tag that is not in the client's list, the cache MUST generate a 200 (OK) response for the client by reusing its corresponding stored response, as updated by the 304 response metadata (Section 4.3.4)." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.3.3 Handling a Validation Response
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Instead, the cache MUST use the full response to satisfy the request." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "The cache MAY store such a full response, subject to its constraints (see Section 3)." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.3.4 Freshening Stored Responses upon Validation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If none of the initial set contains at least one of the same strong validators, then the cache MUST NOT use the new response to update any stored responses." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "For each stored response identified, the cache MUST update its header fields with the header fields provided in the 304 (Not Modified) response, as per Section 3.2." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.3.5 Freshening Responses with HEAD
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When a cache makes an inbound HEAD request for a target URI and receives a 200 (OK) response, the cache SHOULD update or invalidate each of its stored GET responses that could have been chosen for that request (see Section 4.1)." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "For each of the stored responses that could have been chosen, if the stored response and HEAD response have matching values for any received validator fields (ETag and Last-Modified) and, if the HEAD response has a Content-Length header field, the value of Content-Length matches that of the stored response, the cache SHOULD update the stored response as described below; otherwise, the cache SHOULD consider the stored response to be stale." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If a cache updates a stored response with the metadata provided in a HEAD response, the cache MUST use the header fields provided in the HEAD response to update the stored response (see Section 3.2)." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4.4 Invalidating Stored Responses
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MUST invalidate the target URI (Section 7.1 of [HTTP]) when it receives a non-error status code in response to an unsafe request method (including methods whose safety is unknown)." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cache MAY invalidate other URIs when it receives a non-error status code in response to an unsafe request method (including methods whose safety is unknown)." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "However, a cache MUST NOT trigger an invalidation under these conditions if the origin (Section 4.3.1 of [HTTP]) of the URI to be invalidated differs from that of the target URI (Section 7.1 of [HTTP])." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.1 Age
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Age = delta-seconds` | ABNF | Missing | No typed value. REST-112 |
+| "Although it is defined as a singleton header field, a cache encountering a message with a list-based Age field value SHOULD use the first member of the field value, discarding subsequent ones." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If the field value (after discarding additional members, as per above) is invalid (e.g., it contains something other than a non-negative integer), a cache SHOULD ignore the field." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2 Cache-Control
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A proxy, whether or not it implements a cache, MUST pass cache directives through in forwarded messages, regardless of their significance to that application, since the directives might apply to all recipients along the request/response chain." | MUST | Not applicable | Proxy or intermediary only. |
+| `Cache-Control = #cache-directive` | ABNF | Implemented | ``CacheControl``, read in RFC 9110 §5.6.1.2's recipient list form. `CacheControlTests.swift`: "max-age=60, must-revalidate parses to those two directives, in order"; `CacheControlTests.swift`: "A value with no directives is the empty list"; `CacheControlTests.swift`: "A Cache-Control field on two lines reads as one list"; `CacheControlPropertyTests.swift`: "Any list of directives serializes and parses back to the same directives, and serializes the same way again" |
+| `cache-directive = token [ "=" ( token / quoted-string ) ]` | ABNF | Implemented | ``CacheControl/Directive``, a name compared case-insensitively and an argument in either form. `CacheControlTests.swift`: "Every request directive of RFC 9111 §5.2.1 parses to its case"; `CacheControlTests.swift`: "Every response directive of RFC 9111 §5.2.2 parses to its case"; `CacheControlTests.swift`: "Unknown directives, with no argument or one in either form, survive a round trip as written"; `CacheControlTests.swift`: "A value that breaks the list grammar throws MalformedCacheControl"; `CacheControlPropertyTests.swift`: "A directive spelled in any case, with its argument in either form and whitespace around it, parses to the directive" |
+
+### §5.2.1 Request Directives
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "They are advisory; caches MAY implement them, but are not required to." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.1.1 max-age
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A sender MUST NOT generate the quoted-string form." | MUST NOT | Implemented | ``CacheControl/fieldValue`` sends delta-seconds in the token form, and a parsed `max-age="5"` is sent back as `max-age=5`; an ``CacheControl/Extension`` can't be built with a defined name and an argument its case would read. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `CacheControlTests.swift`: "An extension that is a directive with a case throws MalformedCacheControl" |
+
+### §5.2.1.2 max-stale
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A sender MUST NOT generate the quoted-string form." | MUST NOT | Implemented | ``CacheControl/fieldValue`` sends delta-seconds in the token form, and a parsed `max-age="5"` is sent back as `max-age=5`; an ``CacheControl/Extension`` can't be built with a defined name and an argument its case would read. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `CacheControlTests.swift`: "An extension that is a directive with a case throws MalformedCacheControl" |
+
+### §5.2.1.3 min-fresh
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A sender MUST NOT generate the quoted-string form." | MUST NOT | Implemented | ``CacheControl/fieldValue`` sends delta-seconds in the token form, and a parsed `max-age="5"` is sent back as `max-age=5`; an ``CacheControl/Extension`` can't be built with a defined name and an argument its case would read. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `CacheControlTests.swift`: "An extension that is a directive with a case throws MalformedCacheControl" |
+
+### §5.2.1.5 no-store
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The no-store request directive indicates that a cache MUST NOT store any part of either this request or any response to it." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| ""MUST NOT store" in this context means that the cache MUST NOT intentionally store the information in non-volatile storage and MUST make a best-effort attempt to remove the information from volatile storage as promptly as possible after forwarding it." | MUST NOT, MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.1.7 only-if-cached
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Caches that honor this request directive SHOULD, upon receiving it, respond with either a stored response consistent with the other constraints of the request or a 504 (Gateway Timeout) status code." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2 Response Directives
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MUST obey the Cache-Control directives defined in this section." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2.1 max-age
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A sender MUST NOT generate the quoted-string form." | MUST NOT | Implemented | ``CacheControl/fieldValue`` sends delta-seconds in the token form, and a parsed `max-age="5"` is sent back as `max-age=5`; an ``CacheControl/Extension`` can't be built with a defined name and an argument its case would read. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `CacheControlTests.swift`: "An extension that is a directive with a case throws MalformedCacheControl" |
+
+### §5.2.2.2 must-revalidate
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The must-revalidate response directive indicates that once the response has become stale, a cache MUST NOT reuse that response to satisfy another request until it has been successfully validated by the origin, as defined by Section 4.3." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "In all circumstances, a cache MUST NOT ignore the must-revalidate directive; in particular, if a cache is disconnected, the cache MUST generate an error response rather than reuse the stale response." | MUST NOT, MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "The generated status code SHOULD be 504 (Gateway Timeout) unless another error status code is more applicable." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2.3 must-understand
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A response that contains the must-understand directive SHOULD also contain the no-store directive." | SHOULD | Not applicable | Server-only. |
+| "When a cache that implements the must-understand directive receives a response that includes it, the cache SHOULD ignore the no-store directive if it understands and implements the status code's caching requirements." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2.4 no-cache
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The no-cache response directive, in its unqualified form (without an argument), indicates that the response MUST NOT be used to satisfy any other request without forwarding it for validation and receiving a successful response; see Section 4.3." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "The qualified form of the no-cache response directive, with an argument that lists one or more field names, indicates that a cache MAY use the response to satisfy a subsequent request, subject to any other restrictions on caching, if the listed header fields are excluded from the subsequent response or the subsequent response has been successfully revalidated with the origin server (updating or removing those fields)." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A sender SHOULD NOT generate the token form (even if quoting appears not to be needed for single-entry lists)." | SHOULD NOT | Implemented | ``CacheControl/fieldValue`` sends field names in a quoted-string, even for one name, and a parsed token form is sent back quoted. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "A field name in the token form is a list of one" |
+
+### §5.2.2.5 no-store
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The no-store response directive indicates that a cache MUST NOT store any part of either the immediate request or the response and MUST NOT use the response to satisfy any other request." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| ""MUST NOT store" in this context means that the cache MUST NOT intentionally store the information in non-volatile storage and MUST make a best-effort attempt to remove the information from volatile storage as promptly as possible after forwarding it." | MUST NOT, MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2.6 no-transform
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The no-transform response directive indicates that an intermediary (regardless of whether it implements a cache) MUST NOT transform the content, as defined in Section 7.7 of [HTTP]." | MUST NOT | Not applicable | Proxy or intermediary only. |
+
+### §5.2.2.7 private
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The unqualified private response directive indicates that a shared cache MUST NOT store the response (i.e., the response is intended for a single user)." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "It also indicates that a private cache MAY store the response, subject to the constraints defined in Section 3, even if the response would not otherwise be heuristically cacheable by a private cache." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If a qualified private response directive is present, with an argument that lists one or more field names, then only the listed header fields are limited to a single user: a shared cache MUST NOT store the listed header fields if they are present in the original response but MAY store the remainder of the response message without those header fields, subject the constraints defined in Section 3." | MUST NOT, MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A sender SHOULD NOT generate the token form (even if quoting appears not to be needed for single-entry lists)." | SHOULD NOT | Implemented | ``CacheControl/fieldValue`` sends field names in a quoted-string, even for one name, and a parsed token form is sent back quoted. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "A field name in the token form is a list of one" |
+
+### §5.2.2.8 proxy-revalidate
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The proxy-revalidate response directive indicates that once the response has become stale, a shared cache MUST NOT reuse that response to satisfy another request until it has been successfully validated by the origin, as defined by Section 4.3." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2.9 public
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The public response directive indicates that a cache MAY store the response even if it would otherwise be prohibited, subject to the constraints defined in Section 3." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5.2.2.10 s-maxage
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A shared cache MUST NOT reuse a stale response with s-maxage to satisfy another request until it has been successfully validated by the origin, as defined by Section 4.3." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A sender MUST NOT generate the quoted-string form." | MUST NOT | Implemented | ``CacheControl/fieldValue`` sends delta-seconds in the token form, and a parsed `max-age="5"` is sent back as `max-age=5`; an ``CacheControl/Extension`` can't be built with a defined name and an argument its case would read. `CacheControlTests.swift`: "Each directive serializes in lowercase, delta-seconds as a token, field names quoted, joined by a comma and a space"; `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `CacheControlTests.swift`: "An extension that is a directive with a case throws MalformedCacheControl" |
+
+### §5.2.3 Extension Directives
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A cache MUST ignore unrecognized cache directives." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). ``CacheControl`` keeps such a directive as an ``CacheControl/Directive/extension(_:)``, so a cache built on it can ignore it. |
+
+### §5.2.4 Cache Directive Registry
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A registration MUST include the following fields:" | MUST | Not applicable | A requirement on registrations in the Hypertext Transfer Protocol (HTTP) Cache Directive Registry, not on implementations. |
+
+### §5.3 Expires
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Expires = HTTP-date` | ABNF | Missing | No typed value. REST-112 |
+| "A cache recipient MUST interpret invalid date formats, especially the value "0", as representing a time in the past (i.e., "already expired")." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "If a response includes a Cache-Control header field with the max-age directive (Section 5.2.2.1), a recipient MUST ignore the Expires header field." | MUST | Not applicable | The client computes no freshness lifetime, so it reads no Expires; freshness is the transport's cache's (D10). |
+| "Likewise, if a response includes the s-maxage directive (Section 5.2.2.10), a shared cache recipient MUST ignore the Expires header field." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "An origin server without a clock (Section 5.6.7 of [HTTP]) MUST NOT generate an Expires header field unless its value represents a fixed time in the past (always expired) or its value has been associated with the resource by a system with a clock." | MUST NOT | Not applicable | Origin server only. |
+
+## RFC 9112
+
+RFC 9112, HTTP/1.1: the message syntax a transport writes and reads on an HTTP/1.1 connection.
+The client hands each transport an `HTTPRequest` and gets back an `HTTPResponse`, so the wire
+format (start-lines, field lines, framing, transfer codings and connections) belongs to the
+transport's stack (N3). A rule applies where the client can see its effect: what its fields can
+carry, how a response's body length is announced
+(`Sources/RESTService/Transport/HTTPResponse+BodyLength.swift`), and what a malformed, folded or
+cut-off response becomes. The AsyncHTTPClient transport is tested against an HTTP/1.1 server. A
+stubbed `URLSession` never reaches the wire, so a row whose test pins one transport says so.
+
+### §1.2 Syntax Notation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `BWS = <BWS, see [HTTP], Section 5.6.3>` | ABNF | Implemented | ``AuthenticationParameter`` reads BWS around `=` and drops it, as RFC 9110 §5.6.3 has it; in RFC 9112 the rule frames chunk extensions, which the transport's stack reads (N3). `AuthorizationTests.swift`: "Parameters parse in order, in either form, with BWS around = and empty elements skipped" |
+| `OWS = <OWS, see [HTTP], Section 5.6.3>` | ABNF | Implemented | `HeaderFields/Parsing/OptionalWhitespace.swift`, as RFC 9110 §5.6.3 has it; in RFC 9112 the rule frames field lines, which the transport's stack reads (N3). `MediaTypeTests.swift`: "Spaces and tabs around each ; are optional whitespace" |
+| `RWS = <RWS, see [HTTP], Section 5.6.3>` | ABNF | Not applicable | Used here only by obs-fold, which the transport's stack reads (N3). |
+| `absolute-path = <absolute-path, see [HTTP], Section 4.1>` | ABNF | Not applicable | Used here only by origin-form, which the transport's stack writes from the request's URL (N3). |
+| `field-name = <field-name, see [HTTP], Section 5.1>` | ABNF | Implemented | A request's fields are an `HTTPFields`, each named by a swift-http-types `HTTPField.Name`, which is nil for a name that isn't a token. `HTTPFieldNameTests.swift`: "A field name that isn't a token has no HTTPField.Name, so no request can carry it (RFC 9110 §5.1)" |
+| `field-value = <field-value, see [HTTP], Section 5.5>` | ABNF | Implemented | swift-http-types legalizes a field value as the field is made, replacing each control character but HTAB with SP, so a request's field lines carry only field-content. `URLSessionTransportSpecConformanceTests.swift`: "A field value holding CR, LF or NUL is sent with each replaced by SP, so no field line is split or injected (RFC 9110 §5.5)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A field value holding CR, LF or NUL is sent with each replaced by SP, so no field line is split or injected (RFC 9110 §5.5)" |
+| `obs-text = <obs-text, see [HTTP], Section 5.6.4>` | ABNF | Not applicable | Used here only by reason-phrase, which the transport's stack reads (N3). |
+| `quoted-string = <quoted-string, see [HTTP], Section 5.6.4>` | ABNF | Not applicable | Used here only by chunk-ext-val, which the transport's stack reads (N3). |
+| `token = <token, see [HTTP], Section 5.6.2>` | ABNF | Implemented | Used here by method and chunk-ext-name. A method is a swift-http-types `HTTPRequest.Method`, whose initializer takes only a token; chunk extensions are the transport's stack (N3). `AllowTests.swift`: "Every tchar a token allows reads as part of a method"; `RESTServiceMethodTests.swift`: "An extension method reaches the server unchanged" |
+| `transfer-coding = <transfer-coding, see [HTTP], Section 10.1.4>` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `absolute-URI = <absolute-URI, see [URI], Section 4.3>` | ABNF | Not applicable | Used here only by absolute-form, which the transport's stack writes when it sends through a proxy (N3). |
+| `authority = <authority, see [URI], Section 3.2>` | ABNF | Not applicable | Used here only by Host and authority-form, which the transport's stack writes (N3). |
+| `uri-host = <host, see [URI], Section 3.2.2>` | ABNF | Not applicable | Used here only by Host and authority-form, which the transport's stack writes (N3). |
+| `port = <port, see [URI], Section 3.2.3>` | ABNF | Not applicable | Used here only by Host and authority-form, which the transport's stack writes (N3). |
+| `query = <query, see [URI], Section 3.4>` | ABNF | Not applicable | Used here only by origin-form, which the transport's stack writes from the request's URL (N3). |
+
+### §2.1 Message Format
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `HTTP-message = start-line CRLF *( field-line CRLF ) CRLF [ message-body ]` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| `start-line = request-line / status-line` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+
+### §2.2 Message Parsing
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A recipient MUST parse an HTTP message as a sequence of octets in an encoding that is a superset of US-ASCII [USASCII]." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "Although the line terminator for the start-line and fields is the sequence CRLF, a recipient MAY recognize a single LF as a line terminator and ignore any preceding CR." | MAY | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "A sender MUST NOT generate a bare CR (a CR character not immediately followed by LF) within any protocol elements other than the content." | MUST NOT | Implemented | The client generates no bare CR: swift-http-types replaces each CR in a field value with SP as the field is made, and the start-line and framing are the transport's stack's. `URLSessionTransportSpecConformanceTests.swift`: "A field value holding CR, LF or NUL is sent with each replaced by SP, so no field line is split or injected (RFC 9110 §5.5)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A field value holding CR, LF or NUL is sent with each replaced by SP, so no field line is split or injected (RFC 9110 §5.5)" |
+| "A recipient of such a bare CR MUST consider that element to be invalid or replace each bare CR with SP before processing the element or forwarding the message." | MUST | Implemented | The URLSession transport reads a response's fields through swift-http-types, which replaces each CR with SP, and Apple's `HTTPURLResponse` leaves out a field holding a bare CR; AsyncHTTPClient's HTTP/1.1 parser considers the element invalid and rejects the message, which reaches the caller as `TransportFailure.other`. `URLSessionTransportSpecConformanceTests.swift`: "A response field value holding CR, LF or NUL reaches the caller with each replaced by SP, or not at all, and injects no field (RFC 9110 §5.5)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A response field value holding CR, LF or NUL is rejected: the caller gets TransportFailure.other, never the value (RFC 9110 §5.5)" |
+| "An HTTP/1.1 user agent MUST NOT preface or follow a request with an extra CRLF." | MUST NOT | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "If terminating the request message body with a line-ending is desired, then the user agent MUST count the terminating CRLF octets as part of the message body length." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "In the interest of robustness, a server that is expecting to receive and parse a request-line SHOULD ignore at least one empty line (CRLF) received prior to the request-line." | SHOULD | Not applicable | Server-only. |
+| "A sender MUST NOT send whitespace between the start-line and the first header field." | MUST NOT | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "A recipient that receives whitespace between the start-line and the first header field MUST either reject the message as invalid or consume each whitespace-preceded line without further processing of it (i.e., ignore the entire line, along with any subsequent lines preceded by whitespace, until a properly formed header field is received or the header section is terminated)." | MUST | Missing (untested) | Each transport's stack parses the header section; no test sends a response with whitespace between its status-line and first field, to show the line is rejected or ignored rather than read as a field. REST-113 |
+| "When a server listening only for HTTP request messages, or processing what appears from the start-line to be an HTTP request message, receives a sequence of octets that does not match the HTTP-message grammar aside from the robustness exceptions listed above, the server SHOULD respond with a 400 (Bad Request) response and close the connection." | SHOULD | Not applicable | Server-only. |
+
+### §2.3 HTTP Version
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `HTTP-version = HTTP-name "/" DIGIT "." DIGIT` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| `HTTP-name = %s"HTTP"` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "Intermediaries that process HTTP messages (i.e., all intermediaries other than those acting as tunnels) MUST send their own HTTP-version in forwarded messages, unless it is purposefully downgraded as a workaround for an upstream issue." | MUST | Not applicable | Proxy or intermediary only. |
+| "A server MAY send an HTTP/1.0 response to an HTTP/1.1 request if it is known or suspected that the client incorrectly implements the HTTP specification and is incapable of correctly processing later version responses, such as when a client fails to parse the version number correctly or when an intermediary is known to blindly forward the HTTP-version even when it doesn't conform to the given minor version of the protocol." | MAY | Not applicable | Server-only. |
+| "Such protocol downgrades SHOULD NOT be performed unless triggered by specific client attributes, such as when one or more of the request header fields (e.g., User-Agent) uniquely match the values sent by a client known to be in error." | SHOULD NOT | Not applicable | Server-only. |
+
+### §3 Request Line
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `request-line = method SP request-target SP HTTP-version` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "Although the request-line grammar rule requires that each of the component elements be separated by a single SP octet, recipients MAY instead parse on whitespace-delimited word boundaries and, aside from the CRLF terminator, treat any form of whitespace as the SP separator while ignoring preceding or trailing whitespace; such whitespace includes one or more of the following octets: SP, HTAB, VT (%x0B), FF (%x0C), or bare CR." | MAY | Not applicable | Server-only. |
+| "A server that receives a method longer than any that it implements SHOULD respond with a 501 (Not Implemented) status code." | SHOULD | Not applicable | Server-only. |
+| "A server that receives a request-target longer than any URI it wishes to parse MUST respond with a 414 (URI Too Long) status code (see Section 15.5.15 of [HTTP])." | MUST | Not applicable | Server-only. |
+| "It is RECOMMENDED that all HTTP senders and recipients support, at a minimum, request-line lengths of 8000 octets." | RECOMMENDED | Implemented | No length limit is set: each transport sends a target URI of 8000 octets, and so a request-line longer still, and gets its answer. `URLSessionTransportSpecConformanceTests.swift`: "A request whose target URI is 8000 octets is sent whole and answered (RFC 9110 §4.1)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A request whose target URI is 8000 octets is sent whole and answered (RFC 9110 §4.1)" |
+
+### §3.1 Method
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `method = token` | ABNF | Implemented | A method is a swift-http-types `HTTPRequest.Method`, whose initializer takes only a token. `AllowTests.swift`: "Every tchar a token allows reads as part of a method"; `RESTServiceMethodTests.swift`: "An extension method reaches the server unchanged" |
+
+### §3.2 Request Target
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `request-target = origin-form / absolute-form / authority-form / asterisk-form` | ABNF | Not applicable | The transport's stack writes the request-target from the request's URL (N3). |
+| "Recipients of an invalid request-line SHOULD respond with either a 400 (Bad Request) error or a 301 (Moved Permanently) redirect with the request-target properly encoded." | SHOULD | Not applicable | Server-only. |
+| "A recipient SHOULD NOT attempt to autocorrect and then process the request without a redirect, since the invalid request-line might be deliberately crafted to bypass security filters along the request chain." | SHOULD NOT | Not applicable | Server-only. |
+| "A client MUST send a Host header field (Section 7.2 of [HTTP]) in all HTTP/1.1 request messages." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "If the target URI includes an authority component, then a client MUST send a field value for Host that is identical to that authority component, excluding any userinfo subcomponent and its "@" delimiter (Section 4.2 of [HTTP])." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "If the authority component is missing or undefined for the target URI, then a client MUST send a Host header field with an empty field value." | MUST | Implemented | The client sends no request whose target URI lacks an authority: a URL without a host throws ``RESTServiceError/invalidRequest`` before it is sent. `RESTServiceGetTests.swift`: "A URL without a scheme or host throws invalidRequest, and nothing is sent"; `RESTServiceConfigurationTests.swift`: "A relative URL resolved against a base URL with a scheme but no host throws invalidRequest and sends nothing" |
+| "A server MUST respond with a 400 (Bad Request) status code to any HTTP/1.1 request message that lacks a Host header field and to any request message that contains more than one Host header field line or a Host header field with an invalid field value." | MUST | Not applicable | Server-only. |
+
+### §3.2.1 origin-form
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `origin-form = absolute-path [ "?" query ]` | ABNF | Not applicable | The transport's stack writes the request-target from the request's URL (N3). |
+| "When making a request directly to an origin server, other than a CONNECT or server-wide OPTIONS request (as detailed below), a client MUST send only the absolute path and query components of the target URI as the request-target." | MUST | Implemented | The transports send a request's path and query as its target, and neither its scheme, authority nor userinfo. The test pins the AsyncHTTPClient transport, whose server sees `/users?page=2` as the target of a request to an `http+unix` URL with userinfo. `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A request URL's userinfo is sent in neither the request target nor any field, and the request is answered (RFC 9110 §4.2.4)" |
+| "If the target URI's path component is empty, the client MUST send "/" as the path within the origin-form of request-target." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+
+### §3.2.2 absolute-form
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When making a request to a proxy, other than a CONNECT or server-wide OPTIONS request (as detailed below), a client MUST send the target URI in "absolute-form" as the request-target." | MUST | Not applicable | A proxy is configured on the caller's `URLSession` or `HTTPClient`, whose stack writes the absolute-form (N3). |
+| `absolute-form = absolute-URI` | ABNF | Not applicable | A proxy is configured on the caller's `URLSession` or `HTTPClient`, whose stack writes the absolute-form (N3). |
+| "A client MUST send a Host header field in an HTTP/1.1 request even if the request-target is in the absolute-form, since this allows the Host information to be forwarded through ancient HTTP/1.0 proxies that might not have implemented Host." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "When a proxy receives a request with an absolute-form of request-target, the proxy MUST ignore the received Host header field (if any) and instead replace it with the host information of the request-target." | MUST | Not applicable | Proxy or intermediary only. |
+| "A proxy that forwards such a request MUST generate a new Host field value based on the received request-target rather than forward the received Host field value." | MUST | Not applicable | Proxy or intermediary only. |
+| "When an origin server receives a request with an absolute-form of request-target, the origin server MUST ignore the received Host header field (if any) and instead use the host information of the request-target." | MUST | Not applicable | Origin server only. |
+| "A server MUST accept the absolute-form in requests even though most HTTP/1.1 clients will only send the absolute-form to a proxy." | MUST | Not applicable | Server-only. |
+
+### §3.2.3 authority-form
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `authority-form = uri-host ":" port` | ABNF | Not applicable | Used only by CONNECT, which the client doesn't send (one throws ``RESTServiceError/invalidRequest``). |
+| "When making a CONNECT request to establish a tunnel through one or more proxies, a client MUST send only the host and port of the tunnel destination as the request-target." | MUST | Implemented | The client sends no CONNECT: one throws ``RESTServiceError/invalidRequest`` before it reaches the transport. `RESTServiceMethodTests.swift`: "A request with the CONNECT method throws invalidRequest, and nothing is sent"; `RESTServiceTransportTests.swift`: "A CONNECT, and a TRACE with content, throw invalidRequest without reaching the transport" |
+
+### §3.2.4 asterisk-form
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `asterisk-form = "*"` | ABNF | Not applicable | The client sends no server-wide OPTIONS: a request names a URL, no URL is `*`, and neither transport's stack writes the asterisk form (N3). |
+| "When a client wishes to request OPTIONS for the server as a whole, as opposed to a specific named resource of that server, the client MUST send only "*" (%x2A) as the request-target." | MUST | Not applicable | The client sends no server-wide OPTIONS: a request names a URL, no URL is `*`, and neither transport's stack writes the asterisk form (N3). |
+| "If a proxy receives an OPTIONS request with an absolute-form of request-target in which the URI has an empty path and no query component, then the last proxy on the request chain MUST send a request-target of "*" when it forwards the request to the indicated origin server." | MUST | Not applicable | Proxy or intermediary only. |
+
+### §3.3 Reconstructing the Target URI
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server that can uniquely identify an authority from the request context MAY use that identity as a default without this risk." | MAY | Not applicable | Server-only. |
+
+### §4 Status Line
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The first line of a response message is the status-line, consisting of the protocol version, a space (SP), the status code, and another space and ending with an OPTIONAL textual phrase describing the status code." | OPTIONAL | Not applicable | Server-only. |
+| `status-line = HTTP-version SP status-code SP [ reason-phrase ]` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "Although the status-line grammar rule requires that each of the component elements be separated by a single SP octet, recipients MAY instead parse on whitespace-delimited word boundaries and, aside from the line terminator, treat any form of whitespace as the SP separator while ignoring preceding or trailing whitespace; such whitespace includes one or more of the following octets: SP, HTAB, VT (%x0B), FF (%x0C), or bare CR." | MAY | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| `status-code = 3DIGIT` | ABNF | Not applicable | The transport's stack reads the status-line and hands the client the code (N3). |
+| `reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "A client SHOULD ignore the reason-phrase content because it is not a reliable channel for information (it might be translated for a given locale, overwritten by intermediaries, or discarded when the message is forwarded via other versions of HTTP)." | SHOULD | Missing (untested) | The client classifies a response by its status code alone, and swift-http-types compares statuses by code, so the reason phrase changes nothing; no test sends an unusual reason phrase to pin it. REST-113 |
+| "A server MUST send the space that separates the status-code from the reason-phrase even when the reason-phrase is absent (i.e., the status-line would end with the space)." | MUST | Not applicable | Server-only. |
+
+### §5 Field Syntax
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `field-line = field-name ":" OWS field-value OWS` | ABNF | Not applicable | The transport's stack writes and reads field lines (N3); what a field value may hold is RFC 9110 §5.5's rows. |
+
+### §5.1 Field Line Parsing
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server MUST reject, with a response status code of 400 (Bad Request), any received request message that contains whitespace between a header field name and colon." | MUST | Not applicable | Server-only. |
+| "A proxy MUST remove any such whitespace from a response message before forwarding the message downstream." | MUST | Not applicable | Proxy or intermediary only. |
+
+### §5.2 Obsolete Line Folding
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `obs-fold = OWS CRLF RWS` | ABNF | Not applicable | The transport's stack reads field lines, folded or not (N3). |
+| "A sender MUST NOT generate a message that includes line folding (i.e., that has any field line value that contains a match to the obs-fold rule) unless the message is intended for packaging within the "message/http" media type." | MUST NOT | Implemented | swift-http-types replaces each CR and LF in a field value with SP as the field is made, so no request field holds the CRLF a fold needs. `URLSessionTransportSpecConformanceTests.swift`: "A field value holding CR, LF or NUL is sent with each replaced by SP, so no field line is split or injected (RFC 9110 §5.5)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A field value holding CR, LF or NUL is sent with each replaced by SP, so no field line is split or injected (RFC 9110 §5.5)" |
+| "A server that receives an obs-fold in a request message that is not within a "message/http" container MUST either reject the message by sending a 400 (Bad Request), preferably with a representation explaining that obsolete line folding is unacceptable, or replace each received obs-fold with one or more SP octets prior to interpreting the field value or forwarding the message downstream." | MUST | Not applicable | Server-only. |
+| "A proxy or gateway that receives an obs-fold in a response message that is not within a "message/http" container MUST either discard the message and replace it with a 502 (Bad Gateway) response, preferably with a representation explaining that unacceptable line folding was received, or replace each received obs-fold with one or more SP octets prior to interpreting the field value or forwarding the message downstream." | MUST | Not applicable | Proxy or intermediary only. |
+| "A user agent that receives an obs-fold in a response message that is not within a "message/http" container MUST replace each received obs-fold with one or more SP octets prior to interpreting the field value." | MUST | Deviates | The URLSession transport replaces each obs-fold with SP: swift-http-types legalizes the CR and LF of a folded value it reads. The AsyncHTTPClient transport rejects the response instead, since NIO's HTTP/1.1 parser (llhttp, with no lenient flag set) refuses obs-fold, and the caller gets `TransportFailure.other`. `URLSessionTransportSpecConformanceTests.swift`: "A response field value holding CR, LF or NUL reaches the caller with each replaced by SP, or not at all, and injects no field (RFC 9110 §5.5)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A response field value holding CR, LF or NUL is rejected: the caller gets TransportFailure.other, never the value (RFC 9110 §5.5)". REST-114 |
+
+### §6 Message Body
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `message-body = *OCTET` | ABNF | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+
+### §6.1 Transfer-Encoding
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Transfer-Encoding = #transfer-coding` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| "A recipient MUST be able to parse the chunked transfer coding (Section 7.1) because it plays a crucial role in framing messages when the content size is not known in advance." | MUST | Implemented | AsyncHTTPClient decodes a chunked response before the transport hands its body on, and URLSession's stack does the same; a stubbed session can't send one, so the test pins the AsyncHTTPClient transport. `AsyncHTTPClientTransportContractTests.swift`: "A body the server writes in several parts comes back whole"; `AsyncHTTPClientTransportStreamingTests.swift`: "The answer arrives with the head, and each part of the body reaches the reader before the server writes the next" |
+| "A sender MUST NOT apply the chunked transfer coding more than once to a message body (i.e., chunking an already chunked message is not allowed)." | MUST NOT | Not applicable | The client applies no transfer coding; framing a request body is the transport's stack (N3). |
+| "If any transfer coding other than chunked is applied to a request's content, the sender MUST apply chunked as the final transfer coding to ensure that the message is properly framed." | MUST | Not applicable | The client applies no transfer coding; framing a request body is the transport's stack (N3). |
+| "If any transfer coding other than chunked is applied to a response's content, the sender MUST either apply chunked as the final transfer coding or terminate the message by closing the connection." | MUST | Not applicable | Server-only. |
+| "Any recipient along the request/response chain MAY decode the received transfer coding(s) or apply additional transfer coding(s) to the message body, assuming that corresponding changes are made to the Transfer-Encoding field value." | MAY | Not applicable | Transfer codings are the transport's stack (N3). |
+| "Transfer-Encoding MAY be sent in a response to a HEAD request or in a 304 (Not Modified) response (Section 15.4.5 of [HTTP]) to a GET request, neither of which includes a message body, to indicate that the origin server would have applied a transfer coding to the message body if the request had been an unconditional GET." | MAY | Not applicable | Server-only. |
+| "A server MUST NOT send a Transfer-Encoding header field in any response with a status code of 1xx (Informational) or 204 (No Content)." | MUST NOT | Not applicable | Server-only. |
+| "A server MUST NOT send a Transfer-Encoding header field in any 2xx (Successful) response to a CONNECT request (Section 9.3.6 of [HTTP])." | MUST NOT | Not applicable | Server-only. |
+| "A server that receives a request message with a transfer coding it does not understand SHOULD respond with 501 (Not Implemented)." | SHOULD | Not applicable | Server-only. |
+| "A client MUST NOT send a request containing Transfer-Encoding unless it knows the server will handle HTTP/1.1 requests (or later minor revisions); such knowledge might be in the form of specific user configuration or by remembering the version of a prior received response." | MUST NOT | Not applicable | The client adds no Transfer-Encoding of its own; the transport's stack frames a request body (N3). |
+| "A server MUST NOT send a response containing Transfer-Encoding unless the corresponding request indicates HTTP/1.1 (or later minor revisions)." | MUST NOT | Not applicable | Server-only. |
+| "A server MAY reject a request that contains both Content-Length and Transfer-Encoding or process such a request in accordance with the Transfer-Encoding alone." | MAY | Not applicable | Server-only. |
+| "Regardless, the server MUST close the connection after responding to such a request to avoid the potential attacks." | MUST | Not applicable | Server-only. |
+| "A server or client that receives an HTTP/1.0 message containing a Transfer-Encoding header field MUST treat the message as if the framing is faulty, even if a Content-Length is present, and close the connection after processing the message." | MUST | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+
+### §6.2 Content-Length
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A sender MUST NOT send a Content-Length header field in any message that contains a Transfer-Encoding header field." | MUST NOT | Not applicable | The client adds no Content-Length or Transfer-Encoding of its own; the transport's stack frames a request body (N3). |
+
+### §6.3 Message Body Length
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client MUST ignore any Content-Length or Transfer-Encoding header fields received in such a message." | MUST | Not applicable | The client sends no CONNECT (one throws ``RESTServiceError/invalidRequest``), so it receives no response to one. |
+| "An intermediary that chooses to forward the message MUST first remove the received Content-Length field and process the Transfer-Encoding (as described below) prior to forwarding the message downstream." | MUST | Not applicable | Proxy or intermediary only. |
+| "If a Transfer-Encoding header field is present in a request and the chunked transfer coding is not the final encoding, the message body length cannot be determined reliably; the server MUST respond with the 400 (Bad Request) status code and then close the connection." | MUST | Not applicable | Server-only. |
+| "If a message is received without Transfer-Encoding and with an invalid Content-Length header field, then the message framing is invalid and the recipient MUST treat it as an unrecoverable error, unless the field value can be successfully parsed as a comma-separated list (Section 5.6.1 of [HTTP]), all values in the list are valid, and all values in the list are the same (in which case, the message is processed with that single value used as the Content-Length field value)." | MUST | Missing (untested) | The transports' stacks frame a response; `Sources/RESTService/Transport/HTTPResponse+BodyLength.swift` only announces the length of a body they deliver, and announces none for an invalid Content-Length. No test sends a response with an invalid Content-Length, or with differing or repeated values, to show it is rejected or read with the one value. REST-113 |
+| "If the unrecoverable error is in a request message, the server MUST respond with a 400 (Bad Request) status code and then close the connection." | MUST | Not applicable | Server-only. |
+| "If it is in a response message received by a proxy, the proxy MUST close the connection to the server, discard the received response, and send a 502 (Bad Gateway) response to the client." | MUST | Not applicable | Proxy or intermediary only. |
+| "If it is in a response message received by a user agent, the user agent MUST close the connection to the server and discard the received response." | MUST | Missing (untested) | No test shows a response with an invalid Content-Length discarded, the caller getting a ``RESTServiceError/transportFailed(_:request:)`` and no response. REST-113 |
+| "If the sender closes the connection or the recipient times out before the indicated number of octets are received, the recipient MUST consider the message to be incomplete and close the connection." | MUST | Implemented | A response whose connection closes before its Content-Length or its last chunk arrives throws `TransportFailure.connectionLost` rather than handing on a short body. The tests pin the AsyncHTTPClient transport. `AsyncHTTPClientTransportFailureTests.swift`: "A connection the server closes partway through the response's body throws connectionLost"; `AsyncHTTPClientTransportStreamingTests.swift`: "A connection the server closes partway through the body throws connectionLost from reading it" |
+| "Since there is no way to distinguish a successfully completed, close-delimited response message from a partially received message interrupted by network failure, a server SHOULD generate encoding or length-delimited messages whenever possible." | SHOULD | Not applicable | Server-only. |
+| "A server MAY reject a request that contains a message body but not a Content-Length by responding with 411 (Length Required)." | MAY | Not applicable | Server-only. |
+| "Unless a transfer coding other than chunked has been applied, a client that sends a request containing a message body SHOULD use a valid Content-Length header field if the message body length is known in advance, rather than the chunked transfer coding, since some existing services respond to chunked with a 411 (Length Required) status code even though they understand the chunked transfer coding." | SHOULD | Implemented | The transports send a body's known length as Content-Length: AsyncHTTPClient from the length the client hands it, URLSession on its own. The test pins the AsyncHTTPClient transport. `AsyncHTTPClientTransportStreamingTests.swift`: "A request body of known length reaches the server whole, with that Content-Length" |
+| "A user agent that sends a request that contains a message body MUST send either a valid Content-Length header field or use the chunked transfer coding." | MUST | Implemented | A body of known length is sent with Content-Length, and one of unknown length in chunks. The tests pin the AsyncHTTPClient transport. `AsyncHTTPClientTransportStreamingTests.swift`: "A request body of known length reaches the server whole, with that Content-Length"; `AsyncHTTPClientTransportStreamingTests.swift`: "A request body read in parts reaches the server whole, in chunks when its length is unknown" |
+| "A client MUST NOT use the chunked transfer coding unless it knows the server will handle HTTP/1.1 (or later) requests; such knowledge can be in the form of specific user configuration or by remembering the version of a prior received response." | MUST NOT | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "If the final response to the last request on a connection has been completely received and there remains additional data to read, a user agent MAY discard the remaining data or attempt to determine if that data belongs as part of the prior message body, which might be the case if the prior message's Content-Length value is incorrect." | MAY | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+| "A client MUST NOT process, cache, or forward such extra data as a separate response, since such behavior would be vulnerable to cache poisoning." | MUST NOT | Not applicable | The transport's own HTTP stack (URLSession or AsyncHTTPClient) handles this; the client has no network stack of its own (N3). |
+
+### §7.1 Chunked Transfer Coding
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The chunked transfer coding wraps content in order to transfer it as a series of chunks, each with its own size indicator, followed by an OPTIONAL trailer section containing trailer fields." | OPTIONAL | Not applicable | Transfer codings are the transport's stack (N3). |
+| `chunked-body = *chunk last-chunk trailer-section CRLF` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `chunk = chunk-size [ chunk-ext ] CRLF chunk-data CRLF` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `chunk-size = 1*HEXDIG` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `last-chunk = 1*("0") [ chunk-ext ] CRLF` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `chunk-data = 1*OCTET` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| "A recipient MUST be able to parse and decode the chunked transfer coding." | MUST | Implemented | AsyncHTTPClient decodes a chunked response before the transport hands its body on, and URLSession's stack does the same; a stubbed session can't send one, so the test pins the AsyncHTTPClient transport. `AsyncHTTPClientTransportContractTests.swift`: "A body the server writes in several parts comes back whole"; `AsyncHTTPClientTransportStreamingTests.swift`: "The answer arrives with the head, and each part of the body reaches the reader before the server writes the next" |
+| "Therefore, recipients MUST anticipate potentially large hexadecimal numerals and prevent parsing errors due to integer conversion overflows or precision loss due to integer representation." | MUST | Not applicable | Transfer codings are the transport's stack (N3). |
+| "Their presence SHOULD be treated as an error." | SHOULD | Not applicable | Transfer codings are the transport's stack (N3). |
+
+### §7.1.1 Chunk Extensions
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `chunk-ext = *( BWS ";" BWS chunk-ext-name [ BWS "=" BWS chunk-ext-val ] )` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `chunk-ext-name = token` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| `chunk-ext-val = token / quoted-string` | ABNF | Not applicable | Transfer codings are the transport's stack (N3). |
+| "A recipient MUST ignore unrecognized chunk extensions." | MUST | Not applicable | Transfer codings are the transport's stack (N3). |
+
+### §7.1.2 Chunked Trailer Section
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `trailer-section = *( field-line CRLF )` | ABNF | Not applicable | Trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3). |
+| "A recipient that removes the chunked coding from a message MAY selectively retain or discard the received trailer fields." | MAY | Not applicable | Trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3). |
+| "A recipient that retains a received trailer field MUST either store/forward the trailer field separately from the received header fields or merge the received trailer field into the header section." | MUST | Not applicable | Trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3). |
+| "A recipient MUST NOT merge a received trailer field into the header section unless its corresponding header field definition explicitly permits and instructs how the trailer field value can be safely merged." | MUST NOT | Not applicable | Trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3). |
+
+### §7.2 Transfer Codings for Compression
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The presence of parameters with any of these compression codings SHOULD be treated as an error." | SHOULD | Not applicable | Transfer codings are the transport's stack (N3). |
+
+### §7.3 Transfer Coding Registry
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Registrations MUST include the following fields:" | MUST | Not applicable | A requirement on registrations in the HTTP Transfer Coding Registry, not on implementations. |
+| "Names of transfer codings MUST NOT overlap with names of content codings (Section 8.4.1 of [HTTP]) unless the encoding transformation is identical, as is the case for the compression codings defined in Section 7.2." | MUST NOT | Not applicable | A requirement on registrations in the HTTP Transfer Coding Registry, not on implementations. |
+| "Future registrations of transfer codings SHOULD NOT define parameters called "q" (case-insensitively) in order to avoid ambiguities." | SHOULD NOT | Not applicable | A requirement on registrations in the HTTP Transfer Coding Registry, not on implementations. |
+| "Values to be added to this namespace require IETF Review (see Section 4.8 of [RFC8126]) and MUST conform to the purpose of transfer coding defined in this specification." | MUST | Not applicable | A requirement on registrations in the HTTP Transfer Coding Registry, not on implementations. |
+
+### §7.4 Negotiating Transfer Codings
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client MUST NOT send the chunked transfer coding name in TE; chunked is always acceptable for HTTP/1.1 recipients." | MUST NOT | Not applicable | TE and connection options are the transport's stack, and the client sends no TE of its own (N3). |
+| "When multiple transfer codings are acceptable, the client MAY rank the codings by preference using a case-insensitive "q" parameter (similar to the qvalues used in content negotiation fields; see Section 12.4.2 of [HTTP])." | MAY | Not applicable | TE and connection options are the transport's stack, and the client sends no TE of its own (N3). |
+| "Since the TE header field only applies to the immediate connection, a sender of TE MUST also send a "TE" connection option within the Connection header field (Section 7.6.1 of [HTTP]) in order to prevent the TE header field from being forwarded by intermediaries that do not support its semantics." | MUST | Not applicable | TE and connection options are the transport's stack, and the client sends no TE of its own (N3). |
+
+### §8 Handling Incomplete Messages
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server that receives an incomplete request message, usually due to a canceled request or a triggered timeout exception, MAY send an error response prior to closing the connection." | MAY | Not applicable | Server-only. |
+| "A client that receives an incomplete response message, which can occur when a connection is closed prematurely or when decoding a supposedly chunked transfer coding fails, MUST record the message as incomplete." | MUST | Implemented | A response whose connection closes before its Content-Length or its last chunk arrives throws `TransportFailure.connectionLost` rather than handing on a short body. The tests pin the AsyncHTTPClient transport. `AsyncHTTPClientTransportFailureTests.swift`: "A connection the server closes partway through the response's body throws connectionLost"; `AsyncHTTPClientTransportStreamingTests.swift`: "A connection the server closes partway through the body throws connectionLost from reading it" |
+
+### §9.2 Associating a Response to a Request
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client that has more than one outstanding request on a connection MUST maintain a list of outstanding requests in the order sent and MUST associate each received response message on that connection to the first outstanding request that has not yet received a final (non-1xx) response." | MUST | Not applicable | Connection management is the transport's stack (N3). |
+| "If a client receives data on a connection that doesn't have outstanding requests, the client MUST NOT consider that data to be a valid response; the client SHOULD close the connection, since message delimitation is now ambiguous, unless the data consists only of one or more CRLF (which can be discarded per Section 2.2)." | MUST NOT, SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+
+### §9.3 Persistence
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "HTTP implementations SHOULD support persistent connections." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+| "A client that does not support persistent connections MUST send the "close" connection option in every request message." | MUST | Not applicable | Connection management is the transport's stack (N3). |
+| "A server that does not support persistent connections MUST send the "close" connection option in every response message that does not have a 1xx (Informational) status code." | MUST | Not applicable | Server-only. |
+| "A client MAY send additional requests on a persistent connection until it sends or receives a "close" connection option or receives an HTTP/1.0 response without a "keep-alive" connection option." | MAY | Not applicable | Connection management is the transport's stack (N3). |
+| "A server MUST read the entire request message body or close the connection after sending its response; otherwise, the remaining data on a persistent connection would be misinterpreted as the next request." | MUST | Not applicable | Server-only. |
+| "Likewise, a client MUST read the entire response message body if it intends to reuse the same connection for a subsequent request." | MUST | Implemented | A response body the caller stops reading before its end isn't drained for reuse: its connection is closed. The tests pin the AsyncHTTPClient transport. `AsyncHTTPClientTransportStreamingTests.swift`: "Releasing the body before its end closes the connection"; `AsyncHTTPClientTransportStreamingTests.swift`: "Cancelling the task reading the body closes the connection, and throws CancellationError" |
+| "A proxy server MUST NOT maintain a persistent connection with an HTTP/1.0 client (see Appendix C.2.2 for information and discussion of the problems with the Keep-Alive header field implemented by many HTTP/1.0 clients)." | MUST NOT | Not applicable | Proxy or intermediary only. |
+
+### §9.3.2 Pipelining
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client that supports persistent connections MAY "pipeline" its requests (i.e., send multiple requests without waiting for each response)." | MAY | Not applicable | Connection management is the transport's stack (N3). |
+| "A server MAY process a sequence of pipelined requests in parallel if they all have safe methods (Section 9.2.1 of [HTTP]), but it MUST send the corresponding responses in the same order that the requests were received." | MUST, MAY | Not applicable | Server-only. |
+| "A client that pipelines requests SHOULD retry unanswered requests if the connection closes before it receives all of the corresponding responses." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+| "When retrying pipelined requests after a failed connection (a connection not explicitly closed by the server in its last complete response), a client MUST NOT pipeline immediately after connection establishment, since the first remaining request in the prior pipeline might have caused an error response that can be lost again if multiple requests are sent on a prematurely closed connection (see the TCP reset problem described in Section 9.6)." | MUST NOT | Not applicable | Connection management is the transport's stack (N3). |
+| "A user agent SHOULD NOT pipeline requests after a non-idempotent method, until the final response status code for that method has been received, unless the user agent has a means to detect and recover from partial failure conditions involving the pipelined sequence." | SHOULD NOT | Not applicable | Connection management is the transport's stack (N3). |
+| "An intermediary that receives pipelined requests MAY pipeline those requests when forwarding them inbound, since it can rely on the outbound user agent(s) to determine what requests can be safely pipelined." | MAY | Not applicable | Proxy or intermediary only. |
+| "If the inbound connection fails before receiving a response, the pipelining intermediary MAY attempt to retry a sequence of requests that have yet to receive a response if the requests all have idempotent methods; otherwise, the pipelining intermediary SHOULD forward any received responses and then close the corresponding outbound connection(s) so that the outbound user agent(s) can recover accordingly." | SHOULD, MAY | Not applicable | Proxy or intermediary only. |
+
+### §9.5 Failures and Timeouts
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client or server that wishes to time out SHOULD issue a graceful close on the connection." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+| "Implementations SHOULD constantly monitor open connections for a received closure signal and respond to it as appropriate, since prompt closure of both sides of a connection enables allocated system resources to be reclaimed." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+| "A client, server, or proxy MAY close the transport connection at any time." | MAY | Not applicable | Connection management is the transport's stack (N3). |
+| "A server SHOULD sustain persistent connections, when possible, and allow the underlying transport's flow-control mechanisms to resolve temporary overloads rather than terminate connections with the expectation that clients will retry." | SHOULD | Not applicable | Server-only. |
+| "A client sending a message body SHOULD monitor the network connection for an error response while it is transmitting the request." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+| "If the client sees a response that indicates the server does not wish to receive the message body and is closing the connection, the client SHOULD immediately cease transmitting the body and close its side of the connection." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+
+### §9.6 Tear-down
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A sender SHOULD send a Connection header field (Section 7.6.1 of [HTTP]) containing the "close" connection option when it intends to close a connection." | SHOULD | Not applicable | Connection management is the transport's stack (N3). |
+| "A client that sends a "close" connection option MUST NOT send further requests on that connection (after the one containing the "close") and MUST close the connection after reading the final response message corresponding to this request." | MUST NOT, MUST | Not applicable | Connection management is the transport's stack (N3). |
+| "A server that receives a "close" connection option MUST initiate closure of the connection (see below) after it sends the final response to the request that contained the "close" connection option." | MUST | Not applicable | Server-only. |
+| "The server SHOULD send a "close" connection option in its final response on that connection." | SHOULD | Not applicable | Server-only. |
+| "The server MUST NOT process any further requests received on that connection." | MUST NOT | Not applicable | Server-only. |
+| "A server that sends a "close" connection option MUST initiate closure of the connection (see below) after it sends the response containing the "close" connection option." | MUST | Not applicable | Server-only. |
+| "The server MUST NOT process any further requests received on that connection." | MUST NOT | Not applicable | Server-only. |
+| "A client that receives a "close" connection option MUST cease sending requests on that connection and close the connection after reading the response message containing the "close" connection option; if additional pipelined requests had been sent on the connection, the client SHOULD NOT assume that they will be processed by the server." | MUST, SHOULD NOT | Not applicable | Connection management is the transport's stack (N3). |
+
+### §9.7 TLS Connection Initiation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "All HTTP data MUST be sent as TLS "application data" but is otherwise treated like a normal connection for HTTP (including potential reuse as a persistent connection)." | MUST | Not applicable | TLS is the transport's stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+
+### §9.8 TLS Connection Closure
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When encountering an incomplete close, a client SHOULD treat as completed all requests for which it has received either" | SHOULD | Not applicable | TLS is the transport's stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "A client detecting an incomplete close SHOULD recover gracefully." | SHOULD | Not applicable | TLS is the transport's stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "Clients MUST send a closure alert before closing the connection." | MUST | Not applicable | TLS is the transport's stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "Clients that do not expect to receive any more data MAY choose not to wait for the server's closure alert and simply close the connection, thus generating an incomplete close on the server side." | MAY | Not applicable | TLS is the transport's stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "Servers SHOULD be prepared to receive an incomplete close from the client, since the client can often locate the end of server data." | SHOULD | Not applicable | Server-only. |
+| "Servers MUST attempt to initiate an exchange of closure alerts with the client before closing the connection." | MUST | Not applicable | Server-only. |
+| "Servers MAY close the connection after sending the closure alert, thus generating an incomplete close on the client side." | MAY | Not applicable | Server-only. |
+
+### §10.1 Media Type message/http
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A recipient of "message/http" data MUST replace any obsolete line folding with one or more SP characters when the message is consumed." | MUST | Not applicable | The client reads no `message/http` content; a body is the caller's bytes (D7). |
