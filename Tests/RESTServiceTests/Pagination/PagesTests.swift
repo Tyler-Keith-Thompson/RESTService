@@ -271,6 +271,76 @@ struct PagesTests {
         }
     }
 
+    // RFC 3986 §4.4: "a dereference should not result in a new retrieval action", and §6.1:
+    // "fragment components (if any) should be excluded from the comparison".
+    @Test("A next link to a fragment of the page it is on throws PageCycle after that page, sending one request (RFC 3986 §4.4)")
+    func sameDocumentNextLinkThrows() async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/items")
+            let expected = ["one"]
+            let expectedSent: Int = 1
+            let session = URLSession.stubbed(
+                NetworkStub(url, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"<#more>; rel="next""#], body: Data("one".utf8)))
+            )
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            let sut = Pages(startingAt: url) { client.get($0) }
+
+            var actual: [String] = []
+            var thrown: (any Error)?
+            do {
+                for try await page in sut {
+                    actual.append(String(decoding: page.data, as: UTF8.self))
+                }
+            } catch {
+                thrown = error
+            }
+
+            #expect(actual == expected)
+            #expect(thrown as? PageCycle == PageCycle())
+            #expect(session.receivedRequests.count == expectedSent)
+        }
+    }
+
+    // RFC 3986 §6.1: "When URIs are compared to select (or avoid) a network action, such as
+    // retrieval of a representation, fragment components (if any) should be excluded from the
+    // comparison."
+    @Test("A next link back to a page already read, with another fragment, throws PageCycle without reading it again (RFC 3986 §6.1)")
+    func cycleWithAnotherFragmentThrows() async throws {
+        await withTestContainer {
+            let first = #URL("https://example.com/items")
+            let second = #URL("https://example.com/items/page2")
+            let expected = ["one", "two"]
+            let expectedURLs: [String] = [first, second].map(\.absoluteString)
+            let session = URLSession.stubbed(
+                NetworkStub(first, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"</items/page2>; rel="next""#], body: Data("one".utf8))),
+                NetworkStub(second, respond: StubbedResponse(headerFields: [WebLinks.fieldName: #"</items/page2#top>; rel="next""#], body: Data("two".utf8)))
+            )
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let client = Container.RESTService(RESTServiceConfiguration(session: session))
+            let sut = Pages(startingAt: first) { client.get($0) }
+
+            var actual: [String] = []
+            var thrown: (any Error)?
+            do {
+                for try await page in sut {
+                    actual.append(String(decoding: page.data, as: UTF8.self))
+                }
+            } catch {
+                thrown = error
+            }
+
+            #expect(actual == expected)
+            #expect(thrown as? PageCycle == PageCycle())
+            let actualURLs = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actualURLs == expectedURLs)
+        }
+    }
+
     @Test("A page linking to itself throws PageCycle after it, sending one request")
     func selfLinkThrows() async throws {
         await withTestContainer {

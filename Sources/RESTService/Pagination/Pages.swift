@@ -70,7 +70,9 @@ import HTTPTypes
 ///
 /// Pass an absolute URL; one without a scheme reaches the closure as it is. ``PageCycle`` compares
 /// a next URL with both the URLs the pages were asked for and the ones they came from, so a `next`
-/// link to the URL a redirected page ended at throws rather than reading that page again.
+/// link to the URL a redirected page ended at throws rather than reading that page again. It
+/// leaves out fragments, as RFC 3986 §6.1 does when comparing URIs to choose a retrieval, so a
+/// `next` link to `#more`, or to a page already read with another fragment, throws too.
 public struct Pages: AsyncSequence, Sendable {
     /// The URL of the first page.
     private let first: URL
@@ -116,7 +118,10 @@ public struct Pages: AsyncSequence, Sendable {
         }
 
         private var state: State
-        // Absolute URLs, so a relative URL and its resolved form count as one page. It holds each
+        // Absolute URLs without their fragments, so a relative URL and its resolved form count as
+        // one page, and so does a URL that differs only by its fragment: RFC 3986 §6.1 excludes
+        // fragments when URIs are compared to select a network action, and §4.4 says a
+        // same-document reference "should not result in a new retrieval action". It holds each
         // page's requested URL and the URL it came from, which differ after a redirect.
         private var visited: Set<URL>
         private let nextURL: @Sendable (RESTServiceResponse) throws -> URL?
@@ -124,7 +129,7 @@ public struct Pages: AsyncSequence, Sendable {
 
         fileprivate init(_ pages: Pages) {
             state = .unread(pages.first)
-            visited = [pages.first.absoluteURL]
+            visited = [pages.first.absoluteURLWithoutFragment]
             nextURL = pages.nextURL
             page = pages.page
         }
@@ -146,13 +151,13 @@ public struct Pages: AsyncSequence, Sendable {
             case .read(let output):
                 state = .finished
                 guard let following = try nextURL(output) else { return nil }
-                guard visited.insert(following.absoluteURL).inserted else { throw PageCycle() }
+                guard visited.insert(following.absoluteURLWithoutFragment).inserted else { throw PageCycle() }
                 url = following
             }
             state = .finished
             try Task.checkCancellation()
             let output = try await page(url).execute()
-            visited.insert(output.url.absoluteURL)
+            visited.insert(output.url.absoluteURLWithoutFragment)
             state = .read(output)
             return output
         }
@@ -160,5 +165,17 @@ public struct Pages: AsyncSequence, Sendable {
 
     public func makeAsyncIterator() -> AsyncIterator {
         AsyncIterator(self)
+    }
+}
+
+extension URL {
+    /// The absolute URL with its fragment removed, so two URLs that differ only by it compare equal.
+    fileprivate var absoluteURLWithoutFragment: URL {
+        // A URL that URLComponents can't take apart is compared whole.
+        guard var components = URLComponents(url: absoluteURL, resolvingAgainstBaseURL: false) else {
+            return absoluteURL
+        }
+        components.fragment = nil
+        return components.url ?? absoluteURL
     }
 }

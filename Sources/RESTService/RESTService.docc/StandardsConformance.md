@@ -52,12 +52,12 @@ Missing:
 | RFC 7725 | 0 | 3 | 0 | 0 |
 | RFC 9111 | 19 | 87 | 0 | 0 |
 | RFC 9112 | 24 | 149 | 0 | 1 |
-| RFC 3986 | 79 | 47 | 3 | 4 |
+| RFC 3986 | 81 | 47 | 3 | 2 |
 | RFC 6454 | 18 | 11 | 0 | 0 |
 | RFC 4291 | 5 | 0 | 1 | 0 |
 | RFC 5234 | 10 | 32 | 0 | 0 |
 | RFC 7405 | 4 | 5 | 0 | 0 |
-| Total | 345 | 658 | 65 | 10 |
+| Total | 347 | 658 | 65 | 8 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -2327,7 +2327,7 @@ where Appendix A collects it.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "When a same-document reference is dereferenced for a retrieval action, the target of that reference is defined to be within the same entity (representation, document, or message) as the reference; therefore, a dereference should not result in a new retrieval action." | SHOULD NOT | Deviates | ``Pages`` compares the next page's URL with those it has read, fragment included, so a next link of `#more`, or `page2#top` after `page2`, requests a page it already has before ``PageCycle`` ends the sequence (`Sources/RESTService/Pagination/Pages.swift`). REST-117 |
+| "When a same-document reference is dereferenced for a retrieval action, the target of that reference is defined to be within the same entity (representation, document, or message) as the reference; therefore, a dereference should not result in a new retrieval action." | SHOULD NOT | Implemented | ``Pages`` compares URLs without their fragments, so a next link to a fragment of the page it is on throws ``PageCycle`` and sends nothing. `PagesTests.swift`: "A next link to a fragment of the page it is on throws PageCycle after that page, sending one request (RFC 3986 §4.4)" |
 | "As such, reference authors should not assume that a slightly different, though equivalent, reference URI will (or will not) be interpreted as a same-document reference by any given application." | SHOULD NOT | Not applicable | Binds the authors of references. |
 
 ### §4.5 Suffix Reference
@@ -2396,7 +2396,7 @@ where Appendix A collects it.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "In testing for equivalence, applications should not directly compare relative references; the references should be converted to their respective target URIs before comparison." | SHOULD NOT, SHOULD | Implemented | The client compares a request's origin after resolving its URL against the base, and ``Pages`` compares absolute URLs. `RESTServiceConfigurationTests.swift`: "A // reference to another host gets none of the configured header fields"; `PagesTests.swift`: "A page linking to itself throws PageCycle after it, sending one request" |
-| "When URIs are compared to select (or avoid) a network action, such as retrieval of a representation, fragment components (if any) should be excluded from the comparison." | SHOULD | Deviates | An origin holds no fragment, but ``Pages`` compares whole URLs to decide whether to request the next page, so two URLs that differ only in their fragment are two pages (`Sources/RESTService/Pagination/Pages.swift`). REST-117 |
+| "When URIs are compared to select (or avoid) a network action, such as retrieval of a representation, fragment components (if any) should be excluded from the comparison." | SHOULD | Implemented | ``Pages`` leaves out fragments when it compares a next URL with the pages it has read. `PagesTests.swift`: "A next link back to a page already read, with another fragment, throws PageCycle without reading it again (RFC 3986 §6.1)" and "A next link to a fragment of the page it is on throws PageCycle after that page, sending one request (RFC 3986 §4.4)" |
 
 ### §6.2.1 Simple String Comparison
 
