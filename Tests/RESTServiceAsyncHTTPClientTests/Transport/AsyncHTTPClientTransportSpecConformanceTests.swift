@@ -1,7 +1,8 @@
 // RFC 9110 rules the client leaves to swift-http-types and AsyncHTTPClient, pinned over the
 // AsyncHTTPClient transport against an HTTP1TestServer: a field value never goes out holding CR,
-// LF or NUL, nor reaches the caller holding one (§5.5), a request URL's userinfo is never sent
-// (§4.2.4), and a target URI of 8000 octets is sent and answered (§4.1).
+// LF or NUL, nor reaches the caller holding one (§5.5), interim 1xx responses before the final
+// one are read and passed over (§15.2), a request URL's userinfo is never sent (§4.2.4), and a
+// target URI of 8000 octets is sent and answered (§4.1).
 //
 // The server reads each request head with NIO's HTTP/1.1 parser, so a test sees the request line's
 // target and every field line as they came over the socket: a CR LF sent raw inside a value would
@@ -109,6 +110,78 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                         try await sending.value
                     }
                     await #expect(throws: expected) { try await awaitAnswer() }
+                }
+            }
+        }
+    }
+
+    // RFC 9110 §15.2: "A client MUST be able to parse one or more 1xx responses received prior
+    // to a final response, even if the client does not expect one. A user agent MAY ignore
+    // unexpected 1xx responses." The request sends no Expect, so none of these is expected. The
+    // server writes each response's bytes itself, past NIO's encoder, and flushes each interim
+    // response on its own. AsyncHTTPClient has its HTTP/1.1 decoder forward interim heads
+    // (`informationalResponseStrategy: .forward`), and its request state machine passes over
+    // every head below 200 but 101 (HTTPRequestStateMachine's receivedHTTPResponseHead in
+    // AsyncHTTPClient 1.37.1). So the caller sees only the final response: its status, its fields
+    // and its body, and none of an interim response's fields. A 103's fields "do not replace the
+    // header fields on the final response" (RFC 8297 §2), so its Link mustn't show up there.
+    //
+    // 101 (Switching Protocols) is left out: it isn't an interim response before a final HTTP/1.1
+    // one. After it the connection speaks the protocol its Upgrade field names, and the answer to
+    // the request comes in that protocol (RFC 9110 §7.8), not as another HTTP/1.1 response.
+    // AsyncHTTPClient takes a 101 as the response and closes the connection after it.
+    static let interimResponses: [[String]] = [
+        ["HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload; as=style\r\n\r\n"],
+        ["HTTP/1.1 100 Continue\r\n\r\n", "HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload; as=style\r\n\r\n"],
+        // A code no registry names, so no client could expect it.
+        ["HTTP/1.1 150 Unassigned\r\nX-Interim: yes\r\n\r\n"],
+    ]
+
+    @Test("One or more 1xx responses before the final one are read and passed over: the caller gets the final response's status, fields and body (RFC 9110 §15.2)", arguments: interimResponses, [false, true])
+    func interimResponsesPassedOver(interims: [String], streamed: Bool) async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                    let url = try #require(server.url("/users"))
+                    let link = try #require(HTTPField.Name("Link"))
+                    let interim = try #require(HTTPField.Name("X-Interim"))
+                    let final = try #require(HTTPField.Name("X-Final"))
+                    let expectedStatus: HTTPResponse.Status = .ok
+                    let expectedFinal: String = "yes"
+                    let expectedBody = Data(#"{"name":"Ada"}"#.utf8)
+                    let finalResponse = Data("HTTP/1.1 200 OK\r\nX-Final: yes\r\nContent-Length: \(expectedBody.count)\r\n\r\n".utf8) + expectedBody
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    Container.RESTService.useProduction()
+                    Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                    let sut = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+
+                    let sending = Task {
+                        guard streamed else {
+                            let answer = try await sut.get(url).execute()
+                            return (response: answer.response, body: answer.data)
+                        }
+                        return try await sut.streamRequest(url) { streamed in
+                            var body = Data()
+                            for try await chunk in streamed.body {
+                                body.append(contentsOf: chunk)
+                            }
+                            return (response: streamed.response, body: body)
+                        }
+                        .execute()
+                    }
+                    let connection = try await server.accept()
+                    _ = try await connection.receiveRequest()
+                    for response in interims {
+                        try await connection.writeUnencoded(Data(response.utf8))
+                    }
+                    try await connection.writeUnencoded(finalResponse)
+                    let actual = try await sending.value
+
+                    #expect(actual.response.status == expectedStatus)
+                    #expect(actual.response.headerFields[final] == expectedFinal)
+                    #expect(actual.response.headerFields[link] == nil)
+                    #expect(actual.response.headerFields[interim] == nil)
+                    #expect(actual.body == expectedBody)
                 }
             }
         }

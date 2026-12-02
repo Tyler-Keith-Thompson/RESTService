@@ -126,6 +126,21 @@ struct URLSessionTransportSpecConformanceTests {
         }
     }
 
+    // RFC 9110 §15.2: "A client MUST be able to parse one or more 1xx responses received prior
+    // to a final response, even if the client does not expect one. A user agent MAY ignore
+    // unexpected 1xx responses." Over URLSession no test here can show it. The HTTP stack reads
+    // and passes over interim responses before a URLProtocol client hears of any response, and
+    // the stubbed session replaces that stack with StubURLProtocol, which reports a whole answer
+    // in one `urlProtocol(_:didReceive:cacheStoragePolicy:)`. A stub that reports a bare 1xx
+    // shows only that URLSession hands on whatever its protocol reports: the caller gets that
+    // 1xx as the answer, which no HTTP stack would deliver. So that isn't pinned. A loopback
+    // check (a server writing 100, 103 with a Link field and an unassigned 150, each in its own
+    // write, then a 200) showed both stacks pass over all three: Apple's URLSession on macOS 27,
+    // for `data(from:)` and `bytes(from:)`, and swift-corelibs-foundation 6.4.3 on Linux, for a
+    // completion-handler data task with a task delegate, as the transport sends there. Each
+    // handed on only the 200, its fields and its body. AsyncHTTPClientTransportSpecConformanceTests
+    // pins the same rule over a server in the test's process.
+
     @Test("A request URL's userinfo is sent in neither the request target nor any field, and the request is answered (RFC 9110 §4.2.4)")
     func userinfoNeverSent() async throws {
         try await withTestContainer {

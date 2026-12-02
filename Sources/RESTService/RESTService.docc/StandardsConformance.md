@@ -40,11 +40,11 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
 | RFC 9110 §§2–8 and 10–12 | 134 | 163 | 36 | 2 |
-| RFC 9110 §§9 and 13–15 | 47 | 135 | 28 | 3 |
+| RFC 9110 §§9 and 13–15 | 49 | 135 | 26 | 3 |
 | RFC 5789 | 0 | 16 | 1 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
-| Total | 182 | 327 | 65 | 5 |
+| Total | 184 | 327 | 63 | 5 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -1089,8 +1089,8 @@ status codes (§15), with the redirect rules of §15.4.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "Since HTTP/1.0 did not define any 1xx status codes, a server MUST NOT send a 1xx response to an HTTP/1.0 client." | MUST NOT | Not applicable | Server-only. |
-| "A client MUST be able to parse one or more 1xx responses received prior to a final response, even if the client does not expect one." | MUST | Missing (untested) | Each transport's HTTP stack reads interim responses and hands on the final one, but no test sends a 1xx before a final response over either transport. REST-108 |
-| "A user agent MAY ignore unexpected 1xx responses." | MAY | Missing (untested) | Each transport's HTTP stack reads interim responses and hands on the final one, but no test sends a 1xx before a final response over either transport. REST-108 |
+| "A client MUST be able to parse one or more 1xx responses received prior to a final response, even if the client does not expect one." | MUST | Implemented | Each transport's HTTP stack reads every interim response and hands on only the final one. AsyncHTTPClient passes over each head below 200 but 101, which is no interim response in HTTP/1.1, since the connection then switches protocols. `AsyncHTTPClientTransportSpecConformanceTests.swift`: "One or more 1xx responses before the final one are read and passed over: the caller gets the final response's status, fields and body (RFC 9110 §15.2)", for a 103, a 100 then a 103, and an unassigned 150, buffered and streamed. A stubbed session can't send a 1xx, since its protocol stands in for the HTTP stack that reads them; a loopback check showed Apple's URLSession on macOS and swift-corelibs-foundation 6.4.3 on Linux passing over the same three and handing on only the 200 (`URLSessionTransportSpecConformanceTests.swift` says so). |
+| "A user agent MAY ignore unexpected 1xx responses." | MAY | Implemented | The client takes the option: it ignores every 1xx before the final response, and the caller sees none of an interim response's fields. `AsyncHTTPClientTransportSpecConformanceTests.swift`: "One or more 1xx responses before the final one are read and passed over: the caller gets the final response's status, fields and body (RFC 9110 §15.2)", where neither a 103's Link nor a 150's field reaches the caller. A loopback check showed both URLSession stacks doing the same (`URLSessionTransportSpecConformanceTests.swift` says so). |
 | "A proxy MUST forward 1xx responses unless the proxy itself requested the generation of the 1xx response." | MUST | Not applicable | Proxy or intermediary only. |
 
 ### §15.2.2 101 Switching Protocols
