@@ -95,6 +95,39 @@ struct AuthorizationTests {
         #expect(Authorization(actualPound).fieldValue == expectedPound)
     }
 
+    // RFC 4648 §3.1: "Implementations MUST NOT add line feeds to base-encoded data unless the
+    // specification referring to this document explicitly directs base encoders to add line feeds
+    // after a specific number of characters." RFC 7617 directs none, and a line feed would end
+    // the field.
+    @Test("Basic credentials for a long user-pass encode with no line feeds (RFC 4648 §3.1)")
+    func longBasicHasNoLineFeeds() throws {
+        let userID: String = String(repeating: "u", count: 100)
+        let password: String = String(repeating: "p", count: 100)
+        let expected: String = "Basic " + Data("\(userID):\(password)".utf8).base64EncodedString(options: [])
+
+        let actual = Authorization(try Credentials.basic(userID: userID, password: password)).fieldValue
+
+        #expect(actual == expected)
+        #expect(!actual.contains("\r"))
+        #expect(!actual.contains("\n"))
+    }
+
+    // RFC 4648 §3.5: "In some environments, the alteration is critical and therefore decoders MAY
+    // chose to reject an encoding if the pad bits have not been set to zero." Foundation's decoder
+    // takes the other choice on macOS and Linux alike, so YTp= (the pad bits 01) reads as YTo= ("a:").
+    @Test("Basic credentials whose pad bits aren't zero decode as the canonical encoding does, on every platform (RFC 4648 §3.5)", arguments: [
+        "Basic YTo=", "Basic YTp=",
+    ])
+    func nonZeroPadBitsDecode(fieldValue: String) throws {
+        let expectedUserID: String = "a"
+        let expectedPassword: String = ""
+
+        let actual = try #require(try Authorization(fieldValue).credentials.userPass)
+
+        #expect(actual.userID == expectedUserID)
+        #expect(actual.password == expectedPassword)
+    }
+
     @Test("Basic credentials decode back to their user-id and password, non-ASCII ones included", arguments: [
         ("Aladdin", "open sesame"),
         ("test", "123\u{A3}"),

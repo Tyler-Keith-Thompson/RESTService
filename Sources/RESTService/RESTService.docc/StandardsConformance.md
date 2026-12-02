@@ -65,9 +65,9 @@ Missing:
 | RFC 6750 | 8 | 45 | 5 | 0 |
 | RFC 7616 | 2 | 25 | 0 | 0 |
 | RFC 8187 | 14 | 1 | 1 | 1 |
-| RFC 4648 | 7 | 2 | 2 | 0 |
+| RFC 4648 | 9 | 2 | 0 | 0 |
 | RFC 5646 | 1 | 3 | 17 | 0 |
-| Total | 395 | 741 | 86 | 9 |
+| Total | 397 | 741 | 84 | 9 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -3014,7 +3014,7 @@ Rule quote the encoding steps of §4 and §5.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "Implementations MUST NOT add line feeds to base-encoded data unless the specification referring to this document explicitly directs base encoders to add line feeds after a specific number of characters." | MUST NOT | Missing (untested) | `base64EncodedString()` is called with no line-length option, so it adds no line feeds. No test encodes a user-pass long enough to reach 64 characters of base64. REST-125 |
+| "Implementations MUST NOT add line feeds to base-encoded data unless the specification referring to this document explicitly directs base encoders to add line feeds after a specific number of characters." | MUST NOT | Implemented | ``Credentials/basic(userID:password:)`` encodes with `base64EncodedString()`, which adds no line feeds, on macOS and Linux alike. `AuthorizationTests.swift`: "Basic credentials for a long user-pass encode with no line feeds (RFC 4648 §3.1)" |
 
 ### §3.2 Padding of Encoded Data
 
@@ -3035,7 +3035,7 @@ Rule quote the encoding steps of §4 and §5.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "These pad bits MUST be set to zero by conforming encoders, which is described in the descriptions on padding below." | MUST | Implemented | `test:123£` encodes to `dGVzdDoxMjPCow==`, whose `w` ends in four zero bits. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8" |
-| "In some environments, the alteration is critical and therefore decoders MAY chose to reject an encoding if the pad bits have not been set to zero." | MAY | Missing (untested) | ``Credentials/userPass`` leaves the choice to `Data(base64Encoded:)`, and no test pins which it makes on macOS or Linux. REST-125 |
+| "In some environments, the alteration is critical and therefore decoders MAY chose to reject an encoding if the pad bits have not been set to zero." | MAY | Implemented | ``Credentials/userPass`` takes the other choice the clause allows: Foundation's decoder accepts non-zero pad bits on macOS and Linux alike, so `YTp=` reads as `YTo=` does. `AuthorizationTests.swift`: "Basic credentials whose pad bits aren't zero decode as the canonical encoding does, on every platform (RFC 4648 §3.5)" |
 
 ### §4 Base 64 Encoding
 
