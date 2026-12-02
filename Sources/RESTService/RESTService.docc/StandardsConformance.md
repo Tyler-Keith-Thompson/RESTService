@@ -41,7 +41,7 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 (428, 429, 431 and 511) and RFC 7725 (451). It also covers RFC 9111 (caching) and RFC 9112
 (HTTP/1.1) as far as a client sees them, and the standards the client reads URLs and field values
 with: RFC 3986 (URIs), RFC 6454 (origins), RFC 4291 (the text of an IPv6 address), and RFC 5234
-and RFC 7405 (ABNF). Last come the authentication schemes and the encodings the typed
+and RFC 7405 (ABNF). Next come the authentication schemes and the encodings the typed
 authentication and Link fields use: RFC 7617 (Basic), RFC 6750 (Bearer), RFC 7616 (Digest, as far
 as RFC 9110's grammar reads it), RFC 8187 (encoded parameter values), RFC 4648 (base64) and
 RFC 5646 (language tags). Then come the media types the client reads and sends: RFC 6838, RFC 6839
@@ -84,6 +84,12 @@ with the Missing (untested) rows counted as Missing:
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
 | Total | 749 | 960 | 135 | 9 |
+
+Five more RFCs are named in the client's sources without a section here, because the client
+implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
+obs-date forms, so its rows are RFC 9110's `rfc850-date` rules. RFC 2119 defines the key words
+that the rows quote. RFC 822, RFC 2048 and RFC 2231 appear only inside clauses that RFC 2045 and
+RFC 8187 quote from them, and those clauses' rows say what they mean for the client.
 
 ## RFC 9110 §§2–8 and 10–12
 
