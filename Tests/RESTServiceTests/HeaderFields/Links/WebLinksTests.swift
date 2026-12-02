@@ -83,7 +83,39 @@ struct WebLinksTests {
         let actual = try WebLinks("</2>; REL=Next", context: base)
 
         #expect(actual.url(for: .next) == expected)
-        #expect(actual.links.first?.relationTypes.first?.name == "Next")
+        #expect(actual.links.first?.relationTypes.first?.name == "next")
+    }
+
+    // RFC 8288 §3.3: reg-rel-type = LOALPHA *( LOALPHA / DIGIT / "." / "-" ). Appendix B.2 step
+    // 17.1: "Case-normalise relation_type to lowercase."
+    @Test("A registered relation type read in any case is sent in lowercase, the only case RFC 8288 §3.3's reg-rel-type allows")
+    func registeredRelationTypeIsSentInLowercase() throws {
+        let base = #URL("https://example.com/")
+        let expected: String = #"</2>; rel="next prev.page-2""#
+
+        let actual = try WebLinks("</2>; REL=\"Next PREV.Page-2\"", context: base).fieldValue
+
+        #expect(actual == expected)
+    }
+
+    @Test("An extension relation type, a URI, is sent in the case it was read in")
+    func extensionRelationTypeIsSentAsRead() throws {
+        let base = #URL("https://example.com/")
+        let expected: String = #"</2>; rel="https://Example.com/Rel/Owner""#
+
+        let actual = try WebLinks(#"</2>; rel="https://Example.com/Rel/Owner""#, context: base).fieldValue
+
+        #expect(actual == expected)
+    }
+
+    @Test("A registered relation type built in any case has its lowercase name and equals the static one")
+    func relationTypeInitializerLowercasesRegisteredName() throws {
+        let expectedName: String = "next"
+
+        let actual = try WebLink.RelationType("NEXT")
+
+        #expect(actual.name == expectedName)
+        #expect(actual == .next)
     }
 
     @Test("An extension relation type is a URI, compared case-insensitively, as RFC 8288 §3.5's example has one")
@@ -131,11 +163,14 @@ struct WebLinksTests {
         #expect(actual.urls(for: alternate) == expected)
     }
 
-    @Test("A relation type is a registered name in any case or a URI", arguments: ["next", "Next", "a1.b-c", "z", "urn:x", "https://example.com/rel?a#b"])
-    func validRelationTypes(name: String) throws {
+    @Test("A relation type is a registered name in any case, lowercased, or a URI, kept as written", arguments: [
+        ("next", "next"), ("Next", "next"), ("A1.B-c", "a1.b-c"), ("z", "z"),
+        ("urn:X", "urn:X"), ("https://Example.com/rel?a#b", "https://Example.com/rel?a#b"),
+    ])
+    func validRelationTypes(name: String, expected: String) throws {
         let actual = try WebLink.RelationType(name)
 
-        #expect(actual.name == name)
+        #expect(actual.name == expected)
     }
 
     @Test("Anything else is not a relation type and throws MalformedWebLink", arguments: ["", "1next", "-a", "a_b", "a b", "a/b", "://x", "http://exa mple.com/", ".a"])

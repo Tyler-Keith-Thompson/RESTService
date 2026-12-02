@@ -78,12 +78,12 @@ with the Missing (untested) rows counted as Missing:
 | RFC 2045 | 16 | 5 | 0 | 0 |
 | RFC 2046 | 5 | 6 | 0 | 0 |
 | RFC 5322 | 6 | 17 | 0 | 1 |
-| RFC 8288 | 35 | 14 | 3 | 1 |
+| RFC 8288 | 36 | 14 | 3 | 0 |
 | RFC 9457 | 15 | 15 | 0 | 0 |
 | RFC 8259 | 31 | 0 | 12 | 0 |
 | RFC 9651 | 174 | 39 | 48 | 2 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 731 | 960 | 149 | 13 |
+| Total | 732 | 960 | 149 | 12 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -3611,7 +3611,7 @@ and on the authors of relation types, target attributes and other serializations
 | "The rel parameter can, however, contain multiple link relation types." | Rule | Implemented | ``WebLink/relationTypes`` holds them all, and the link is found by any of them. `WebLinksTests.swift`: "A registered and an extension relation type share one link, as RFC 8288 §3.5's example has them" |
 | `relation-type *( 1*SP relation-type )` | ABNF | Implemented | Types are separated by one or more spaces; a leading or trailing space, or a tab, throws ``MalformedWebLink``. `WebLinksTests.swift`: "Relation types are separated by one or more spaces"; `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" |
 | `relation-type = reg-rel-type / ext-rel-type` | ABNF | Implemented | ``WebLink/RelationType/init(_:)`` throws ``MalformedWebLink`` for anything else. `WebLinksTests.swift`: "A relation type is a registered name in any case or a URI"; `WebLinksTests.swift`: "Anything else is not a relation type and throws MalformedWebLink" |
-| `reg-rel-type = LOALPHA *( LOALPHA / DIGIT / "." / "-" )` | ABNF | Deviates | A registered name is read in any case, recovery §1.2 allows, but it is sent back as it was read: ``WebLinks/fieldValue`` writes `</2>; REL=Next` as `</2>; rel="Next"`, which LOALPHA doesn't allow. `Sources/RESTService/HeaderFields/Links/WebLink.swift`. REST-126 |
+| `reg-rel-type = LOALPHA *( LOALPHA / DIGIT / "." / "-" )` | ABNF | Implemented | A registered name is read in any case, the recovery §1.2 allows, and lowercased as Appendix B.2 step 17.1 has a parser do, so ``WebLinks/fieldValue`` writes `</2>; REL=Next` as `</2>; rel="next"`; an extension type, a URI, is sent as read. ``WebLink/RelationType``. `WebLinksTests.swift`: "A registered relation type read in any case is sent in lowercase, the only case RFC 8288 §3.3's reg-rel-type allows"; `WebLinksTests.swift`: "An extension relation type, a URI, is sent in the case it was read in" |
 | `ext-rel-type = URI` | ABNF | Implemented | A relative reference such as `a/b` throws ``MalformedWebLink``. `WebLinksTests.swift`: "An extension relation type is a URI, compared case-insensitively, as RFC 8288 §3.5's example has one"; `WebLinksTests.swift`: "Anything else is not a relation type and throws MalformedWebLink" |
 | "Note that extension relation types are REQUIRED to be absolute URIs in Link header fields and MUST be quoted when they contain characters not allowed in tokens, such as a semicolon (";") or comma (",") (as these characters are used as delimiters in the header field itself)." | REQUIRED, MUST | Implemented | A `rel` holding a URI unquoted, or a relative reference, throws ``MalformedWebLink``, and ``WebLinks/fieldValue`` always quotes `rel`. `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" (`rel=http://example.com/rel`); `WebLinksTests.swift`: "A value serializes with rel, anchor and title quoted, other values quoted only when they must be, and parses back to itself" |
 

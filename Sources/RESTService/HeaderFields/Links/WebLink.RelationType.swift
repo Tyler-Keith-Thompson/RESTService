@@ -8,10 +8,11 @@ extension WebLink {
     /// such as `https://example.com/rel/owner`. Both compare case-insensitively, character by
     /// character, as §2.1.1 and §2.1.2 require, so `Next` equals ``next``.
     public struct RelationType: Hashable, Sendable {
-        /// The registered name or the extension type's URI, as it was written.
+        /// The registered name in lowercase, the form RFC 8288 §3.3's reg-rel-type allows, or the
+        /// extension type's URI as it was written.
         public let name: String
 
-        /// The relation type `name`.
+        /// The relation type `name`, a registered name lowercased.
         ///
         /// - Parameter name: A registered name, a letter followed by letters, digits, `.` and `-`
         ///   (RFC 8288 §3.3's reg-rel-type, read in any case), or an extension type, a URI with a
@@ -19,8 +20,18 @@ extension WebLink {
         /// - Throws: ``MalformedWebLink`` when `name` is neither.
         /// - Complexity: O(*n*), where *n* is the length of `name`.
         public init(_ name: String) throws(MalformedWebLink) {
-            guard name.utf8.isRegisteredRelationTypeName || URL(uri: name) != nil else { throw MalformedWebLink() }
-            self.init(uncheckedName: name)
+            // RFC 8288 §3.3 allows a registered name only in lowercase, and Appendix B.2 step 17.1
+            // reads every relation type as "Case-normalise relation_type to lowercase." An
+            // extension type's URI keeps the case it was written in: §2.1.2 compares it
+            // case-insensitively, as == does, and asks the URI's owner, not its readers, to make
+            // it lowercase.
+            if name.utf8.isRegisteredRelationTypeName {
+                self.init(uncheckedName: name.asciiLowercased)
+            } else if URL(uri: name) != nil {
+                self.init(uncheckedName: name)
+            } else {
+                throw MalformedWebLink()
+            }
         }
 
         /// A relation type whose name the caller has already checked.
