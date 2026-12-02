@@ -106,8 +106,9 @@ struct RetryAfterTests {
         #expect(actual == expected)
     }
 
-    @Test("The first and last instants of years 0000 through 9999 parse", arguments: [
-        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-62_167_219_200)), ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799),
+    @Test("The first instant of 1900 and the last of 9999 parse, and the first of 0000 reads as 1900-01-01 00:00:00 UTC", arguments: [
+        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-2_208_988_800)), ("Mon, 01 Jan 1900 00:00:00 GMT", -2_208_988_800),
+        ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799),
         ("Thu, 01 Jan 1970 00:00:00 GMT", 0), ("Wed, 31 Dec 1969 23:59:59 GMT", -1),
     ])
     func httpDateRange(fieldValue: String, secondsSince1970: TimeInterval) throws {
@@ -143,9 +144,10 @@ struct RetryAfterTests {
         #expect(actual == expected)
     }
 
-    @Test("Any four-digit year parses, before 1900 included, as RFC 9110 §5.6.7 has year = 4DIGIT", arguments: [
-        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-62_167_219_200)), ("Sat Jan  1 00:00:00 0000", -62_167_219_200),
-        ("Sun, 31 Dec 1899 23:59:59 GMT", -2_208_988_801), ("Sun Dec 31 23:59:59 1899", -2_208_988_801),
+    @Test("Any four-digit year parses, as RFC 9110 §5.6.7 has year = 4DIGIT, and a year before 1900 reads as 1900-01-01 00:00:00 UTC", arguments: [
+        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-2_208_988_800)), ("Sat Jan  1 00:00:00 0000", -2_208_988_800),
+        ("Sun, 31 Dec 1899 23:59:59 GMT", -2_208_988_800), ("Sun Dec 31 23:59:59 1899", -2_208_988_800),
+        ("Mon, 01 Jan 1900 00:00:00 GMT", -2_208_988_800), ("Mon Jan  1 00:00:00 1900", -2_208_988_800),
         ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799), ("Fri Dec 31 23:59:59 9999", 253_402_300_799),
     ])
     func fourDigitYears(fieldValue: String, secondsSince1970: TimeInterval) throws {
@@ -153,6 +155,32 @@ struct RetryAfterTests {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
 
         let actual = try RetryAfter(fieldValue, context: receivedAt)
+
+        #expect(actual == expected)
+    }
+
+    @Test("A date before 1900, as an IMF-fixdate or asctime, parses and reads as 1900-01-01 00:00:00 UTC", arguments: [
+        "Sun, 10 Oct 1582 00:00:00 GMT", "Sun Oct 10 00:00:00 1582", "Sat Jan  1 00:00:00 0000",
+    ])
+    func parsesBefore1900(fieldValue: String) throws {
+        let expected = RetryAfter.httpDate(Date(timeIntervalSince1970: -2_208_988_800))
+        let expectedFieldValue: String = "Mon, 01 Jan 1900 00:00:00 GMT"
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+
+        let actual = try RetryAfter(fieldValue, context: receivedAt)
+
+        #expect(actual == expected)
+        #expect(actual.fieldValue == expectedFieldValue)
+    }
+
+    @Test("A date before 1900 is sent as Mon, 01 Jan 1900 00:00:00 GMT, and 1900-01-01 00:00:00 itself unchanged", arguments: [
+        TimeInterval(-12_219_724_800), -62_167_219_200, -2_208_988_801, -2_208_988_800,
+    ])
+    func sendsBefore1900(secondsSince1970: TimeInterval) {
+        let expected: String = "Mon, 01 Jan 1900 00:00:00 GMT"
+        let sut = RetryAfter.httpDate(Date(timeIntervalSince1970: secondsSince1970))
+
+        let actual = sut.fieldValue
 
         #expect(actual == expected)
     }
@@ -289,9 +317,10 @@ struct RetryAfterTests {
         #expect(actual == expected)
     }
 
-    @Test("An HTTP-date outside the years 0000 through 9999 serializes as the nearer bound", arguments: [
-        (TimeInterval(-62_167_219_201), "Sat, 01 Jan 0000 00:00:00 GMT"), (-1e300, "Sat, 01 Jan 0000 00:00:00 GMT"),
-        (-.infinity, "Sat, 01 Jan 0000 00:00:00 GMT"), (.nan, "Sat, 01 Jan 0000 00:00:00 GMT"),
+    @Test("An HTTP-date before 1900 serializes as 1900-01-01 00:00:00 UTC, and one after 9999 as 9999-12-31 23:59:59 UTC", arguments: [
+        (TimeInterval(-2_208_988_801), "Mon, 01 Jan 1900 00:00:00 GMT"), (-62_167_219_201, "Mon, 01 Jan 1900 00:00:00 GMT"),
+        (-1e300, "Mon, 01 Jan 1900 00:00:00 GMT"), (-.infinity, "Mon, 01 Jan 1900 00:00:00 GMT"),
+        (.nan, "Mon, 01 Jan 1900 00:00:00 GMT"),
         (253_402_300_800, "Fri, 31 Dec 9999 23:59:59 GMT"), (1e300, "Fri, 31 Dec 9999 23:59:59 GMT"),
         (.infinity, "Fri, 31 Dec 9999 23:59:59 GMT"),
     ])

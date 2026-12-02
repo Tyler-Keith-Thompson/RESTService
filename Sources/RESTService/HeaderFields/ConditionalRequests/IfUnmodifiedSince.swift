@@ -18,17 +18,18 @@ import HTTPTypes
 /// }
 /// ```
 public struct IfUnmodifiedSince: HTTPFieldValue {
-    /// The date the representation must not have been modified after, a whole second in the years
-    /// 0000 through 9999.
+    /// The date the representation must not have been modified after, a whole second from
+    /// 1900-01-01 00:00:00 UTC through 9999-12-31 23:59:59 UTC.
     public let date: Date
 }
 
 extension IfUnmodifiedSince {
     /// A value of `date`, to the second.
     ///
-    /// An HTTP-date names a whole second from 0000-01-01 00:00:00 UTC through 9999-12-31 23:59:59
-    /// UTC, so `date`'s fraction of a second is dropped and a date outside that range becomes the
-    /// nearer bound. That makes ``date`` the instant the field sends and parses back to.
+    /// An HTTP-date names a whole second, and RFC 5322 §3.3 (through RFC 9110 §5.6.7) has a sender
+    /// write "any numeric year 1900 or later", so `date`'s fraction of a second is dropped, a date
+    /// before 1900 becomes 1900-01-01 00:00:00 UTC, and a date after 9999 becomes 9999-12-31
+    /// 23:59:59 UTC. That makes ``date`` the instant the field sends and parses back to.
     ///
     /// - Parameter date: The date.
     /// - Complexity: O(1).
@@ -44,9 +45,11 @@ extension IfUnmodifiedSince {
     /// are ignored; inside it, the grammar is followed exactly: names and `GMT` are case-sensitive,
     /// and the day must exist in its month. The day name needn't be the date's weekday, as the
     /// instant is read from the date, and a four-digit year is any of 0000 through 9999 (RFC 9110
-    /// §5.6.7's `year = 4DIGIT`). A leap second, 23:59:60, reads as the next day's 00:00:00. An RFC
-    /// 850 date's two-digit year is the latest year with those last two digits that puts the date
-    /// no more than 50 years after `context`.
+    /// §5.6.7's `year = 4DIGIT`), though a date before 1900 reads as 1900-01-01 00:00:00 UTC, the
+    /// earliest RFC 5322 §3.3 lets a sender write (through RFC 9110 §5.6.7), so ``date`` is what
+    /// the field sends. A leap second, 23:59:60, reads as the next day's 00:00:00. An RFC 850
+    /// date's two-digit year is the latest year with those last two digits that puts the date no
+    /// more than 50 years after `context`.
     ///
     /// A field value with more than one date, such as a field on more than one line joined with a
     /// comma, throws, as RFC 9110 §13.1.4 has a server ignore one that appears to be a list.

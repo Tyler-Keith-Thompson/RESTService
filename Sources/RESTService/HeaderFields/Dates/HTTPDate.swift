@@ -42,8 +42,9 @@ struct HTTPDate: Parser {
         return OneOf {
             // IMF-fixdate = day-name "," SP date1 SP time-of-day SP GMT,
             // date1 = day SP month SP year, year = 4DIGIT. Any four digits are read, 0000
-            // included: RFC 5322 §3.3's "any numeric year 1900 or later" isn't in HTTP-date's
-            // grammar, and §5.6.7 has a recipient be robust.
+            // included: RFC 5322 §3.3's "any numeric year 1900 or later" binds the sender, and
+            // §5.6.7 has a recipient be robust. The callers floor what this reads to 1900
+            // (`httpDatePrecision`), so a parsed date is one a field can send.
             Parse { (day: Int, month: Int, year: Int, time: TimeOfDay) in
                 time.on(year: Int64(year), month: Int64(month), day: Int64(day))
             } with: {

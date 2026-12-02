@@ -1,8 +1,8 @@
 // Property tests of Expires: any instant in range, with or without a fraction of a second,
 // serializes and parses back to its whole second, and the three HTTP-date forms of a generated
 // instant, written by a naive reference built from Foundation's Gregorian calendar in GMT, parse
-// to it. The reference covers 1600 onward, as Foundation's calendar switches to the Julian
-// calendar before October 1582.
+// to it. The reference covers 1900 onward, the years RFC 5322 §3.3 lets a sender write; an
+// instant before 1900 reads back as 1900-01-01 00:00:00 UTC.
 // propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
 // come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
 // reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
@@ -18,7 +18,7 @@ import Testing
 
 @Suite("Expires: properties")
 struct ExpiresPropertyTests {
-    @Test("Any instant in the years 0000 through 9999 serializes and parses back to its whole second", .tags(.randomized))
+    @Test("Any instant in the years 0000 through 9999 serializes and parses back to its whole second, or to 1900-01-01 00:00:00 UTC before 1900", .tags(.randomized))
     func roundTrip() async {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
@@ -31,7 +31,7 @@ struct ExpiresPropertyTests {
             // Far from 1970 a Double's spacing passes 10^-5 s, so a fraction near 1 can round the
             // sum up to the next second: the expected second is the instant's own, rounded down.
             let instant = TimeInterval(seconds) + fraction
-            let expected = Date(timeIntervalSince1970: instant.rounded(.down))
+            let expected = Date(timeIntervalSince1970: max(instant.rounded(.down), -2_208_988_800))
             let sut = Expires(Date(timeIntervalSince1970: instant))
 
             let actual = try? Expires(sut.fieldValue, context: receivedAt)
@@ -57,8 +57,8 @@ struct ExpiresPropertyTests {
 
         await propertyCheck(count: 500, input: seeds) { seed in
             var generator = Xoshiro256StarStar(seed: seed)
-            // 1600-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
-            let seconds = generator.integer(in: -11_676_096_000 ... 253_402_300_799)
+            // 1900-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
+            let seconds = generator.integer(in: -2_208_988_800 ... 253_402_300_799)
             let date = Date(timeIntervalSince1970: TimeInterval(seconds))
             let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second, .weekday], from: date)
             let (year, month, day) = (fields.year ?? 0, fields.month ?? 0, fields.day ?? 0)

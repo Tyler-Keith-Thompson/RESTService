@@ -18,8 +18,9 @@ public enum RetryAfter: HTTPFieldValue {
     case delaySeconds(UInt64)
     /// Wait until this date.
     ///
-    /// A parsed date is a whole number of seconds from 0000-01-01 00:00:00 UTC through
-    /// 9999-12-31 23:59:59 UTC, the precision and range of an HTTP-date.
+    /// A parsed date is a whole number of seconds from 1900-01-01 00:00:00 UTC through
+    /// 9999-12-31 23:59:59 UTC, the precision and range of an HTTP-date a sender may write
+    /// (RFC 5322 §3.3, through RFC 9110 §5.6.7).
     case httpDate(Date)
 }
 
@@ -39,7 +40,10 @@ extension RetryAfter {
     ///   instant is read from the date, as RFC 9110 §5.6.7 encourages recipients "to be robust in
     ///   parsing timestamps".
     /// - The day must exist in its month: February 29 only in a leap year.
-    /// - A four-digit year is any of 0000 through 9999, as the grammar's `year = 4DIGIT` allows.
+    /// - A four-digit year is any of 0000 through 9999, as the grammar's `year = 4DIGIT` allows,
+    ///   but a date before 1900 reads as 1900-01-01 00:00:00 UTC, the earliest RFC 5322 §3.3 lets
+    ///   a sender write (through RFC 9110 §5.6.7), so the date parsed is the one ``fieldValue``
+    ///   sends.
     /// - Hours run 00 through 23, minutes and seconds 00 through 59. A leap second, 23:59:60, is
     ///   accepted and read as the next day's 00:00:00.
     /// - An RFC 850 date's two-digit year is the latest year with those last two digits that puts
@@ -66,7 +70,9 @@ extension RetryAfter {
                 // past the first byte.
                 OneOf {
                     DeltaSeconds().map(RetryAfter.delaySeconds)
-                    HTTPDate(receivedAt: context).map(RetryAfter.httpDate)
+                    // Floored to 1900 as Date(httpDate:receivedAt:) floors it (RFC 5322 §3.3),
+                    // so the date parsed is the one fieldValue sends.
+                    HTTPDate(receivedAt: context).map { RetryAfter.httpDate($0.httpDatePrecision) }
                 }
                 OptionalWhitespace()
             }
@@ -79,8 +85,10 @@ extension RetryAfter {
     /// The value as it is sent: delay-seconds in decimal without leading zeros, or the date as an
     /// IMF-fixdate.
     ///
-    /// A date's fraction of a second is dropped, and a date before 0000-01-01 00:00:00 UTC or after
-    /// 9999-12-31 23:59:59 UTC is written as that bound, so the value always parses.
+    /// A date's fraction of a second is dropped, a date before 1900 is written as
+    /// `Mon, 01 Jan 1900 00:00:00 GMT`, the earliest RFC 5322 §3.3 lets a sender write (through
+    /// RFC 9110 §5.6.7), and a date after 9999 is written as 9999-12-31 23:59:59 UTC, so the value
+    /// always parses.
     ///
     /// - Complexity: O(1).
     public var fieldValue: String {

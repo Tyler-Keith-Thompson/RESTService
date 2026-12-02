@@ -106,7 +106,7 @@ struct EntityTagPropertyTests {
         }
     }
 
-    @Test("Any whole second in the years 0000 through 9999 round-trips through Last-Modified, If-Modified-Since and If-Unmodified-Since", .tags(.randomized))
+    @Test("Any whole second in the years 0000 through 9999 round-trips through Last-Modified, If-Modified-Since and If-Unmodified-Since, or reads back as 1900-01-01 00:00:00 UTC before 1900", .tags(.randomized))
     func dateFieldsRoundTrip() async {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
@@ -116,14 +116,15 @@ struct EntityTagPropertyTests {
             // 0000-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
             let seconds = generator.integer(in: -62_167_219_200 ... 253_402_300_799)
             let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+            let expected = Date(timeIntervalSince1970: TimeInterval(max(seconds, -2_208_988_800)))
 
             let actualLastModified = try LastModified(LastModified(date).fieldValue, context: receivedAt)
             let actualIfModifiedSince = try IfModifiedSince(IfModifiedSince(date).fieldValue, context: receivedAt)
             let actualIfUnmodifiedSince = try IfUnmodifiedSince(IfUnmodifiedSince(date).fieldValue, context: receivedAt)
 
-            #expect(actualLastModified.date == date)
-            #expect(actualIfModifiedSince.date == date)
-            #expect(actualIfUnmodifiedSince.date == date)
+            #expect(actualLastModified.date == expected)
+            #expect(actualIfModifiedSince.date == expected)
+            #expect(actualIfUnmodifiedSince.date == expected)
         }
     }
 }

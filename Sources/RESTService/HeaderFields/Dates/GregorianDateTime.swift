@@ -23,8 +23,12 @@ struct GregorianDateTime: Hashable, Sendable {
 }
 
 extension GregorianDateTime {
-    /// The first instant an HTTP-date can name: 0000-01-01 00:00:00 UTC, in seconds since 1970.
+    /// The first instant a recipient reads from an HTTP-date: 0000-01-01 00:00:00 UTC, in seconds
+    /// since 1970.
     static let earliestSecondsSince1970: Int64 = -62_167_219_200
+    /// The first instant a sender may write as an HTTP-date: 1900-01-01 00:00:00 UTC, in seconds
+    /// since 1970, as RFC 5322 §3.3 has "any numeric year 1900 or later" (through RFC 9110 §5.6.7).
+    static let earliestGeneratedSecondsSince1970: Int64 = -2_208_988_800
     /// The last instant an HTTP-date can name: 9999-12-31 23:59:59 UTC, in seconds since 1970.
     static let latestSecondsSince1970: Int64 = 253_402_300_799
 

@@ -80,8 +80,9 @@ struct ExpiresTests {
         #expect(actual.date == expected)
     }
 
-    @Test("Any four-digit year parses, 0000 and 9999 included", arguments: [
-        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-62_167_219_200)), ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799),
+    @Test("Any four-digit year parses, and a year before 1900 reads as 1900-01-01 00:00:00 UTC", arguments: [
+        ("Sat, 01 Jan 0000 00:00:00 GMT", TimeInterval(-2_208_988_800)), ("Sun, 31 Dec 1899 23:59:59 GMT", -2_208_988_800),
+        ("Mon, 01 Jan 1900 00:00:00 GMT", -2_208_988_800), ("Fri, 31 Dec 9999 23:59:59 GMT", 253_402_300_799),
     ])
     func fourDigitYears(fieldValue: String, secondsSince1970: TimeInterval) throws {
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
@@ -90,6 +91,33 @@ struct ExpiresTests {
         let actual = try Expires(fieldValue, context: receivedAt)
 
         #expect(actual.date == expected)
+    }
+
+    @Test("A date before 1900, as an IMF-fixdate or asctime, parses and reads as 1900-01-01 00:00:00 UTC", arguments: [
+        "Sun, 10 Oct 1582 00:00:00 GMT", "Sun Oct 10 00:00:00 1582", "Sat Jan  1 00:00:00 0000",
+    ])
+    func parsesBefore1900(fieldValue: String) throws {
+        let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
+        let expected = Date(timeIntervalSince1970: -2_208_988_800)
+        let expectedFieldValue: String = "Mon, 01 Jan 1900 00:00:00 GMT"
+
+        let actual = try Expires(fieldValue, context: receivedAt)
+
+        #expect(actual.date == expected)
+        #expect(actual.fieldValue == expectedFieldValue)
+    }
+
+    @Test("A date before 1900 is sent as Mon, 01 Jan 1900 00:00:00 GMT, and 1900-01-01 00:00:00 itself unchanged", arguments: [
+        TimeInterval(-12_219_724_800), -62_167_219_200, -2_208_988_801, -2_208_988_800,
+    ])
+    func sendsBefore1900(secondsSince1970: TimeInterval) {
+        let expected = Date(timeIntervalSince1970: -2_208_988_800)
+        let expectedFieldValue: String = "Mon, 01 Jan 1900 00:00:00 GMT"
+
+        let actual = Expires(Date(timeIntervalSince1970: secondsSince1970))
+
+        #expect(actual.date == expected)
+        #expect(actual.fieldValue == expectedFieldValue)
     }
 
     @Test("An RFC 850 year more than 50 years after receipt is the most recent past year with those digits")
@@ -167,9 +195,9 @@ struct ExpiresTests {
         #expect(actual == sut)
     }
 
-    @Test("A date outside the years 0000 through 9999 becomes the nearer bound")
+    @Test("A date before 1900 becomes 1900-01-01 00:00:00 UTC, and one after 9999 becomes 9999-12-31 23:59:59 UTC")
     func clampsToRange() {
-        let expectedEarliest = Date(timeIntervalSince1970: -62_167_219_200)
+        let expectedEarliest = Date(timeIntervalSince1970: -2_208_988_800)
         let expectedLatest = Date(timeIntervalSince1970: 253_402_300_799)
 
         let actualEarliest = Expires(Date(timeIntervalSince1970: -1e15))

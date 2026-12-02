@@ -8,14 +8,15 @@
 // For any value, whatever it is: a value that is digits alone (around spaces and tabs) parses as
 // the standard library's UInt64 reads it capped at 2^31 (RFC 9111 §1.2.2), or as 2^31 when that is
 // nil; a value with nothing but
-// spaces and tabs throws; a parsed date is a whole second in the years 0000 through 9999; and
+// spaces and tabs throws; a parsed date is a whole second from 1900-01-01 00:00:00 through
+// 9999-12-31 23:59:59 UTC, the years RFC 5322 §3.3 lets a sender write; and
 // serializing a parsed value then parsing that gives the same value back, its date as a 29-byte
 // IMF-fixdate. For a built date, it parses exactly when a naive reference says it is valid (the
 // month and day exist, the time is in range or 23:59:60, and the year, RFC 850's chosen by walking
 // back from 50 years after receipt, is 0000 through 9999; the day name may be any of the form's,
 // as RFC 9110 §5.6.7 has a recipient be robust), and then to the instant the reference counts day
-// by day from 0000-01-01, whichever day name it was written with. delay(after:) never traps, is
-// never negative and never longer than 2^31 seconds, from the receipt date or any other. Every
+// by day from 0000-01-01, or 1900-01-01 00:00:00 UTC when that is earlier, whichever day name it
+// was written with. delay(after:) never traps, is never negative and never longer than 2^31 seconds, from the receipt date or any other. Every
 // value also parses as a Date field (OriginationDate) and as an Expires field, which share the
 // HTTP-date grammar: exactly when it parses as a Retry-After HTTP-date, to the same instant, so a
 // built date's is the reference's, and each serializes and parses back to itself. Nothing may trap.
@@ -39,6 +40,9 @@ enum FuzzRetryAfter {
     // A name that is no month on either side, so months 0 and 13 are malformed.
     static let monthNames = ["Jnu", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Okt"]
     static let earliest: Int64 = -62_167_219_200
+    // 1900-01-01 00:00:00 UTC: a date before it reads as it (RFC 5322 §3.3's "any numeric year 1900
+    // or later"), so a parsed date is one the field can send.
+    static let earliestGenerated: Int64 = -2_208_988_800
     static let latest: Int64 = 253_402_300_799
 
     static func fuzz(_ input: inout FuzzInput) {
@@ -81,7 +85,7 @@ enum FuzzRetryAfter {
         guard let actual else { return nil }
         if case .httpDate(let date) = actual {
             let seconds = date.timeIntervalSince1970
-            check(seconds.rounded(.down) == seconds && (TimeInterval(earliest) ... TimeInterval(latest)).contains(seconds), "\(fieldValue.debugDescription) parsed as \(date.timeIntervalSince1970), outside the range or not whole")
+            check(seconds.rounded(.down) == seconds && (TimeInterval(earliestGenerated) ... TimeInterval(latest)).contains(seconds), "\(fieldValue.debugDescription) parsed as \(date.timeIntervalSince1970), outside the range or not whole")
             check(actual.fieldValue.utf8.count == 29, "\(actual.fieldValue.debugDescription) is no IMF-fixdate")
         } else {
             check(!trimmed.isEmpty && trimmed.unicodeScalars.allSatisfy { ("0" ... "9").contains($0) }, "\(fieldValue.debugDescription) parsed as \(actual) but isn't digits")
@@ -148,7 +152,7 @@ enum FuzzRetryAfter {
         folded.second = min(fields.second, 59)
         let seconds = folded.naiveSecondsSince1970 + (isLeapSecond ? 1 : 0)
         guard seconds <= latest else { return (fieldValue, nil) }
-        return (fieldValue, .httpDate(Date(timeIntervalSince1970: TimeInterval(seconds))))
+        return (fieldValue, .httpDate(Date(timeIntervalSince1970: TimeInterval(max(seconds, earliestGenerated)))))
     }
 
     static func padded(_ value: Int64, _ width: Int) -> String {
