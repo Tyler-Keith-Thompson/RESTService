@@ -233,6 +233,44 @@ struct RESTServiceRedirectTests {
         }
     }
 
+    // RFC 6454 §4: "Let uri-scheme be the scheme component of the URI, converted to lowercase."
+    // RFC 3986 §6.2.2.2: URIs that percent-encode unreserved characters "should be normalized by
+    // decoding any percent-encoded octet that corresponds to an unreserved character", and
+    // §6.2.2.1: "the hexadecimal digits within a percent-encoding triplet (e.g., "%3a" versus
+    // "%3A") are case-insensitive". §6.2.3: "an explicit ":port", for which the port is empty or
+    // the default for the scheme, is equivalent to one where the port and its ":" delimiter are
+    // elided".
+    @Test("A redirect whose scheme is in capitals, whose host percent-encodes unreserved characters, or whose port is empty stays within the origin", arguments: [
+        "HTTPS://api.example.com/people",
+        "https://%61pi.example.com/people",
+        "https://api.exa%6dple.com/people",
+        "https://api.exa%6Dple.com/people",
+        "https://api.example.com:/people",
+    ])
+    func equivalentSpellingIsTheSameOrigin(location: String) async throws {
+        try await withTestContainer {
+            let baseURL = #URL("https://api.example.com/")
+            let requested = #URL("https://api.example.com/users")
+            let location = try #require(URL(string: location))
+            let apiKey = try #require(HTTPField.Name("X-Api-Key"))
+            let expected: String = "key"
+            let session = URLSession.stubbed(
+                NetworkStub(requested, to: location),
+                NetworkStub(location, respond: StubbedResponse())
+            )
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, headerFields: [apiKey: expected], session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(requested).execute()
+
+            let actual = try #require(session.receivedRequests.last)
+            #expect(actual.headerFields[apiKey] == expected)
+        }
+    }
+
     @Test("A request to another server loses the modifier's credentials when redirected to the base URL's origin")
     func redirectFromAnotherServerToTheBaseDropsFields() async throws {
         try await withTestContainer {
