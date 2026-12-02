@@ -8,10 +8,11 @@ This article is a conformance matrix. Each row quotes one requirement of a stand
 holding MUST, SHOULD or MAY (or their negations and synonyms), or one ABNF rule, exactly as the
 standard writes it. Sentences are quoted whole; ABNF rules are quoted one per row, with their
 line breaks folded into single spaces and their comments left out. Where a standard states a
-rule without key words, as RFC 4291, RFC 5234 and RFC 7405 do throughout and RFC 6454 does for its
-origin algorithm, a row of kind Rule quotes the sentence or step. RFC 3986 writes its key words in
-lowercase; its section says which sentences it quotes. Rows are grouped by the section that states
-them.
+rule without key words, as RFC 4291, RFC 5234 and RFC 7405 do throughout, RFC 6454 does for its
+origin algorithm, RFC 7617 for the steps that build Basic credentials, and RFC 8187, RFC 4648 and
+RFC 5646 for parts of their encodings, a row of kind Rule quotes the sentence or step. RFC 3986
+writes its key words in lowercase; its section says which sentences it quotes. Rows are grouped by
+the section that states them.
 
 RESTService is a client, so a requirement on servers, origin servers, proxies, intermediaries or
 caches doesn't apply to it. A requirement on recipients or user agents usually does. The client is
@@ -40,7 +41,10 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 (428, 429, 431 and 511) and RFC 7725 (451). It also covers RFC 9111 (caching) and RFC 9112
 (HTTP/1.1) as far as a client sees them, and the standards the client reads URLs and field values
 with: RFC 3986 (URIs), RFC 6454 (origins), RFC 4291 (the text of an IPv6 address), and RFC 5234
-and RFC 7405 (ABNF). Its rows add up as follows, with the Missing (untested) rows counted as
+and RFC 7405 (ABNF). Last come the authentication schemes and the encodings the typed
+authentication and Link fields use: RFC 7617 (Basic), RFC 6750 (Bearer), RFC 7616 (Digest, as far
+as RFC 9110's grammar reads it), RFC 8187 (encoded parameter values), RFC 4648 (base64) and
+RFC 5646 (language tags). Its rows add up as follows, with the Missing (untested) rows counted as
 Missing:
 
 | Standard | Implemented | Not applicable | Missing | Deviates |
@@ -57,7 +61,13 @@ Missing:
 | RFC 4291 | 6 | 0 | 0 | 0 |
 | RFC 5234 | 10 | 32 | 0 | 0 |
 | RFC 7405 | 4 | 5 | 0 | 0 |
-| Total | 351 | 658 | 61 | 8 |
+| RFC 7617 | 12 | 7 | 0 | 0 |
+| RFC 6750 | 8 | 45 | 5 | 0 |
+| RFC 7616 | 1 | 25 | 0 | 1 |
+| RFC 8187 | 14 | 1 | 1 | 1 |
+| RFC 4648 | 7 | 2 | 2 | 0 |
+| RFC 5646 | 1 | 3 | 17 | 0 |
+| Total | 394 | 741 | 86 | 10 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -2690,3 +2700,398 @@ parser follows.
 | `case-insensitive-string = [ "%i" ] quoted-string` | ABNF | Not applicable | Defines how a grammar is written; the client reads no grammar. |
 | `case-sensitive-string = "%s" quoted-string` | ABNF | Not applicable | Defines how a grammar is written; the client reads no grammar. |
 | `quoted-string = DQUOTE *(%x20-21 / %x23-7E) DQUOTE` | ABNF | Not applicable | Defines how a grammar is written; the client reads no grammar. This is ABNF's own quoted string, not RFC 9110's. |
+
+## RFC 7617
+
+RFC 7617, The 'Basic' HTTP Authentication Scheme, as ``Credentials/basic(userID:password:)``
+encodes credentials, ``Credentials/userPass`` decodes them and ``Challenge`` reads a Basic
+challenge. Asking the user for a password, answering a challenge and deciding which requests carry
+credentials again are auth flows, outside the charter (N8). Besides its key-word sentences, its
+rows of kind Rule quote the steps a client takes to build credentials (§2).
+
+### §2 The 'Basic' Authentication Scheme
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The authentication parameter 'realm' is REQUIRED ([RFC7235], Section 2.2)." | REQUIRED | Not applicable | Server-only, in the challenges it sends; ``Challenge/realm`` reads it. |
+| "The authentication parameter 'charset' is OPTIONAL (see Section 2.1)." | OPTIONAL | Not applicable | Server-only, in the challenges it sends; ``Challenge/subscript(parameter:)`` reads it. |
+| "No other authentication parameters are defined -- unknown parameters MUST be ignored by recipients, and new parameters can only be defined by revising this specification." | MUST | Implemented | A Basic challenge's other parameters are read and kept, and nothing acts on them. ``Challenge``. `WWWAuthenticateTests.swift`: "A quoted-pair reads as the character after the backslash" (`Basic realm="…", r="…"`) |
+| "Note that both scheme and parameter names are matched case-insensitively." | Rule | Implemented | ``Challenge`` and ``Credentials`` compare schemes and parameter names in any case, and ``Credentials/userPass`` reads a `BASIC` scheme. `AuthorizationTests.swift`: "A Basic scheme reads in any case"; `WWWAuthenticateTests.swift`: "Schemes and parameter names read in any case, and compare case-insensitively" |
+| "For credentials, the "token68" syntax defined in Section 2.1 of [RFC7235] is used." | Rule | Implemented | ``Credentials/basic(userID:password:)`` sends the encoded user-pass as a token68. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8"; `AuthorizationTests.swift`: "A token68 parses whole, = padding included" |
+| "To receive authorization, the client" (1) "obtains the user-id and password from the user," | Rule | Not applicable | Asking the user is an auth flow, outside the charter (N8); the caller passes the user-id and password. |
+| "To receive authorization, the client" (2) "constructs the user-pass by concatenating the user-id, a single colon (":") character, and the password," | Rule | Implemented | ``Credentials/basic(userID:password:)``. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8" |
+| "To receive authorization, the client" (3) "encodes the user-pass into an octet sequence (see below for a discussion of character encoding schemes)," | Rule | Implemented | The user-pass is encoded in UTF-8, after Normalization Form C. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8"; `AuthorizationTests.swift`: "A user-id and password are encoded in Normalization Form C, as charset=UTF-8 asks" |
+| "To receive authorization, the client" (4) "and obtains the basic-credentials by encoding this octet sequence using Base64 ([RFC4648], Section 4) into a sequence of US-ASCII characters ([RFC0020])." | Rule | Implemented | Encoded with Foundation's base64, as the RFC 4648 rows say. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8"; `AuthenticationPropertyTests.swift`: "Any user-id without a colon and any password encode as Basic credentials and decode back" |
+| "For backwards compatibility reasons, this specification continues to leave the default encoding undefined, as long as it is compatible with US-ASCII (mapping any US-ASCII character to a single octet matching the US-ASCII character code)." | Rule | Implemented | UTF-8 is used for every server, and it maps each US-ASCII character to its own octet. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8" |
+| "The user-id and password MUST NOT contain any control characters (see "CTL" in Appendix B.1 of [RFC5234])." | MUST NOT | Implemented | Building credentials from a user-id or password holding one throws ``MalformedAuthentication``, and so does reading one from ``Credentials/userPass``. `AuthorizationTests.swift`: "A user-id or password holding a control character throws MalformedAuthentication"; `AuthorizationTests.swift`: "Basic credentials that don't decode to a user-pass throw MalformedAuthentication when read" |
+| "Furthermore, a user-id containing a colon character is invalid, as the first colon in a user-pass string separates user-id and password from one another; text after the first colon is part of the password." | Rule | Implemented | Building credentials from a user-id holding a colon throws ``MalformedAuthentication``; decoding ends the user-id at the first colon. `AuthorizationTests.swift`: "A user-id holding a colon throws MalformedAuthentication"; `AuthorizationTests.swift`: "Basic credentials decode back to their user-id and password, non-ASCII ones included" |
+
+### §2.1 The 'charset' auth-param
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It indicates that the server expects character data to be converted to Unicode Normalization Form C ("NFC"; see Section 3 of [RFC5198]) and to be encoded into octets using the UTF-8 character encoding scheme ([RFC3629])." | Rule | Implemented | The client always converts to NFC and encodes in UTF-8, so it meets a `charset="UTF-8"` challenge without reading it, as Appendix B.1 says of a user agent that defaults to UTF-8. `AuthorizationTests.swift`: "A user-id and password are encoded in Normalization Form C, as charset=UTF-8 asks" |
+| "For the user-id, recipients MUST support all characters defined in the "UsernameCasePreserved" profile defined in Section 3.3 of [RFC7613], with the exception of the colon (":") character." | MUST | Not applicable | Binds the server that receives the credentials. The client encodes and decodes any user-id without a colon or a control character. |
+| "For the password, recipients MUST support all characters defined in the "OpaqueString" profile defined in Section 4.2 of [RFC7613]." | MUST | Not applicable | Binds the server that receives the credentials. The client encodes and decodes any password without a control character. |
+
+### §2.2 Reusing Credentials
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client SHOULD assume that resources identified by URIs with a prefix-match of the authentication scope are also within the protection space specified by the realm value of that authenticated request." | SHOULD | Not applicable | Deciding which requests carry credentials after a challenge is an auth flow, outside the charter (N8); the caller attaches them. |
+| "A client MAY preemptively send the corresponding Authorization header field with requests for resources in that space without receipt of another challenge from the server." | MAY | Implemented | Configured header fields, an `Authorization` among them, go to every request for the base URL's origin without a challenge. ``RESTServiceConfiguration/headerFields``. `RESTServiceConfigurationTests.swift`: "An absolute URL to the base URL's origin, its default port written out and its host in capitals, gets the configured header fields" |
+| "Similarly, when a client sends a request to a proxy, it MAY reuse a user-id and password in the Proxy-Authorization header field without receiving another challenge from the proxy server." | MAY | Implemented | A request modifier or the configured header fields send a ``ProxyAuthorization`` on any request without a challenge. `AuthorizationTests.swift`: "Proxy-Authorization is sent under its own name, in the same form" |
+
+### §4 Security Considerations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Because Basic authentication involves the cleartext transmission of passwords, it SHOULD NOT be used (without enhancements such as HTTPS [RFC2818]) to protect sensitive or valuable information." | SHOULD NOT | Not applicable | Binds the service that chooses Basic for information it judges sensitive; the caller picks the scheme of the URLs it sends credentials to. |
+
+## RFC 6750
+
+RFC 6750, The OAuth 2.0 Authorization Framework: Bearer Token Usage, as ``Credentials/bearer(_:)``
+sends a token in an `Authorization` field and ``Challenge`` reads a Bearer challenge's attributes.
+Obtaining, refreshing and storing tokens is OAuth's flow, outside the charter (N8). Its rules for
+resource servers, authorization servers and token issuers don't bind the client; their rows say
+where the client reads what those send.
+
+### §2 Authenticated Requests
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Clients MUST NOT use more than one method to transmit the token in each request." | MUST NOT | Implemented | The client sends a token only in the `Authorization` field the caller sets with ``Credentials/bearer(_:)``, and adds no `access_token` to a body or a query. `AuthorizationTests.swift`: "A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>" |
+
+### §2.1 Authorization Request Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `b64token = 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" ) *"="` | ABNF | Implemented | `HeaderFields/Parsing/Token68.swift`, the same rule as RFC 9110's token68. `AuthorizationTests.swift`: "Bearer credentials hold the token as their token68, padding included"; `AuthorizationTests.swift`: "A token that is not a b64token throws MalformedAuthentication" |
+| `credentials = "Bearer" 1*SP b64token` | ABNF | Implemented | ``Credentials/bearer(_:)``; a parsed `Bearer` matches in any case, as RFC 5234 §2.3 reads a literal. `AuthorizationTests.swift`: "Bearer credentials hold the token as their token68, padding included"; `AuthorizationTests.swift`: "A scheme compares case-insensitively, a token68 exactly" |
+| "Clients SHOULD make authenticated requests with a bearer token using the "Authorization" request header field with the "Bearer" HTTP authorization scheme." | SHOULD | Implemented | ``Credentials/bearer(_:)`` in an ``Authorization`` is the one way the client sends a token. `AuthorizationTests.swift`: "A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>" |
+| "Resource servers MUST support this method." | MUST | Not applicable | Server-only. |
+
+### §2.2 Form-Encoded Body Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The client MUST NOT use this method unless all of the following conditions are met:" | MUST NOT | Implemented | The client never sends a token in a body. `AuthorizationTests.swift`: "A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>" |
+| "The content to be encoded in the entity-body MUST consist entirely of ASCII [USASCII] characters." | MUST | Not applicable | Binds a client that sends the token in a form-encoded body, which this client never does. |
+| "In particular, this means that the "GET" method MUST NOT be used." | MUST NOT | Not applicable | Binds a client that sends the token in a form-encoded body, which this client never does. |
+| "The entity-body MAY include other request-specific parameters, in which case the "access_token" parameter MUST be properly separated from the request-specific parameters using "&" character(s) (ASCII code 38)." | MAY, MUST | Not applicable | Binds a client that sends the token in a form-encoded body, which this client never does. |
+| "The "application/x-www-form-urlencoded" method SHOULD NOT be used except in application contexts where participating browsers do not have access to the "Authorization" request header field." | SHOULD NOT | Implemented | The client never sends a token in a body. `AuthorizationTests.swift`: "A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>" |
+| "Resource servers MAY support this method." | MAY | Not applicable | Server-only. |
+
+### §2.3 URI Query Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The HTTP request URI query can include other request-specific parameters, in which case the "access_token" parameter MUST be properly separated from the request-specific parameters using "&" character(s) (ASCII code 38)." | MUST | Not applicable | Binds a client that sends the token in the query, which this client never does. |
+| "Clients using the URI Query Parameter method SHOULD also send a Cache-Control header containing the "no-store" option." | SHOULD | Not applicable | Binds a client that sends the token in the query, which this client never does. |
+| "Server success (2XX status) responses to these requests SHOULD contain a Cache-Control header with the "private" option." | SHOULD | Not applicable | Server-only. |
+| "Because of the security weaknesses associated with the URI method (see Section 5), including the high likelihood that the URL containing the access token will be logged, it SHOULD NOT be used unless it is impossible to transport the access token in the "Authorization" request header field or the HTTP request entity-body." | SHOULD NOT | Implemented | The client never adds a token to a URL. `AuthorizationTests.swift`: "A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>" |
+| "Resource servers MAY support this method." | MAY | Not applicable | Server-only. |
+
+### §3 The WWW-Authenticate Response Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the protected resource request does not include authentication credentials or does not contain an access token that enables access to the protected resource, the resource server MUST include the HTTP "WWW-Authenticate" response header field; it MAY include it in response to other conditions as well." | MUST, MAY | Not applicable | Server-only; a 401's challenges reach the caller on ``HTTPClientError/unauthorized``. |
+| "All challenges defined by this specification MUST use the auth-scheme value "Bearer"." | MUST | Not applicable | Server-only; ``Challenge/scheme`` reads it, compared in any case. |
+| "This scheme MUST be followed by one or more auth-param values." | MUST | Not applicable | Server-only. |
+| "Other auth-param attributes MAY be used as well." | MAY | Not applicable | Server-only; ``Challenge/parameters`` keeps every parameter. |
+| "A "realm" attribute MAY be included to indicate the scope of protection in the manner described in HTTP/1.1 [RFC2617]." | MAY | Not applicable | Server-only; ``Challenge/realm`` reads it. `WWWAuthenticateTests.swift`: "RFC 6750 §3's Bearer challenge reads its realm, error and error_description" |
+| "The "realm" attribute MUST NOT appear more than once." | MUST NOT | Not applicable | Server-only; a challenge naming a parameter twice throws ``MalformedAuthentication``, as RFC 9110 §11.2's row says. |
+| "Use of the "scope" attribute is OPTIONAL." | OPTIONAL | Not applicable | Server-only; ``Challenge/subscript(parameter:)`` reads it. `WWWAuthenticateTests.swift`: "RFC 6750 §3's Bearer challenge reads its realm, error and error_description" |
+| "The "scope" attribute MUST NOT appear more than once." | MUST NOT | Not applicable | Server-only; a challenge naming a parameter twice throws ``MalformedAuthentication``, as RFC 9110 §11.2's row says. |
+| "If the protected resource request included an access token and failed authentication, the resource server SHOULD include the "error" attribute to provide the client with the reason why the access request was declined." | SHOULD | Not applicable | Server-only; ``Challenge/subscript(parameter:)`` reads it. `WWWAuthenticateTests.swift`: "RFC 6750 §3's Bearer challenge reads its realm, error and error_description" |
+| "In addition, the resource server MAY include the "error_description" attribute to provide developers a human-readable explanation that is not meant to be displayed to end-users." | MAY | Not applicable | Server-only; ``Challenge/subscript(parameter:)`` reads it. `WWWAuthenticateTests.swift`: "RFC 6750 §3's Bearer challenge reads its realm, error and error_description" |
+| "It also MAY include the "error_uri" attribute with an absolute URI identifying a human-readable web page explaining the error." | MAY | Not applicable | Server-only; ``Challenge/subscript(parameter:)`` reads it as text. |
+| "The "error", "error_description", and "error_uri" attributes MUST NOT appear more than once." | MUST NOT | Not applicable | Server-only; a challenge naming a parameter twice throws ``MalformedAuthentication``, as RFC 9110 §11.2's row says. |
+| "Values for the "scope" attribute (specified in Appendix A.4 of [RFC6749]) MUST NOT include characters outside the set %x21 / %x23-5B / %x5D-7E for representing scope values and %x20 for delimiters between scope values." | MUST NOT | Not applicable | Server-only; the client reads any value a quoted-string can hold. |
+| "Values for the "error" and "error_description" attributes (specified in Appendixes A.7 and A.8 of [RFC6749]) MUST NOT include characters outside the set %x20-21 / %x23-5B / %x5D-7E." | MUST NOT | Not applicable | Server-only; the client reads any value a quoted-string can hold. |
+| "Values for the "error_uri" attribute (specified in Appendix A.9 of [RFC6749]) MUST conform to the URI-reference syntax and thus MUST NOT include characters outside the set %x21 / %x23-5B / %x5D-7E." | MUST, MUST NOT | Not applicable | Server-only; the client reads any value a quoted-string can hold. |
+
+### §3.1 Error Codes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The resource server SHOULD respond with the HTTP 400 (Bad Request) status code." | SHOULD | Not applicable | Server-only. |
+| "The resource SHOULD respond with the HTTP 401 (Unauthorized) status code." | SHOULD | Not applicable | Server-only. |
+| "The client MAY request a new access token and retry the protected resource request." | MAY | Not applicable | Requesting a new token and retrying is an auth flow, outside the charter (N8); a 401 throws ``HTTPClientError/unauthorized`` carrying its challenges, where an auth layer reads `error="invalid_token"`. |
+| "The resource server SHOULD respond with the HTTP 403 (Forbidden) status code and MAY include the "scope" attribute with the scope necessary to access the protected resource." | SHOULD, MAY | Not applicable | Server-only. |
+| "If the request lacks any authentication information (e.g., the client was unaware that authentication is necessary or attempted using an unsupported authentication method), the resource server SHOULD NOT include an error code or other error information." | SHOULD NOT | Not applicable | Server-only. |
+
+### §5.2 Threat Mitigation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Such references MUST be infeasible for an attacker to guess; using a reference may require an extra interaction between a server and the token issuer to resolve the reference to the authorization information." | MUST | Not applicable | Binds the token's issuer. |
+| "The token integrity protection MUST be sufficient to prevent the token from being modified." | MUST | Not applicable | Binds the token's issuer. |
+| "Restricting the use of the token to a specific scope is also RECOMMENDED." | RECOMMENDED | Not applicable | Binds the token's issuer. |
+| "The authorization server MUST implement TLS." | MUST | Not applicable | Binds the authorization server. |
+| "To protect against token disclosure, confidentiality protection MUST be applied using TLS [RFC5246] with a ciphersuite that provides confidentiality and integrity protection." | MUST | Missing | A request carrying Bearer credentials goes to an `http` URL as readily as to an `https` one. The ciphersuite is the transport's TLS stack (N3). REST-121 |
+| "For those cases where the client is prevented from observing the contents of the token, token encryption MUST be applied in addition to the usage of TLS protection." | MUST | Not applicable | Binds the token's issuer; the client sends the token the caller gives it. |
+| "As a further defense against token disclosure, the client MUST validate the TLS certificate chain when making requests to protected resources, including checking the Certificate Revocation List (CRL) [RFC5280]." | MUST | Not applicable | Certificate verification is the transport's TLS stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "Therefore, bearer tokens MUST NOT be stored in cookies that can be sent in the clear." | MUST NOT | Not applicable | Storing tokens is outside the charter (N8); the client stores none. |
+| "In such deployments, sufficient measures MUST be employed to ensure confidentiality of the token between the front-end and back-end servers; encryption of the token is one such possible measure." | MUST | Not applicable | Server-only. |
+| "To deal with token capture and replay, the following recommendations are made: First, the lifetime of the token MUST be limited; one means of achieving this is by putting a validity time field inside the protected part of the token." | MUST | Not applicable | Binds the token's issuer. |
+| "Second, confidentiality protection of the exchanges between the client and the authorization server and between the client and the resource server MUST be applied." | MUST | Missing | Exchanges with the authorization server are OAuth's flow (N8). A request carrying Bearer credentials goes to a resource server's `http` URL as readily as to an `https` one. REST-121 |
+| "Furthermore, when presenting the token to a resource server, the client MUST verify the identity of that resource server, as per Section 3.1 of "HTTP Over TLS" [RFC2818]." | MUST | Not applicable | Certificate verification is the transport's TLS stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "Note that the client MUST validate the TLS certificate chain when making these requests to protected resources." | MUST | Not applicable | Certificate verification is the transport's TLS stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+
+### §5.3 Summary of Recommendations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Client implementations MUST ensure that bearer tokens are not leaked to unintended parties, as they will be able to use them to gain access to protected resources." | MUST | Missing (untested) | Credentials print as their scheme alone, configured header fields go only to the base URL's origin, and the URLSession transport drops `Authorization` on a redirect to another origin. `AuthorizationTests.swift`: "Printing credentials, or a field holding them, names the scheme and never the token"; `RESTServiceConfigurationTests.swift`: "An absolute URL to another origin than the base URL's gets none of the configured header fields"; `RESTServiceRedirectTests.swift`: "A redirect to another origin carries none of the configured header fields and no Cookie, Authorization or Proxy-Authorization". No test pins what the AsyncHTTPClient transport sends across an origin change. REST-109 |
+| "The client MUST validate the TLS certificate chain when making requests to protected resources." | MUST | Not applicable | Certificate verification is the transport's TLS stack, configured on the caller's `URLSession` or `HTTPClient` (N3). |
+| "Clients MUST always use TLS [RFC5246] (https) or equivalent transport security when making requests with bearer tokens." | MUST | Missing | A request carrying Bearer credentials goes to an `http` URL as readily as to an `https` one. REST-121 |
+| "Implementations MUST NOT store bearer tokens within cookies that can be sent in the clear (which is the default transmission mode for cookies)." | MUST NOT | Not applicable | Storing tokens is outside the charter (N8); the client stores none. |
+| "Implementations that do store bearer tokens in cookies MUST take precautions against cross-site request forgery." | MUST | Not applicable | Storing tokens is outside the charter (N8); the client stores none. |
+| "Token servers SHOULD issue short-lived (one hour or less) bearer tokens, particularly when issuing tokens to clients that run within a web browser or other environments where information leakage may occur." | SHOULD | Not applicable | Binds the token's issuer. |
+| "Token servers SHOULD issue bearer tokens that contain an audience restriction, scoping their use to the intended relying party or set of relying parties." | SHOULD | Not applicable | Binds the token's issuer. |
+| "Bearer tokens SHOULD NOT be passed in page URLs (for example, as query string parameters)." | SHOULD NOT | Implemented | The client never adds a token to a URL. `AuthorizationTests.swift`: "A request modifier setting Bearer credentials sends exactly Authorization: Bearer <token>" |
+| "Instead, bearer tokens SHOULD be passed in HTTP message headers or message bodies for which confidentiality measures are taken." | SHOULD | Missing | The token goes in the `Authorization` field, but over `http` as readily as `https`. REST-121 |
+
+## RFC 7616
+
+RFC 7616, HTTP Digest Access Authentication, only as RFC 9110 §11's grammar reads and writes it: a
+Digest challenge parses into a ``Challenge`` and its parameters, an `Authentication-Info` into an
+``AuthenticationInfo``, and ``Credentials/init(scheme:parameters:)`` sends Digest credentials a
+caller has computed. Computing them (hashing, nonces, nonce counts and username hashing) and
+choosing among challenges are an auth flow, left to a library built on RESTService (D9) and
+outside the charter (N8). Its rows quote the sentences that bind a client or a sender of
+credentials; those that bind only servers, proxies and the hash algorithm registry are left out.
+
+### §3.2 Representation of Digest Values
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "To maintain backwards compatibility with [RFC2617], the MD5 algorithm is still supported but NOT RECOMMENDED." | NOT RECOMMENDED | Not applicable | Computing a digest is an auth flow, outside the charter (N8, D9). |
+
+### §3.3 The WWW-Authenticate Response Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The client can use this list to determine the set of URIs for which the same authentication information may be sent: any URI that has a URI in this list as a prefix (after both have been made absolute) MAY be assumed to be in the same protection space." | MAY | Not applicable | Deciding which requests carry credentials is an auth flow, outside the charter (N8, D9); ``Challenge/subscript(parameter:)`` reads `domain`. |
+| "If this parameter is omitted or its value is empty, the client SHOULD assume that the protection space consists of all URIs on the web-origin." | SHOULD | Not applicable | Deciding which requests carry credentials is an auth flow, outside the charter (N8, D9). |
+| "This parameter is not meaningful in Proxy-Authenticate header fields, for which the protection space is always the entire proxy; if present, it MUST be ignored." | MUST | Not applicable | Interpreting a Digest challenge is an auth flow, outside the charter (N8, D9); the client reads every parameter and acts on none. |
+| "A string of data, specified by the server, that SHOULD be returned by the client unchanged in the Authorization header field of subsequent requests with URIs in the same protection space." | SHOULD | Not applicable | Said of `opaque`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "If stale is false, or anything other than true, or the stale parameter is not present, the username and/or password are invalid, and new values MUST be obtained." | MUST | Not applicable | Obtaining credentials is an auth flow, outside the charter (N8, D9). |
+| "If the algorithm is not understood, the challenge SHOULD be ignored (and a different one used, if there is more than one)." | SHOULD | Not applicable | Choosing a challenge is an auth flow, outside the charter (N8, D9); ``WWWAuthenticate/challenges`` keeps them all, in order. |
+| "This parameter MUST be used by all implementations." | MUST | Not applicable | Said of `qop`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "Unrecognized options MUST be ignored." | MUST | Not applicable | Said of `qop`'s options. Interpreting a Digest challenge is an auth flow, outside the charter (N8, D9). |
+
+### §3.4 The Authorization Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Its value MUST be one of the alternatives the server indicated it supports in the WWW-Authenticate header field." | MUST | Not applicable | Said of `qop`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "This parameter MUST be used by all implementations." | MUST | Not applicable | Said of `cnonce`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "This parameter MUST be used by all implementations." | MUST | Not applicable | Said of `nc`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "This OPTIONAL parameter is used by the client to indicate that the username has been hashed." | OPTIONAL | Not applicable | Said of `userhash`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "For historical reasons, a sender MUST only generate the quoted string syntax for the following parameters: username, realm, nonce, uri, response, cnonce, and opaque." | MUST | Deviates | ``Credentials/init(scheme:parameters:)`` serializes every parameter but `realm` as a token when its value is one, so a hexadecimal `nonce`, `cnonce` or `response`, or a `username` such as `Mufasa`, goes out unquoted. `AuthorizationTests.swift`: "Parameters serialize as tokens when they are, quoted otherwise, and a realm always quoted". REST-122 |
+| "For historical reasons, a sender MUST NOT generate the quoted string syntax for the following parameters: algorithm, qop, and nc." | MUST NOT | Implemented | Their values are tokens, and a parameter whose value is a token is serialized as one. ``AuthenticationParameter``. `AuthorizationTests.swift`: "Parameters serialize as tokens when they are, quoted otherwise, and a realm always quoted" |
+
+### §3.4.4 Username Hashing
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the client supports the userhash parameter, and the userhash parameter value in the WWW-Authentication header field is set to "true", then the client MUST calculate a hash of the username after any other hash calculation and include the userhash parameter with the value of "true" in the Authorization header field." | MUST | Not applicable | Computing a digest is an auth flow, outside the charter (N8, D9). |
+
+### §3.4.6 Various Considerations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "This MAY be "*", an "absolute-URI", or an "absolute-path" as specified in Section 2.7 of [RFC7230], but it MUST agree with the request-target." | MAY, MUST | Not applicable | Said of `uri`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+| "In particular, it MUST be an "absolute-URI" if the request-target is an "absolute-URI"." | MUST | Not applicable | Said of `uri`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+
+### §3.5 The Authentication-Info and Proxy-Authentication-Info Header Fields
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the nextnonce field is present, the client SHOULD use it when constructing the Authorization header field for its next request." | SHOULD | Not applicable | Building Digest credentials is an auth flow, outside the charter (N8, D9); ``AuthenticationInfo`` reads `nextnonce`. |
+| "For historical reasons, the nc value MUST be exactly 8 hexadecimal digits." | MUST | Not applicable | Building Digest credentials is an auth flow, outside the charter (N8, D9). |
+
+### §3.6 Digest Operation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client SHOULD remember the username, password, nonce, nonce count, and opaque values associated with an authentication session to use to construct the Authorization header field in future requests within that protection space." | SHOULD | Not applicable | Storing credentials is outside the charter (N8, D9). |
+| "The Authorization header field MAY be included preemptively; doing so improves server efficiency and avoids extra round trips for authentication challenges." | MAY | Not applicable | A Digest response is computed for each request, an auth flow outside the charter (N8, D9). |
+
+### §3.7 Security Protocol Negotiation
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When the client receives the first challenge, it SHOULD use the first challenge it supports, unless a local policy dictates otherwise." | SHOULD | Not applicable | Choosing a challenge is an auth flow, outside the charter (N8, D9); ``WWWAuthenticate/challenges`` keeps them all, in order. |
+
+### §3.8 Proxy-Authenticate and Proxy-Authorization
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The client/proxy MUST then reissue the request with a Proxy-Authorization header field, with parameters as specified for the Authorization header field in Section 3.4 above." | MUST | Not applicable | Repeating a request with credentials is an auth flow, outside the charter (N8); a 407 throws ``HTTPClientError/proxyAuthenticationRequired`` carrying its challenges. |
+
+### §5.1 Limitations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If Digest Authentication is being used, it SHOULD be over a secure channel like HTTPS [RFC2818]." | SHOULD | Not applicable | Binds the service that chooses Digest; the caller picks the scheme of the URLs it sends credentials to. |
+
+### §5.6 Weakness Created by Multiple Authentication Schemes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A user agent MUST choose to use the strongest auth-scheme it understands and request credentials from the user based upon that challenge." | MUST | Not applicable | Choosing a challenge and asking for credentials are an auth flow, outside the charter (N8); ``WWWAuthenticate/challenges`` keeps every challenge for an auth layer to choose from. |
+
+### §5.8 Man-in-the-Middle Attacks
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "For this reason, the client SHOULD always use the strongest scheme that it understands from the choices offered." | SHOULD | Not applicable | Choosing a challenge is an auth flow, outside the charter (N8); ``WWWAuthenticate/challenges`` keeps every challenge for an auth layer to choose from. |
+
+## RFC 8187
+
+RFC 8187, Indicating Character Encoding and Language for HTTP Header Field Parameters, as
+``WebLink/title`` decodes a Link's `title*` (RFC 8288 §3.4.1), the one ext-value the client reads.
+A `title*` that can't be decoded gives way to `title`, as RFC 8288 §3.4.2 allows. Digest's
+`username*` (RFC 7616 §3.4) is part of computed credentials, outside the charter (N8). Its rows of
+kind Rule quote what a recipient follows.
+
+### §3.2 Parameter Value Character Encoding and Language Information
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Thus, recipients implementing this specification MUST support the "UTF-8" character encoding [RFC3629]." | MUST | Implemented | `HeaderFields/Links/WebLink.swift`. `WebLinksTests.swift`: "title* is decoded from RFC 8187's encoding, as RFC 8288 §3.5's example has it"; `WebLinksTests.swift`: "title* wins over title, in either order" |
+
+### §3.2.1 Definition
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `ext-value = charset "'" [ language ] "'" value-chars` | ABNF | Implemented | `HeaderFields/Links/WebLink.swift`. `WebLinksTests.swift`: "title* is decoded from RFC 8187's encoding, as RFC 8288 §3.5's example has it"; `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| `charset = "UTF-8" / mime-charset` | ABNF | Implemented | `UTF-8` in any case is decoded; any other charset gives way to `title`. `WebLinksTests.swift`: "title* wins over title, in either order"; `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| `mime-charset = 1*mime-charsetc` | ABNF | Implemented | Extension character encodings are reserved for future use (§3.2.1), so a `title*` in one, such as `ISO-8859-1`, gives way to `title`. `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| mime-charsetc = ALPHA / DIGIT / "\!" / "\#" / "$" / "%" / "\&" / "+" / "-" / "^" / "\_" / "\`" / "{" / "}" / "~" | ABNF | Implemented | The charset runs to the first `'`, and any but `UTF-8` gives way to `title`. `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| `language = <Language-Tag, see [RFC5646], Section 2.1>` | ABNF | Missing | The language is skipped as any run of letters, digits and `-`, so a `title*` whose language is `a--b` or `abcdefghi` is decoded; one holding `_` gives way to `title`. See the RFC 5646 rows. REST-124 |
+| `value-chars = *( pct-encoded / attr-char )` | ABNF | Implemented | `HeaderFields/Links/WebLink.swift`. `WebLinksTests.swift`: "title* is decoded from RFC 8187's encoding, as RFC 8288 §3.5's example has it"; `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| `pct-encoded = "%" HEXDIG HEXDIG` | ABNF | Implemented | A `%` without two hexadecimal digits after it gives way to `title`. `WebLinksTests.swift`: "title* is decoded from RFC 8187's encoding, as RFC 8288 §3.5's example has it"; `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| attr-char = ALPHA / DIGIT / "\!" / "\#" / "$" / "\&" / "+" / "-" / "." / "^" / "\_" / "\`" / "\|" / "~" | ABNF | Implemented | A token character other than `*`, `'` and `%`; a `*` in the value gives way to `title`. `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| "The value part of an extended parameter (ext-value) is a token that consists of three parts:" (1) "the REQUIRED character encoding name (charset)," | REQUIRED | Implemented | A `title*` without one, such as `''a`, gives way to `title`. `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| "The value part of an extended parameter (ext-value) is a token that consists of three parts:" (2) "the OPTIONAL language information (language), and" | OPTIONAL | Implemented | A `title*` is decoded with a language or without one. `WebLinksTests.swift`: "title* is decoded from RFC 8187's encoding, as RFC 8288 §3.5's example has it"; `WebLinksTests.swift`: "title* wins over title, in either order" |
+| "Note that both character encoding names and language tags are restricted to the US-ASCII coded character set and are matched case-insensitively (see Section 2.3 of [RFC2978] and Section 2.1.1 of [RFC5646])." | Rule | Implemented | The charset is compared in any case, so `utf-8` is `UTF-8`; the language is never compared. `WebLinksTests.swift`: "title* wins over title, in either order" |
+| "Producers MUST use the "UTF-8" ([RFC3629]) character encoding." | MUST | Not applicable | Binds producers; the client generates no ext-value, and serializes a `title*` it read as it was received. |
+| "Note: Recipients should be prepared to handle encoding errors, such as malformed or incomplete percent escape sequences, or non-decodable octet sequences, in a robust manner." | Rule | Implemented | A `title*` that can't be decoded is ignored, the first strategy the note lists, and `title` is used. `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+
+### §3.2.2 Historical Notes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "For backwards compatibility with RFC 2231, the encoding defined by this specification deviates from common parameter syntax in that the quoted-string notation is not allowed." | Rule | Deviates | A `title*` sent as a quoted-string is unquoted and then decoded, as RFC 8288 Appendix B.3's non-normative algorithm does; no test pins it. `HeaderFields/Links/WebLinks.swift`. REST-123 |
+
+### §3.2.3 Examples
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Also note that HEXDIG allows both lowercase and uppercase characters, so recipients must understand both, and that the language information is optional, while the character encoding is not." | Rule | Implemented | `%c3%a4` and `%C2%A3` both decode. `WebLinksTests.swift`: "title* is decoded from RFC 8187's encoding, as RFC 8288 §3.5's example has it"; `WebLinksTests.swift`: "title* wins over title, in either order" |
+
+### §4.2 Error Handling
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "This specification suggests that a parameter using the extended syntax takes precedence." | Rule | Implemented | ``WebLink/title`` prefers a decoded `title*` to `title`, in either order. `WebLinksTests.swift`: "title* wins over title, in either order" |
+
+## RFC 4648
+
+RFC 4648, The Base16, Base32, and Base64 Data Encodings, as Basic credentials use base64 (§4):
+``Credentials/basic(userID:password:)`` encodes with Foundation's `base64EncodedString()` and
+``Credentials/userPass`` decodes with `Data(base64Encoded:)`, given no options. A token68 holds the
+characters of both base64 and base64url (§5) and is sent as written; the client decodes no other
+token68. Base32 and base16 (§§6–8) aren't used. Besides its key-word sentences, its rows of kind
+Rule quote the encoding steps of §4 and §5.
+
+### §3.1 Line Feeds in Encoded Data
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Implementations MUST NOT add line feeds to base-encoded data unless the specification referring to this document explicitly directs base encoders to add line feeds after a specific number of characters." | MUST NOT | Missing (untested) | `base64EncodedString()` is called with no line-length option, so it adds no line feeds. No test encodes a user-pass long enough to reach 64 characters of base64. REST-125 |
+
+### §3.2 Padding of Encoded Data
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Implementations MUST include appropriate pad characters at the end of encoded data unless the specification referring to this document explicitly states otherwise." | MUST | Implemented | `Aladdin:open sesame` encodes to `QWxhZGRpbjpvcGVuIHNlc2FtZQ==`. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8" |
+
+### §3.3 Interpretation of Non-Alphabet Characters in Encoded Data
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Implementations MUST reject the encoded data if it contains characters outside the base alphabet when interpreting base-encoded data, unless the specification referring to this document explicitly states otherwise." | MUST | Implemented | `Data(base64Encoded:)` without `ignoreUnknownCharacters` refuses `-` and `.`, which a token68 may hold, so ``Credentials/userPass`` throws ``MalformedAuthentication``. `AuthorizationTests.swift`: "Basic credentials that don't decode to a user-pass throw MalformedAuthentication when read" |
+| "Furthermore, such specifications MAY ignore the pad character, "=", treating it as non-alphabet data, if it is present before the end of the encoded data." | MAY | Not applicable | Binds the authors of specifications that use base64. |
+| "If more than the allowed number of pad characters is found at the end of the string (e.g., a base 64 string terminated with "==="), the excess pad characters MAY also be ignored." | MAY | Not applicable | Binds the authors of specifications that use base64, as the sentence before it does; RFC 7617 states no such exception. |
+
+### §3.5 Canonical Encoding
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "These pad bits MUST be set to zero by conforming encoders, which is described in the descriptions on padding below." | MUST | Implemented | `test:123£` encodes to `dGVzdDoxMjPCow==`, whose `w` ends in four zero bits. `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8" |
+| "In some environments, the alteration is critical and therefore decoders MAY chose to reject an encoding if the pad bits have not been set to zero." | MAY | Missing (untested) | ``Credentials/userPass`` leaves the choice to `Data(base64Encoded:)`, and no test pins which it makes on macOS or Linux. REST-125 |
+
+### §4 Base 64 Encoding
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Each 6-bit group is used as an index into an array of 64 printable characters." | Rule | Implemented | `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8"; `AuthenticationPropertyTests.swift`: "Any user-id without a colon and any password encode as Basic credentials and decode back" |
+| "When fewer than 24 input bits are available in an input group, bits with value zero are added (on the right) to form an integral number of 6-bit groups." | Rule | Implemented | `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8" |
+| "Padding at the end of the data is performed using the '=' character." | Rule | Implemented | `AuthorizationTests.swift`: "Basic credentials encode RFC 7617's examples, ASCII and UTF-8"; `AuthorizationTests.swift`: "A token68 parses whole, = padding included" |
+
+### §5 Base 64 Encoding with URL and Filename Safe Alphabet
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "This encoding is technically identical to the previous one, except for the 62:nd and 63:rd alphabet character, as indicated in Table 2." | Rule | Implemented | A token68 holds `-` and `_` as well as `+` and `/`, so a Bearer token in either alphabet is sent as written; Basic decodes base64 alone and refuses `-`. `AuthorizationTests.swift`: "Bearer credentials hold the token as their token68, padding included"; `AuthorizationTests.swift`: "Basic credentials that don't decode to a user-pass throw MalformedAuthentication when read" |
+
+## RFC 5646
+
+RFC 5646, Tags for Identifying Languages, only for the language an RFC 8187 ext-value carries:
+its well-formedness (§2.1, §2.2.9) and case (§2.1.1), which a recipient can check without the
+registry. The client skips a `title*`'s language and doesn't return it. The rest of RFC 5646 (the
+IANA Language Subtag Registry, valid tags, and choosing, extending and matching tags) binds the
+registry and those who assign tags, so it doesn't apply. A `Content-Language` field's tags are
+RFC 9110 §8.5's rows.
+
+### §2.1 Syntax
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Language-Tag = langtag / privateuse / grandfathered` | ABNF | Missing | A `title*`'s language is skipped as any run of letters, digits and `-`, unchecked against this rule. REST-124 |
+| `langtag = language ["-" script] ["-" region] *("-" variant) *("-" extension) ["-" privateuse]` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `language = 2*3ALPHA ["-" extlang] / 4ALPHA / 5*8ALPHA` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `extlang = 3ALPHA *2("-" 3ALPHA)` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `script = 4ALPHA` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `region = 2ALPHA / 3DIGIT` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `variant = 5*8alphanum / (DIGIT 3alphanum)` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `extension = singleton 1*("-" (2*8alphanum))` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `singleton = DIGIT / %x41-57 / %x59-5A / %x61-77 / %x79-7A` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `privateuse = "x" 1*("-" (1*8alphanum))` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `grandfathered = irregular / regular` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `irregular = "en-GB-oed" / "i-ami" / "i-bnn" / "i-default" / "i-enochian" / "i-hak" / "i-klingon" / "i-lux" / "i-mingo" / "i-navajo" / "i-pwn" / "i-tao" / "i-tay" / "i-tsu" / "sgn-BE-FR" / "sgn-BE-NL" / "sgn-CH-DE"` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `regular = "art-lojban" / "cel-gaulish" / "no-bok" / "no-nyn" / "zh-guoyu" / "zh-hakka" / "zh-min" / "zh-min-nan" / "zh-xiang"` | ABNF | Missing | Unchecked, as for `Language-Tag`. REST-124 |
+| `alphanum = (ALPHA / DIGIT)` | ABNF | Implemented | A language holds only letters and digits between its hyphens; `e_n` gives way to `title`. `HeaderFields/Links/WebLink.swift`. `WebLinksTests.swift`: "A title* that can't be decoded falls back to title" |
+| "All subtags have a maximum length of eight characters." | Rule | Missing | A `title*` whose language has a subtag of nine letters or more is decoded. REST-124 |
+| "Whitespace is not permitted in a language tag." | Rule | Missing (untested) | A space or tab isn't a language character, so a `title*` whose language holds one gives way to `title`; only a quoted-string `title*` can carry one, and no test sends it. REST-124 |
+| "Language tags MAY be used in documents and applications that use other encodings, so long as these encompass the relevant part of the US-ASCII repertoire." | MAY | Not applicable | Binds documents and applications that choose an encoding; RFC 8187 restricts a tag to US-ASCII. |
+
+### §2.1.1 Formatting of Language Tags
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "At all times, language tags and their subtags, including private use and extensions, are to be treated as case insensitive: there exist conventions for the capitalization of some of the subtags, but these MUST NOT be taken to carry meaning." | MUST NOT | Missing (untested) | The language is skipped in any case and nothing reads it, but no test sends one in capitals. REST-124 |
+| "The format of subtags in the registry is RECOMMENDED as the form to use in language tags." | RECOMMENDED | Not applicable | Binds those who write tags; the client writes none. |
+| "Implementers SHOULD specify a locale-neutral casing operation to ensure that case folding of subtags does not produce this value, which is illegal in language tags." | SHOULD | Not applicable | Binds implementations that fold a tag's case; the client folds none. |
+
+### §2.2.9 Classes of Conformance
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A tag is considered "well-formed" if it conforms to the ABNF (Section 2.1)." | Rule | Missing | A `title*`'s language isn't checked for well-formedness. REST-124 |
