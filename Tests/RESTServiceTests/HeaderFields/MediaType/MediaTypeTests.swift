@@ -78,6 +78,24 @@ struct MediaTypeTests {
         #expect(actual.parameters.map(\.value) == [token])
     }
 
+    // RFC 6838 §4.2: restricted-name = restricted-name-first *126restricted-name-chars, so a name
+    // runs to 127 characters, every restricted-name-char among them.
+    @Test("A 127-character type, subtype and parameter name, using every restricted-name-char, parse and are sent back unchanged (RFC 6838 §4.2)")
+    func longestRestrictedNames() throws {
+        let restrictedNameChars = Array("abcxyzABCXYZ0189!#$&-^_.+")
+        let longest = "a" + String((0 ..< 126).map { restrictedNameChars[$0 % restrictedNameChars.count] })
+        let expectedLength: Int = 127
+        let expectedFieldValue: String = "\(longest)/\(longest);\(longest)=v"
+
+        let actual = try MediaType(expectedFieldValue)
+
+        #expect(longest.count == expectedLength)
+        #expect(actual.type == longest)
+        #expect(actual.subtype == longest)
+        #expect(actual.parameters.map(\.name) == [longest])
+        #expect(actual.fieldValue == expectedFieldValue)
+    }
+
     @Test("A one-character type, subtype, name and value parse")
     func oneCharacterTokens() throws {
         let expected = try MediaType(type: "a", subtype: "b", parameters: [MediaType.Parameter(name: "c", value: "d")])

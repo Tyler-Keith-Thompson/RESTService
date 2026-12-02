@@ -73,7 +73,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8187 | 14 | 1 | 1 | 1 |
 | RFC 4648 | 9 | 2 | 0 | 0 |
 | RFC 5646 | 1 | 3 | 17 | 0 |
-| RFC 6838 | 12 | 60 | 1 | 0 |
+| RFC 6838 | 13 | 60 | 0 | 0 |
 | RFC 6839 | 2 | 17 | 0 | 0 |
 | RFC 2045 | 16 | 5 | 0 | 0 |
 | RFC 2046 | 5 | 6 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 174 | 39 | 48 | 2 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 746 | 960 | 136 | 11 |
+| Total | 747 | 960 | 135 | 11 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -3160,7 +3160,7 @@ say how names compare and where a structured syntax suffix starts.
 | "Type and subtype names MUST conform to the following ABNF:" | MUST | Not applicable | Binds registrants; the ABNF rows below say how the client reads a name. |
 | `type-name = restricted-name` | ABNF | Implemented | The type is read as a token (RFC 9110 §8.3.1), which holds every restricted-name. ``MediaType``. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypePropertyTests.swift`: "Any media type serializes and parses back to the same type, subtype and parameters, in order" |
 | `subtype-name = restricted-name` | ABNF | Implemented | The subtype is read as a token, which holds every restricted-name. ``MediaType``. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypePropertyTests.swift`: "Any media type serializes and parses back to the same type, subtype and parameters, in order" |
-| `restricted-name = restricted-name-first *126restricted-name-chars` | ABNF | Missing (untested) | A token of any length is read, so a 127-character name should parse, but no test reads a name longer than 21 characters. REST-132 |
+| `restricted-name = restricted-name-first *126restricted-name-chars` | ABNF | Implemented | A token of any length is read, so a 127-character type, subtype or parameter name, holding every restricted-name-char, parses and is sent back unchanged. ``MediaType``. `MediaTypeTests.swift`: "A 127-character type, subtype and parameter name, using every restricted-name-char, parse and are sent back unchanged (RFC 6838 §4.2)" |
 | `restricted-name-first = ALPHA / DIGIT` | ABNF | Implemented | A name may start with any tchar, letters and digits among them. `MediaTypeTests.swift`: "A one-character type, subtype, name and value parse"; `MediaTypePropertyTests.swift`: "Any media type serializes and parses back to the same type, subtype and parameters, in order" |
 | `restricted-name-chars = ALPHA / DIGIT / "!" / "#" / "$" / "&" / "-" / "^" / "_"` | ABNF | Implemented | Each is a tchar. `MediaTypeTests.swift`: "Every tchar may appear in a token" |
 | `restricted-name-chars =/ "."` | ABNF | Implemented | `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "Type, subtype and parameter names compare case-insensitively" |
