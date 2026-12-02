@@ -44,8 +44,14 @@ with: RFC 3986 (URIs), RFC 6454 (origins), RFC 4291 (the text of an IPv6 address
 and RFC 7405 (ABNF). Last come the authentication schemes and the encodings the typed
 authentication and Link fields use: RFC 7617 (Basic), RFC 6750 (Bearer), RFC 7616 (Digest, as far
 as RFC 9110's grammar reads it), RFC 8187 (encoded parameter values), RFC 4648 (base64) and
-RFC 5646 (language tags). Its rows add up as follows, with the Missing (untested) rows counted as
-Missing:
+RFC 5646 (language tags). Then come the media types the client reads and sends: RFC 6838, RFC 6839
+(structured syntax suffixes), and the parts of RFC 2045 and RFC 2046 that HTTP keeps, with the
+parts of RFC 5322 that HTTP-date takes its rules from. Last are the response bodies and fields
+built on them: RFC 8288 (Link), RFC 9457 (Problem Details), RFC 8259 (JSON), RFC 9651 (Structured
+Field Values) and draft-ietf-httpapi-ratelimit-headers-12 (RateLimit and RateLimit-Policy). Where
+one of these states a rule without key words, such as a step of RFC 9651's parsing algorithms, a
+row of kind Rule quotes it, and each section's opening says which. Its rows add up as follows,
+with the Missing (untested) rows counted as Missing:
 
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
@@ -67,7 +73,17 @@ Missing:
 | RFC 8187 | 14 | 1 | 1 | 1 |
 | RFC 4648 | 9 | 2 | 0 | 0 |
 | RFC 5646 | 1 | 3 | 17 | 0 |
-| Total | 397 | 741 | 84 | 9 |
+| RFC 6838 | 12 | 60 | 1 | 0 |
+| RFC 6839 | 2 | 17 | 0 | 0 |
+| RFC 2045 | 16 | 5 | 0 | 0 |
+| RFC 2046 | 5 | 6 | 0 | 0 |
+| RFC 5322 | 6 | 17 | 0 | 1 |
+| RFC 8288 | 35 | 14 | 3 | 1 |
+| RFC 9457 | 15 | 15 | 0 | 0 |
+| RFC 8259 | 31 | 0 | 12 | 0 |
+| RFC 9651 | 174 | 39 | 48 | 2 |
+| draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
+| Total | 731 | 960 | 149 | 13 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -3095,3 +3111,1533 @@ RFC 9110 §8.5's rows.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "A tag is considered "well-formed" if it conforms to the ABNF (Section 2.1)." | Rule | Missing | A `title*`'s language isn't checked for well-formedness. REST-124 |
+
+## RFC 6838
+
+RFC 6838, Media Type Specifications and Registration Procedures, as ``MediaType`` parses, compares
+and serializes a `Content-Type` and each media type of an ``AcceptPatch``, and as
+RESTServiceContent's `ContentDecoder` picks a decoder by the response's media type. Most of the RFC
+binds those who register media types, and IANA and its reviewers, so most of its key-word sentences
+don't apply to a client. What a client reads is the naming rules of §4.2 and the parameter rules
+of §4.3. The client reads type, subtype and parameter names as RFC 9110 §8.3.1's tokens, which
+hold every restricted-name, as HTTP's grammar allows. Rows of kind Rule quote the sentences that
+say how names compare and where a structured syntax suffix starts.
+
+### §3.1 Standards Tree
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Registrations in the standards tree MUST be either: 1. in the case of registrations associated with IETF specifications, approved directly by the IESG, or 2. registered by a recognized standards-related organization using the "Specification Required" IANA registration policy [RFC5226] (which implies Expert Review)." | MUST | Not applicable | Binds registrants and the registration process. |
+| "The registration proposal MUST be published as an RFC." | MUST | Not applicable | Binds registrants. |
+| "The format MUST be described by a formal standards specification produced by the submitting standards-related organization." | MUST | Not applicable | Binds registrants. |
+| "Media types in the standards tree MUST NOT have faceted names, unless they are grandfathered in using the process described in Appendix A." | MUST NOT | Not applicable | Binds registrants. |
+
+### §3.2 Vendor Tree
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When a third party registers a type on behalf of someone else, both entities SHOULD be noted in the Change Controller field in the registration." | SHOULD | Not applicable | Binds registrants. |
+
+### §3.4 Unregistered x. Tree
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Also note that if a generally useful and widely deployed type incorrectly ends up with an "x-" name prefix, it MAY be registered using its current name in an alternative tree by following the procedure defined in Appendix A." | MAY | Not applicable | Binds registrants. |
+
+### §4.1 Functionality Requirement
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Media types MUST function as actual media formats." | MUST | Not applicable | Binds registrants. |
+
+### §4.2 Naming Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "All registered media types MUST be assigned top-level type and subtype names." | MUST | Not applicable | Binds registrants. |
+| "Both top-level type and subtype names are case-insensitive." | Rule | Implemented | ``MediaType`` compares the type and subtype in any case, and hashes them alike. `MediaTypeTests.swift`: "Type, subtype and parameter names compare case-insensitively"; `MediaTypePropertyTests.swift`: "Changing the case of the type, subtype, parameter names and a charset value leaves a media type equal, with an equal hash" |
+| "Type and subtype names MUST conform to the following ABNF:" | MUST | Not applicable | Binds registrants; the ABNF rows below say how the client reads a name. |
+| `type-name = restricted-name` | ABNF | Implemented | The type is read as a token (RFC 9110 §8.3.1), which holds every restricted-name. ``MediaType``. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypePropertyTests.swift`: "Any media type serializes and parses back to the same type, subtype and parameters, in order" |
+| `subtype-name = restricted-name` | ABNF | Implemented | The subtype is read as a token, which holds every restricted-name. ``MediaType``. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypePropertyTests.swift`: "Any media type serializes and parses back to the same type, subtype and parameters, in order" |
+| `restricted-name = restricted-name-first *126restricted-name-chars` | ABNF | Missing (untested) | A token of any length is read, so a 127-character name should parse, but no test reads a name longer than 21 characters. REST-132 |
+| `restricted-name-first = ALPHA / DIGIT` | ABNF | Implemented | A name may start with any tchar, letters and digits among them. `MediaTypeTests.swift`: "A one-character type, subtype, name and value parse"; `MediaTypePropertyTests.swift`: "Any media type serializes and parses back to the same type, subtype and parameters, in order" |
+| `restricted-name-chars = ALPHA / DIGIT / "!" / "#" / "$" / "&" / "-" / "^" / "_"` | ABNF | Implemented | Each is a tchar. `MediaTypeTests.swift`: "Every tchar may appear in a token" |
+| `restricted-name-chars =/ "."` | ABNF | Implemented | `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "Type, subtype and parameter names compare case-insensitively" |
+| `restricted-name-chars =/ "+"` | ABNF | Implemented | `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "application/json and any +json subtype are JSON, in any case" |
+| "For this reason, <type-name> and <subtype-name> SHOULD be limited to 64 characters." | SHOULD | Not applicable | Binds registrants. |
+| "Similarly, the final "+" in a subtype name introduces a structured syntax specifier suffix." | Rule | Implemented | ``MediaType/isJSON`` reads the suffix after the last `+`, so `application/json+xml` isn't JSON and `application/vnd.api+JSON` is. `MediaTypeTests.swift`: "application/json and any +json subtype are JSON, in any case"; `MediaTypeTests.swift`: "Other media types are not JSON" |
+| "The choice of top-level type MUST take into account the nature of media type involved." | MUST | Not applicable | Binds registrants. |
+| "New subtypes of top-level types MUST conform to the restrictions of the top-level type, if any." | MUST | Not applicable | Binds registrants. |
+| "Additionally, various protocols, including but not limited to HTTP and MIME, MAY impose additional restrictions on the media types they can transport." | MAY | Not applicable | Binds the authors of protocol specifications. |
+
+### §4.2.1 Text Media Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If a "charset" parameter is defined for a particular subtype of text, it MUST be used to specify a charset name defined in accordance to the procedures laid out in [RFC2978]." | MUST | Not applicable | Binds registrants. |
+| "As specified in [RFC6657], a "charset" parameter SHOULD NOT be specified when charset information is transported inside the payload (e.g., as in "text/xml")." | SHOULD NOT | Not applicable | Binds registrants. |
+| "If a "charset" parameter is specified, it SHOULD be a required parameter, eliminating the options of specifying a default value." | SHOULD | Not applicable | Binds registrants. |
+| "If there is a strong reason for the parameter to be optional despite this advice, each subtype MAY specify its own default value, or alternatively, it MAY specify that there is no default value." | MAY | Not applicable | Binds registrants. |
+| "Finally, the "UTF-8" charset [RFC3629] SHOULD be selected as the default." | SHOULD | Not applicable | Binds registrants. |
+| "Regardless of what approach is chosen, all new text/\* registrations MUST clearly specify how the charset is determined; relying on the US-ASCII default defined in Section 4.1.2 of [RFC2046] is no longer permitted." | MUST | Not applicable | Binds registrants. |
+| "If explanatory text is needed, this SHOULD be placed in the additional information section of the registration." | SHOULD | Not applicable | Binds registrants. |
+| "Plain text MAY allow the stacking of several characters in the same position in the text." | MAY | Not applicable | Describes the text formats registrants define; the client decodes no text/\* content, which is RESTServiceContent's and a caller's `ContentDecoder` (D7). |
+
+### §4.2.6 Multipart and Message Media Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "All subtypes of multipart and message MUST conform to the syntax rules and other requirements specified in [RFC2046] and amended by Section 3.5 of [RFC6532]." | MUST | Not applicable | Binds registrants. |
+
+### §4.2.7 Additional Top-Level Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Definition of a new top-level type name MUST be done via a Standards Track RFC; no other mechanism can be used to define additional type names." | MUST | Not applicable | Binds the authors of specifications. |
+
+### §4.2.8 Structured Syntax Name Suffixes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Media types that make use of a named structured syntax SHOULD use the appropriate registered "+suffix" for that structured syntax when they are registered." | SHOULD | Not applicable | Binds registrants. |
+| "By the same token, media types MUST NOT be given names incorporating suffixes for structured syntaxes they do not actually employ." | MUST NOT | Not applicable | Binds registrants. |
+| ""+suffix" constructs for as-yet unregistered structured syntaxes SHOULD NOT be used, given the possibility of conflicts with future suffix definitions." | SHOULD NOT | Not applicable | Binds registrants. The client names no media type with a suffix of its own. |
+
+### §4.2.9 Deprecated Aliases
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "In such cases, a preferred name MUST be chosen for the media type, and applications MUST use this to be compliant with the type's registration." | MUST | Implemented | The one media type the client labels content with on its own, `JSONEncoder`'s, is `application/json`, the registered name; every other comes from the caller. ``MediaType/applicationJSON``. `EncodedBodyTests.swift`: "post encodes the body with JSONEncoder and sends Content-Type: application/json"; `MediaTypeTests.swift`: "applicationJSON is application/json with no parameters, read from Content-Type" |
+| "However, a list of deprecated aliases by which the type is known MAY be supplied as additional information in order to assist applications in processing the media type properly." | MAY | Not applicable | Binds registrants. |
+
+### §4.3 Parameter Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Media types MAY elect to use one or more media type parameters, or some parameters may be automatically made available to the media type by virtue of being a subtype of a content type that defines a set of parameters applicable to any of its subtypes." | MAY | Not applicable | Binds registrants. |
+| "In either case, the names, values, and meanings of any parameters MUST be fully specified when a media type is registered in the standards tree, and SHOULD be specified as completely as possible when media types are registered in the vendor or personal trees." | MUST | Not applicable | Binds registrants. |
+| `parameter-name = restricted-name` | ABNF | Implemented | A parameter name is read as a token, which holds every restricted-name. ``MediaType/Parameter``. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "A parameter name that is not a token throws MalformedMediaType" |
+| "Parameter names are case-insensitive and no meaning is attached to the order in which they appear." | Rule | Implemented | ``MediaType/Parameter`` compares names in any case, and ``MediaType`` equality and hashing ignore order; ``MediaType/parameters`` keeps the order written. `MediaTypeTests.swift`: "Type, subtype and parameter names compare case-insensitively"; `MediaTypeTests.swift`: "Parameter order doesn't matter to equality or the hash" |
+| "It is an error for a specific parameter to be specified more than once." | Rule | Implemented | Parsing or building a media type with a parameter named twice, in any case, throws ``MalformedMediaType``. `MediaTypeTests.swift`: "A parameter given twice throws MalformedMediaType, as RFC 6838 §4.3 makes that an error"; `MediaTypeTests.swift`: "Building with two parameters of the same name, in any case, throws MalformedMediaType" |
+| "Therefore, registrations MUST specify parameter value syntax." | MUST | Not applicable | Binds registrants. |
+| "New parameters SHOULD NOT be defined as a way to introduce new functionality in types registered in the standards tree, although new parameters MAY be added to convey additional information that does not otherwise change existing functionality." | SHOULD NOT | Not applicable | Binds registrants. |
+
+### §4.4 Canonicalization and Format Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "All registered media types MUST employ a single, canonical data format, regardless of registration tree." | MUST | Not applicable | Binds registrants. |
+| "A permanent and readily available public specification of the format for the media type MUST exist for all types registered in the standards tree." | MUST | Not applicable | Binds registrants. |
+| "This specification MUST provide sufficient detail so that interoperability between independent implementations using the media type is possible." | MUST | Not applicable | Binds the authors of specifications. |
+| "This specification MUST at a minimum be referenced by, if it is not actually included in, the media type registration proposal itself." | MUST | Not applicable | Binds registrants. |
+
+### §4.5 Interchange Recommendations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Universal interoperability of media types is not required, but known interoperability issues SHOULD be identified whenever possible." | SHOULD | Not applicable | Binds registrants. |
+
+### §4.6 Security Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "An analysis of security issues MUST be done for all types registered in the standards tree." | MUST | Not applicable | Binds registrants. |
+| "However, regardless of what security analysis has or has not been done, all descriptions of security issues MUST be as accurate as possible regardless of registration tree." | MUST | Not applicable | Binds registrants. |
+| "In particular, the security considerations MUST NOT state that there are "no security issues associated with this type"." | MUST NOT | Not applicable | Binds registrants. |
+| "Security considerations for types in the vendor or personal tree MAY say that "the security issues associated with this type have not been assessed"." | MAY | Not applicable | Binds registrants. |
+| "Nevertheless, all known security risks MUST be identified in the registration of a media type, again regardless of registration tree." | MUST | Not applicable | Binds registrants. |
+| "The security considerations section of all registrations is subject to continuing evaluation and modification, and in particular MAY be extended by use of the "comments on media types" mechanism described in Section 5.4 below." | MAY | Not applicable | Binds the registration process. |
+| "Any security analysis MUST state whether or not they employ such "active content"; if they do, they MUST state what steps have been taken, or MUST be taken by applications of the media type, to protect users of the media type from harm." | MUST | Not applicable | Binds registrants. |
+| "All media types SHOULD state whether or not they employ compression; if they do, they SHOULD discuss what steps need to be taken to avoid such attacks." | SHOULD | Not applicable | Binds registrants. |
+| "Types SHOULD always document whether or not they need such services in their security considerations." | SHOULD | Not applicable | Binds registrants. |
+
+### §4.9 Usage and Implementation Non-Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "However, if a media type is explicitly intended for limited use, this MUST be noted in its registration." | MUST | Not applicable | Binds registrants. |
+
+### §4.10 Publication Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Media types registered in the standards tree by the IETF itself MUST be published as RFCs." | MUST | Not applicable | Binds registrants. |
+| "As stated previously, standards-tree registrations for media types defined in documents produced by other standards-related organizations MUST be described by a formal standards specification produced by that organization." | MUST | Not applicable | Binds registrants. |
+| "Additionally, any copyright on the registration template MUST allow the IANA to copy it into the IANA registry." | MUST | Not applicable | Binds registrants. |
+
+### §4.11 Fragment Identifier Requirements
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "In particular, media types that use a named structured syntax with a registered "+suffix" MUST follow whatever fragment identifier rules are given in the structured syntax suffix registration." | MUST | Not applicable | Binds registrants; the client resolves no fragment identifier against content. |
+
+### §4.12 Additional Information
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Various sorts of optional information SHOULD be included in the specification of a media type if it is available:" | SHOULD | Not applicable | Binds registrants. |
+| "In the case of a registration in the standards tree, this additional information MAY be provided in the formal specification of the media type format." | MAY | Not applicable | Binds registrants. |
+
+### §5.1 Preliminary Community Review
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Notice of a potential media type registration in the standards tree SHOULD be sent to the media-types@iana.org mailing list for review." | SHOULD | Not applicable | Binds registrants. |
+| "Registrations in other trees MAY be sent to the list for review as well; doing so is entirely OPTIONAL, but is strongly encouraged." | MAY | Not applicable | Binds registrants. |
+
+### §5.2 Submit Request to IANA
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Media types registered in the standards tree by the IETF itself MUST be reviewed and approved by the IESG as part of the normal standards process." | MUST | Not applicable | Binds the registration process. |
+
+### §5.2.1 Provisional Registrations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A provisional registration MAY be submitted to IANA for standards-tree types." | MAY | Not applicable | Binds registrants. |
+| "Provisional registrations MAY be updated or abandoned at any time." | MAY | Not applicable | Binds registrants. |
+
+### §5.3 Review and Approval
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Recognition from the IESG MUST be obtained before a standards-tree registration can proceed." | MUST | Not applicable | Binds the registration process. |
+
+### §6 Structured Syntax Suffix Registration Procedures
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Someone wishing to define a "+suffix" name for a structured syntax for use with a new media type registration SHOULD:" (steps 1 to 5) | SHOULD | Not applicable | Binds registrants. |
+
+### Appendix A Grandfathered Media Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If possible, such a media type SHOULD be reregistered with a proper faceted subtype name, possibly using a deprecated alias to identify the original name (see Section 4.2.9)." | SHOULD | Not applicable | Binds registrants. |
+
+## RFC 6839
+
+RFC 6839, Additional Media Type Structured Syntax Suffixes, as ``MediaType/isJSON`` and
+`JSONDecoder`'s conformance to RESTServiceContent's `ContentDecoder` read any `+json` media type
+as JSON. The client gives no other suffix a meaning: a decoder for `+xml`, `+cbor` or `+zip`
+content is a caller's `ContentDecoder` (D7). The client resolves no fragment identifier against
+content, so the fragment identifier considerations of each registration don't apply. Its §2 row,
+of kind Rule, quotes what a receiver may do with a suffix.
+
+### §2 When to Use These Structured Syntax Suffixes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "At the same time, using the suffix allows receivers of the media types to do generic processing of the underlying representation in cases where they do not need to perform special handling of the particular semantics of the exact media type, and there is no special knowledge needed by such a generic processor in order to parse that underlying representation other than what would be needed to parse any example of that underlying representation." | Rule | Implemented | `JSONDecoder` decodes any `+json` media type as JSON, in any case. `Sources/RESTServiceContent/Content/ContentDecoder.swift`. `DecodeTests.swift`: "JSON decodes under any case, any +json subtype, and with any charset, which RFC 8259 gives no effect"; `DecodePropertyTests.swift`: "Any status, Content-Type and body decode as the naive reference says" |
+
+### §3.1 The +json Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The suffix "+json" MAY be used with any media type whose representation follows that established for "application/json"." | MAY | Implemented | The client names no `+json` media type of its own, and reads every one as JSON. ``MediaType/isJSON``. `MediaTypeTests.swift`: "application/json and any +json subtype are JSON, in any case"; `MediaTypeTests.swift`: "Other media types are not JSON" |
+| "The syntax and semantics of fragment identifiers specified for +json SHOULD be as specified for "application/json"." | SHOULD | Not applicable | Binds registrants; the client resolves no fragment identifier against content. |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/yyy+json" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+### §3.2 The +ber Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The suffix "+ber" MAY be used with any media type whose representation follows the BER transfer syntax." | MAY | Not applicable | Binds registrants; the client gives `+ber` no meaning, and a decoder for it is a caller's `ContentDecoder` (D7). |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/yyy+ber" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+### §3.3 The +der Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The suffix "+der" MAY be used with any media type whose representation follows the DER transfer syntax." | MAY | Not applicable | Binds registrants; the client gives `+der` no meaning, and a decoder for it is a caller's `ContentDecoder` (D7). |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/yyy+der" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+### §3.4 The +fastinfoset Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The suffix "+fastinfoset" MAY be used with any media type whose representation follows that established for "application/fastinfoset"." | MAY | Not applicable | Binds registrants; the client gives `+fastinfoset` no meaning, and a decoder for it is a caller's `ContentDecoder` (D7). |
+| "The syntax and semantics of fragment identifiers specified for +fastinfoset SHOULD be as specified for "application/fastinfoset"." | SHOULD | Not applicable | Binds registrants; the client resolves no fragment identifier against content. |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/ yyy+fastinfoset" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+### §3.5 The +wbxml Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The suffix "+wbxml" MAY be used with any media type whose representation follows that established for "application/vnd.wap.wbxml"." | MAY | Not applicable | Binds registrants; the client gives `+wbxml` no meaning, and a decoder for it is a caller's `ContentDecoder` (D7). |
+| "The syntax and semantics of fragment identifiers specified for +wbxml SHOULD be as specified for "application/vnd.wap.wbxml"." | SHOULD | Not applicable | Binds registrants; the client resolves no fragment identifier against content. |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/yyy+wbxml" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+### §3.6 The +zip Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The suffix "+zip" MAY be used with any media type whose representation follows that established for "application/zip"." | MAY | Not applicable | Binds registrants; the client gives `+zip` no meaning, and a decoder for it is a caller's `ContentDecoder` (D7). |
+| "The syntax and semantics of fragment identifiers specified for +zip SHOULD be as specified for "application/zip"." | SHOULD | Not applicable | Binds registrants; the client resolves no fragment identifier against content. |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/yyy+zip" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+### §4.1 The +xml Structured Syntax Suffix
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The syntax and semantics of fragment identifiers specified for +xml SHOULD be as specified for "application/xml"." | SHOULD | Not applicable | Binds registrants; the client resolves no fragment identifier against content. |
+| "The syntax and semantics for fragment identifiers for a specific "xxx/yyy+xml" SHOULD be processed as follows:" | SHOULD | Not applicable | The client resolves no fragment identifier against content. |
+
+## RFC 2045
+
+RFC 2045, Multipurpose Internet Mail Extensions (MIME) Part One: Format of Internet Message Bodies,
+only as far as §5 and §5.1 define the `Content-Type` field whose media types RFC 9110 §8.3.1 takes
+over. ``MediaType`` reads a `Content-Type` by RFC 9110's grammar; where RFC 2045's grammar reads
+the same, its rows are Implemented, and where it differs, as its token and its RFC 822 comments
+do, the rule is mail's. §5.2's default of `text/plain; charset=us-ascii` is mail's too: RFC 9110
+§8.3 lets a recipient assume `application/octet-stream` instead, which RESTServiceContent does. The
+rest of the RFC is mail's and out: HTTP has no MIME-Version field, and doesn't use
+Content-Transfer-Encoding (RFC 9112 §2.1 frames a message without it, as RFC 9110 §8.3.3 notes for
+multipart bodies). RFC 2045 writes some rules with lowercase key words or none; a sentence stating
+a rule the client follows is a row of kind Rule.
+
+### §5 Content-Type Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The ordering of parameters is not significant." | Rule | Implemented | ``MediaType`` equality and hashing ignore parameter order. `MediaTypeTests.swift`: "Parameter order doesn't matter to equality or the hash" |
+| "MIME implementations must ignore any parameters whose names they do not recognize." | Rule | Implemented | Any parameter parses, and `JSONDecoder` reads no parameter, so `charset`, which `application/json` doesn't define, is ignored. `MediaTypeTests.swift`: "Parameters keep the order they were written in"; `DecodeTests.swift`: "JSON decodes under any case, any +json subtype, and with any charset, which RFC 8259 gives no effect" |
+
+### §5.1 Syntax of the Content-Type Header Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `content := "Content-Type" ":" type "/" subtype *(";" parameter)` | ABNF | Implemented | The field's value, read as RFC 9110 §8.3.1's `media-type`; the field name and its colon are the transport's. ``MediaType``. `MediaTypeTests.swift`: "application/json; charset=utf-8 parses to its type, subtype and a charset parameter"; `MediaTypeTests.swift`: "A value without a subtype throws MalformedMediaType" |
+| `type := discrete-type / composite-type` | ABNF | Implemented | Any token is a type. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "A missing, extra or different parameter, type or subtype makes media types unequal" |
+| `discrete-type := "text" / "image" / "audio" / "video" / "application" / extension-token` | ABNF | Implemented | Each is a token, read in any case. `MediaTypeTests.swift`: "Type, subtype and parameter names compare case-insensitively"; `MediaTypeTests.swift`: "A missing, extra or different parameter, type or subtype makes media types unequal" |
+| `composite-type := "message" / "multipart" / extension-token` | ABNF | Implemented | Each is a token, read in any case. `MediaTypeTests.swift`: "A parameter value other than charset compares exactly" |
+| `extension-token := ietf-token / x-token` | ABNF | Implemented | Each is a token. `MediaTypeTests.swift`: "Every tchar may appear in a token" |
+| `ietf-token := <An extension token defined by a standards-track RFC and registered with IANA.>` | ABNF | Not applicable | Whether a token is registered binds registrants; a recipient reads it as any token. |
+| `x-token := <The two characters "X-" or "x-" followed, with no intervening white space, by any token>` | ABNF | Implemented | An `x-` subtype is a token. `DecodingAndEncodingContentExamplesTests.swift`: "update puts a property list, labeled application/x-plist, and decodes the server's property list" |
+| `subtype := extension-token / iana-token` | ABNF | Implemented | Any token is a subtype. `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "A value without a subtype throws MalformedMediaType" |
+| `iana-token := <A publicly-defined extension token. Tokens of this form must be registered with IANA as specified in RFC 2048.>` | ABNF | Not applicable | Whether a token is registered binds registrants; a recipient reads it as any token. |
+| `parameter := attribute "=" value` | ABNF | Implemented | With no whitespace around `=`, as RFC 9110 §5.6.6 has it. ``MediaType/Parameter``. `MediaTypeTests.swift`: "application/json; charset=utf-8 parses to its type, subtype and a charset parameter"; `MediaTypeTests.swift`: "A parameter without = or a value throws MalformedMediaType" |
+| `attribute := token` | ABNF | Implemented | `MediaTypeTests.swift`: "Every tchar may appear in a token"; `MediaTypeTests.swift`: "A parameter name that is not a token throws MalformedMediaType" |
+| `value := token / quoted-string` | ABNF | Implemented | `MediaTypeTests.swift`: "A quoted-string is read without its quotes, each quoted-pair as the character after the backslash"; `MediaTypeTests.swift`: "A quoted token and the token are the same value" |
+| `token := 1*<any (US-ASCII) CHAR except SPACE, CTLs, or tspecials>` | ABNF | Not applicable | Mail-only: HTTP reads RFC 9110 §5.6.2's token, which also leaves out `{` and `}`, so `text/plain; charset=utf{8}` throws. `MediaTypeTests.swift`: "A character no token holds throws MalformedMediaType" |
+| `tspecials := "(" / ")" / "<" / ">" / "@" / "," / ";" / ":" / "\" / <"> "/" / "[" / "]" / "?" / "="` | ABNF | Not applicable | Mail-only: HTTP's delimiters (RFC 9110 §5.6.2) are these and `{` and `}`. `MediaTypeTests.swift`: "A character no token holds throws MalformedMediaType" |
+| "Note also that a subtype specification is MANDATORY -- it may not be omitted from a Content-Type header field." | Rule | Implemented | A value without a subtype throws ``MalformedMediaType``. `MediaTypeTests.swift`: "A value without a subtype throws MalformedMediaType" |
+| "The type, subtype, and parameter names are not case sensitive." | Rule | Implemented | `MediaTypeTests.swift`: "Type, subtype and parameter names compare case-insensitively"; `MediaTypePropertyTests.swift`: "Changing the case of the type, subtype, parameter names and a charset value leaves a media type equal, with an equal hash" |
+| "Parameter values are normally case sensitive, but sometimes are interpreted in a case-insensitive fashion, depending on the intended use." | Rule | Implemented | Every value compares exactly but `charset`'s, which RFC 2046 §4.1.2 makes case-insensitive. `MediaTypeTests.swift`: "A parameter value other than charset compares exactly"; `MediaTypeTests.swift`: "RFC 9110 §8.3.1's four spellings of HTML in UTF-8 are equal, and hash alike" |
+| "Note that the value of a quoted string parameter does not include the quotes." | Rule | Implemented | ``MediaType/Parameter/value`` holds the value without its quotes. `MediaTypeTests.swift`: "A quoted-string is read without its quotes, each quoted-pair as the character after the backslash"; `MediaTypeTests.swift`: "A quoted token and the token are the same value" |
+| "In addition, comments are allowed in accordance with RFC 822 rules for structured header fields." | Rule | Not applicable | Mail-only: RFC 9110 §8.3.1's grammar has no comments, and no whitespace around `/` or `=`, so `text/plain (comment)` throws. `MediaTypeTests.swift`: "Anything after the media type but whitespace and parameters throws MalformedMediaType"; `MediaTypeTests.swift`: "Whitespace around the / throws MalformedMediaType" |
+
+## RFC 2046
+
+RFC 2046, Multipurpose Internet Mail Extensions (MIME) Part Two: Media Types, only as far as the
+client relies on it: §1 on parameters, §4.1.2 on the `charset` parameter, §4.5.1 on
+`application/octet-stream`, which RFC 9110 §8.3 lets a recipient assume for content without a
+`Content-Type`, and §5.1 on multipart, whose sentences don't apply because the client neither
+builds nor parses a multipart body (D7). §4.1.2's US-ASCII default for text is mail's; the client
+decodes no text by its charset. The rest is about mail: the other top-level types' registrations,
+line breaks in mail text, and message types; Content-Transfer-Encoding is out for the reasons in
+the RFC 2045 section. RFC 2046 writes some rules with lowercase key words or none; a sentence
+stating a rule the client follows is a row of kind Rule.
+
+### §1 Introduction
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The ordering of parameters is not significant." | Rule | Implemented | ``MediaType`` equality and hashing ignore parameter order. `MediaTypeTests.swift`: "Parameter order doesn't matter to equality or the hash" |
+| "MIME implementations must also ignore any parameters whose names they do not recognize." | Rule | Implemented | Any parameter parses, and `JSONDecoder` reads no parameter, so `charset`, which `application/json` doesn't define, is ignored. `MediaTypeTests.swift`: "Parameters keep the order they were written in"; `DecodeTests.swift`: "JSON decodes under any case, any +json subtype, and with any charset, which RFC 8259 gives no effect" |
+
+### §4.1.2 Charset Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Unlike some other parameter values, the values of the charset parameter are NOT case sensitive." | Rule | Implemented | ``MediaType/Parameter`` compares a `charset` value in any ASCII case. `MediaTypeTests.swift`: "RFC 9110 §8.3.1's four spellings of HTML in UTF-8 are equal, and hash alike"; `MediaTypeTests.swift`: "A charset value compares case-insensitively only in ASCII" |
+| "This also implies that messages containing characters coded according to other versions of ISO 646 than US-ASCII and the 1991 IRV, or using code-switching procedures (e.g., those of ISO 2022), as well as 8bit or multiple octet character encodings MUST use an appropriate character set specification to be consistent with MIME." | MUST | Not applicable | Binds senders of text; the client labels no text of its own, and sends `application/json`, which defines no charset (RFC 8259 §11), for what `JSONEncoder` writes. |
+| "For example, if a body contains only US-ASCII characters, it SHOULD be marked as being in the US-ASCII character set, not ISO-8859-1, which, like all the ISO-8859 family of character sets, is a superset of US-ASCII." | SHOULD | Not applicable | Binds senders of text; the client labels no text of its own. |
+
+### §4.5.1 Octet-Stream Subtype
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The "octet-stream" subtype is used to indicate that a body contains arbitrary binary data." | Rule | Implemented | RESTServiceContent reads content without a `Content-Type` as ``MediaType/applicationOctetStream``, which `JSONDecoder` doesn't decode. `DecodeTests.swift`: "A response without a Content-Type is read as application/octet-stream, never sniffed"; `ContentDecoderRESTServiceResponseTests.swift`: "No Content-Type is read as application/octet-stream" |
+| "To reduce the danger of transmitting rogue programs, it is strongly recommended that implementations NOT implement a path-search mechanism whereby an arbitrary program named in the Content-Type parameter (e.g., an "interpreter=" parameter) is found and executed using the message body as input." | Rule | Implemented | The client runs nothing a parameter names: a media type only picks whether a caller's decoder reads the content. `Sources/RESTServiceContent/Content/ContentDecoder+RESTServiceResponse.swift`. `DecodeTests.swift`: "A wrong Content-Type throws unsupportedMediaType with it, and the decoder never sees the body" |
+
+### §5.1 Multipart Media Type
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The boundary delimiter MUST NOT appear inside any of the encapsulated parts, on a line by itself or as the prefix of any line." | MUST NOT | Not applicable | The client builds no multipart body; a body is the caller's bytes, and encoding is RESTServiceContent's (D7). |
+
+### §5.1.1 Common Syntax
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The boundary delimiter MUST occur at the beginning of a line, i.e., following a CRLF, and the initial CRLF is considered to be attached to the boundary delimiter line rather than part of the preceding part." | MUST | Not applicable | The client builds and parses no multipart body; a body is the caller's bytes, and encoding and decoding are RESTServiceContent's (D7). |
+| "Composers MUST NOT generate non-zero length transport padding," | MUST NOT | Not applicable | The client builds no multipart body (D7). |
+| "but receivers MUST be able to handle padding added by message transports." | MUST | Not applicable | The client parses no multipart body (D7). |
+
+## RFC 5322
+
+RFC 5322, Internet Message Format, only where HTTP-date's rules come from it. The client parses
+and writes HTTP-date (RFC 9110 §5.6.7), whose IMF-fixdate is "a fixed-length and single-zone
+subset" of §3.3's date-time, and whose day-name, day, month, year and time-of-day take their
+semantics from §3.3; RFC 9110 §6.6.1 gives the `Date` field §3.6.1's semantics. §3.3's grammar is
+mail's: its rows say what HTTP-date reads in its place. Rows of kind Rule quote the semantics
+HTTP-date takes from §3.3 and §3.6.1.
+
+### §3.3 Date and Time Specification
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Though folding white space is permitted throughout the date-time specification, it is RECOMMENDED that a single space be used in each place that FWS appears (whether it is required or optional); some older implementations will not interpret longer sequences of folding white space correctly." | RECOMMENDED | Implemented | The IMF-fixdate serializer writes a single space in each place. `HTTPDateFieldTests.swift`: "A date is sent as an IMF-fixdate"; `RetryAfterPropertyTests.swift`: "An HTTP-date serializes as the reference's IMF-fixdate, and its RFC 850 and asctime forms parse to it" |
+| `date-time = [ day-of-week "," ] date time [CFWS]` | ABNF | Not applicable | Mail-only: HTTP reads `HTTP-date` (RFC 9110 §5.6.7), whose IMF-fixdate requires the day name and allows no comment. |
+| `day-of-week = ([FWS] day-name) / obs-day-of-week` | ABNF | Not applicable | Mail-only: IMF-fixdate starts with the day name, with no whitespace before it (RFC 9110 §5.6.7). |
+| `day-name = "Mon" / "Tue" / "Wed" / "Thu" / "Fri" / "Sat" / "Sun"` | ABNF | Not applicable | Mail-only: HTTP-date's `day-name` has the same names, case-sensitive (RFC 9110 §5.6.7), so `wed` throws. `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| `date = day month year` | ABNF | Not applicable | Mail-only: HTTP-date's `date1` puts one SP between them (RFC 9110 §5.6.7). |
+| `day = ([FWS] 1*2DIGIT FWS) / obs-day` | ABNF | Not applicable | Mail-only: IMF-fixdate's `day` is `2DIGIT` (RFC 9110 §5.6.7). |
+| `month = "Jan" / "Feb" / "Mar" / "Apr" / "May" / "Jun" / "Jul" / "Aug" / "Sep" / "Oct" / "Nov" / "Dec"` | ABNF | Not applicable | Mail-only: HTTP-date's `month` has the same names, case-sensitive (RFC 9110 §5.6.7), so `OCT` throws. `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| `year = (FWS 4*DIGIT FWS) / obs-year` | ABNF | Not applicable | Mail-only: IMF-fixdate's `year` is `4DIGIT` (RFC 9110 §5.6.7). |
+| `time = time-of-day zone` | ABNF | Not applicable | Mail-only: an HTTP-date is in UTC, written `GMT` or, in asctime, assumed (RFC 9110 §5.6.7). |
+| `time-of-day = hour ":" minute [ ":" second ]` | ABNF | Not applicable | Mail-only: HTTP-date's `time-of-day` requires the seconds (RFC 9110 §5.6.7). |
+| `hour = 2DIGIT / obs-hour` | ABNF | Not applicable | Mail-only: HTTP-date's `hour` is `2DIGIT` (RFC 9110 §5.6.7). |
+| `minute = 2DIGIT / obs-minute` | ABNF | Not applicable | Mail-only: HTTP-date's `minute` is `2DIGIT` (RFC 9110 §5.6.7). |
+| `second = 2DIGIT / obs-second` | ABNF | Not applicable | Mail-only: HTTP-date's `second` is `2DIGIT` (RFC 9110 §5.6.7). |
+| `zone = (FWS ( "+" / "-" ) 4DIGIT) / obs-zone` | ABNF | Not applicable | Mail-only: HTTP-date's zone is `GMT` alone (RFC 9110 §5.6.7), so `+0000` throws. `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| "The year is any numeric year 1900 or later." | Rule | Deviates | A year from 0000 through 1899 is read, as RFC 9110 §5.6.7 has a recipient be robust, and is also sent: ``OriginationDate``, ``LastModified``, ``IfModifiedSince``, ``IfUnmodifiedSince``, ``Expires`` and ``RetryAfter`` made from a date before 1900 write that year, down to 0000. `HTTPDateFieldTests.swift`: "A date in the ten days the 1582 Gregorian reform skipped reads in the proleptic Gregorian calendar, and is sent back unchanged"; `OriginationDatePropertyTests.swift`: "Any instant in the years 0000 through 9999 serializes and parses back to its whole second". REST-129 |
+| "The date and time-of-day SHOULD express local time." | SHOULD | Not applicable | Mail-only: an HTTP-date is in UTC (RFC 9110 §5.6.7), and the client writes `GMT`. `HTTPDateFieldTests.swift`: "A date is sent as an IMF-fixdate" |
+| "The form "+0000" SHOULD be used to indicate a time zone at Universal Time." | SHOULD | Not applicable | Mail-only: HTTP-date writes `GMT` (RFC 9110 §5.6.7). |
+| "A date-time specification MUST be semantically valid." | MUST | Implemented | The client writes only valid dates, and reads none whose day or time is out of range; the four rows below give each part. `RetryAfterPropertyTests.swift`: "An HTTP-date in any form parses to the reference's instant whichever day name it has, and serializes with the date's own"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| "That is, the day-of-week (if included) MUST be the day implied by the date," | MUST | Implemented | Every date is written with its own weekday. A day name that isn't the date's weekday is read as the date, as RFC 9110 §5.6.7 has a recipient be robust. `HeaderFields/Dates/GregorianDateTime+HTTPDate.swift`. `RetryAfterPropertyTests.swift`: "An HTTP-date in any form parses to the reference's instant whichever day name it has, and serializes with the date's own"; `HTTPDateFieldTests.swift`: "A day name that isn't the date's weekday parses as the date" |
+| "the numeric day-of-month MUST be between 1 and the number of days allowed for the specified month (in the specified year)," | MUST | Implemented | A day 00, past the month's end, or 29 February outside a leap year throws. `RetryAfterTests.swift`: "Days, hours, minutes and seconds parse at both ends of their ranges"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| "the time-of-day MUST be in the range 00:00:00 through 23:59:60 (the number of seconds allowing for a leap second; see [RFC1305])," | MUST | Implemented | A second of 60 is read only at 23:59:60, as the next day's 00:00:00; 24:00:00, minute 60 and second 61 throw. `RetryAfterTests.swift`: "A leap second, 23:59:60, parses as the next day's 00:00:00"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| "and the last two digits of the zone MUST be within the range 00 through 59." | MUST | Not applicable | Mail-only: HTTP-date has no numeric zone (RFC 9110 §5.6.7). |
+
+### §3.6.1 The Origination Date Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `orig-date = "Date:" date-time CRLF` | ABNF | Not applicable | Mail-only: HTTP's field is `Date = HTTP-date` (RFC 9110 §6.6.1), and the field's name and line are the transport's (N3). |
+| "The origination date specifies the date and time at which the creator of the message indicated that the message was complete and ready to enter the mail delivery system." | Rule | Implemented | ``OriginationDate`` reads a response's `Date` as when the server originated it, the semantics RFC 9110 §6.6.1 takes from this section. `OriginationDateTests.swift`: "A response's Date field reads through HTTPFields"; `OriginationDateTests.swift`: "Each of the three HTTP-date forms parses to the same instant" |
+
+## RFC 8288
+
+RFC 8288, Web Linking, as ``WebLinks`` reads a `Link` field into ``WebLink`` values,
+``WebLinks/url(for:)`` finds a target by relation type, and ``Pages`` follows each page's `next`
+link. ``WebLink/title`` decodes `title*` as the RFC 8187 rows say; every other target attribute is
+kept as written, and nothing in the client reads it. ``WebLinks/fieldValue`` writes back a value the
+client read, as the client builds no links of its own. Requirements on relation type registrations
+and on the authors of relation types, target attributes and other serializations don't apply.
+
+### §1.2 Conformance and Error Handling
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The requirements regarding conformance and error handling highlighted in [RFC7230], Section 2.5 apply to this document." | Rule | Implemented | A link-value that breaks the grammar makes the whole value throw ``MalformedWebLink`` rather than being recovered; the one recovery is reading a registered relation type in any case. `Sources/RESTService/HeaderFields/Links/WebLinks.swift`. `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink"; `WebLinksTests.swift`: "The rel parameter's name and a registered relation type compare case-insensitively" |
+
+### §2.1 Link Relation Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Relation types SHOULD NOT infer any additional semantics based upon the presence or absence of another link relation type, or its own cardinality of occurrence." | SHOULD NOT | Not applicable | Binds the authors of relation types. |
+
+### §2.1.1 Registered Relation Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Registered relation type names MUST conform to the reg-rel-type rule (see Section 3.3) and MUST be compared character by character in a case-insensitive fashion." | MUST | Implemented | ``WebLink/RelationType`` compares and hashes its name in any case, and ``WebLinks/url(for:)`` matches it that way. `WebLinksTests.swift`: "Relation types are equal and hash alike in any case"; `WebLinksTests.swift`: "The rel parameter's name and a registered relation type compare case-insensitively" |
+| "They SHOULD be appropriate to the specificity of the relation type; that is, if the semantics are highly specific to a particular application, the name should reflect that, so that more general names are available for less-specific use." | SHOULD | Not applicable | Binds registrations. |
+| "Registered relation types MUST NOT constrain the media type of the link context and MUST NOT constrain the available representation media types of the link target." | MUST NOT | Not applicable | Binds the authors of relation types. |
+| "This practice is NOT RECOMMENDED, because the resulting strings will not be considered equivalent to the registered relation types by other applications." | NOT RECOMMENDED | Implemented | The client names registered types by their names, never by a URI: ``WebLink/RelationType/next`` is `next`. `WebLinksTests.swift`: "Relation types are equal and hash alike in any case" |
+| "Applications that do use such URIs internally MUST NOT use them in link serialisations that do not explicitly accommodate them." | MUST NOT | Implemented | The client uses no such URIs, and ``WebLinks/fieldValue`` writes each relation type as it was read. `WebLinksTests.swift`: "A value serializes with rel, anchor and title quoted, other values quoted only when they must be, and parses back to itself" |
+
+### §2.1.1.1 Registering Link Relation Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It SHOULD be stated in terms of the relationship between the link context and link target." | SHOULD | Not applicable | Binds registrations. |
+| "Registrations MUST reference a freely available, stable specification." | MUST | Not applicable | Binds registrations. |
+
+### §2.1.2 Extension Relation Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Although the URI can point to a resource that contains a definition of the semantics of the relation type, clients SHOULD NOT automatically access that resource to avoid overburdening its server." | SHOULD NOT | Implemented | ``WebLink/RelationType`` holds the URI as a string, and nothing in the client sends a request to it. `WebLinksTests.swift`: "An extension relation type is a URI, compared case-insensitively, as RFC 8288 §3.5's example has one" |
+| "The URI used for an extension relation type SHOULD be under the control of the person or party defining it or be delegated to them." | SHOULD | Not applicable | Binds whoever defines the relation type. |
+| "When extension relation types are compared, they MUST be compared as strings (after converting to URIs if serialised in a different format) in a case-insensitive fashion, character by character." | MUST | Implemented | ``WebLink/RelationType`` compares the URI as a string in any case. `WebLinksTests.swift`: "An extension relation type is a URI, compared case-insensitively, as RFC 8288 §3.5's example has one" |
+| "Because of this, all-lowercase URIs SHOULD be used for extension relations." | SHOULD | Not applicable | Binds whoever defines the relation type. |
+
+### §2.2 Target Attributes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Those creating and maintaining serialisations SHOULD coordinate their target attributes to avoid conflicts in semantics or syntax and MAY define their own registries of target attributes." | SHOULD, MAY | Not applicable | Binds the authors of serialisations. |
+| "The names of target attributes SHOULD conform to the token rule, but SHOULD NOT include any of the characters "%", "'", or "\*", for portability across serialisations and MUST be compared in a case-insensitive fashion." | SHOULD, SHOULD NOT, MUST | Implemented | Naming binds the authors of attributes; ``WebLink/subscript(targetAttribute:)`` and ``WebLink/TargetAttribute`` compare names in any case. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
+| "Target attribute definitions SHOULD specify:" (1) "The serialisation of their values into Unicode or a subset thereof, to maximise their chances of portability across link serialisations." | SHOULD | Not applicable | Binds the authors of attributes. |
+| "Target attribute definitions SHOULD specify:" (2) "The semantics and error handling of multiple occurrences of the target attribute on a given link." | SHOULD | Not applicable | Binds the authors of attributes. |
+
+### §3 Link Serialisation in HTTP Headers
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Link = #link-value` | ABNF | Implemented | ``WebLinks/init(_:context:)`` reads the list as RFC 9110 §5.6.1.2 has a recipient read one, and a field on two lines as one list. `WebLinksTests.swift`: "Empty list elements and whitespace around them are skipped, as RFC 9110 §5.6.1.2 has a recipient do"; `WebLinksTests.swift`: "A Link on two lines reads as one list, as RFC 8288 §3.5's last example says" |
+| `link-value = "<" URI-Reference ">" *( OWS ";" OWS link-param )` | ABNF | Implemented | The reference runs to the first `>`, so a comma or `;` inside it is part of it. `WebLinksTests.swift`: "A comma inside a target or a quoted value doesn't separate links"; `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" |
+| `link-param = token BWS [ "=" BWS ( token / quoted-string ) ]` | ABNF | Implemented | A parameter without a value reads as the empty string. `WebLinksTests.swift`: "A link-param with no value reads as the empty string, and whitespace around = is allowed"; `WebLinksPropertyTests.swift`: "A list built from a model and spelled in any allowed way parses to the model" |
+| "Note that any link-param can be generated with values using either the token or the quoted-string syntax; therefore, recipients MUST be able to parse both forms." | MUST | Implemented | Every value is read in either form. `WebLinksTests.swift`: "The rel parameter's name and a registered relation type compare case-insensitively" (`REL=Next`); `WebLinksPropertyTests.swift`: "A list built from a model and spelled in any allowed way parses to the model" |
+| "Senders wishing to maximize interoperability will send them in those forms." | Rule | Implemented | ``WebLinks/fieldValue`` always quotes `title`, and sends any other value as a token when it is one, `hreflang` among them. `WebLinksTests.swift`: "A value serializes with rel, anchor and title quoted, other values quoted only when they must be, and parses back to itself" |
+| "Individual link-params specify their syntax in terms of the value after any necessary unquoting (as per [RFC7230], Section 3.2.6)." | Rule | Implemented | A quoted value is read without its quotes, each quoted-pair as the character after the backslash. `WebLinksTests.swift`: "A quoted value's quoted-pairs read as the character after the backslash" |
+
+### §3.1 Link Target
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the URI-Reference is relative, parsers MUST resolve it as per [RFC3986], Section 5." | MUST | Implemented | ``WebLink/target`` is the reference resolved against the context URL, which ``Pages`` takes from the URL the page came from. `WebLinksTests.swift`: "A Link with next and last entries gives both URLs by relation type, its relative targets resolved against the request's URL"; `PagesTests.swift`: "A redirected page's relative next link resolves against the URL the page came from, not the one asked for" |
+| "Note that any base IRI appearing in the message's content is not applied." | Rule | Implemented | References resolve against the context URL alone; the body is never read for a base. `PagesTests.swift`: "A relative next link resolves against the URL its page was read from" |
+
+### §3.2 Link Context
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "By default, the context of a link conveyed in the Link header field is the URL of the representation it is associated with, as defined in [RFC7231], Section 3.1.4.1, and is serialised as a URI." | Rule | Implemented | A link without an `anchor` has a `nil` ``WebLink/anchor``, so its context is the response's resource, and ``Pages`` follows its `next` link from the page it came with. `PagesTests.swift`: "Three pages linked by rel=next give three outputs in order, then end" |
+| "If the anchor parameter's value is a relative URI, parsers MUST resolve it as per [RFC3986], Section 5." | MUST | Implemented | ``WebLink/anchor`` is ``WebLink/anchorReference`` resolved against the context URL. `WebLinksTests.swift`: "An anchor sets the link's context, resolved against the base, and the lookup skips the link, as RFC 8288 §3.5's example has one" |
+| "Note that any base URI from the body's content is not applied." | Rule | Implemented | The anchor resolves against the context URL alone. `WebLinksTests.swift`: "An anchor sets the link's context, resolved against the base, and the lookup skips the link, as RFC 8288 §3.5's example has one" |
+| `URI-Reference` | ABNF | Implemented | An `anchor` that isn't a URI-reference throws ``MalformedWebLink``; a second `anchor` is ignored. `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" (`anchor="a b"`); `WebLinksTests.swift`: "A second anchor is ignored, and the first is the context" |
+| "In such cases, the entire link is to be ignored; link applications MUST NOT process the link without applying the anchor." | MUST NOT | Implemented | ``WebLinks/url(for:)`` and ``WebLinks/urls(for:)`` skip a link with an `anchor`, so ``Pages`` doesn't follow one. `WebLinksTests.swift`: "An anchor sets the link's context, resolved against the base, and the lookup skips the link, as RFC 8288 §3.5's example has one"; `PagesTests.swift`: "A next link with an anchor has another context, so it isn't followed and the sequence ends" |
+
+### §3.3 Relation Type
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The rel parameter MUST be present but MUST NOT appear more than once in a given link-value; occurrences after the first MUST be ignored by parsers." | MUST, MUST NOT | Implemented | A link-value without `rel` throws ``MalformedWebLink``; a `rel` after the first is ignored, however malformed. `WebLinksTests.swift`: "A second rel in one link-value is ignored, as RFC 8288 §3.3 requires"; `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" (`</a>`) |
+| "The rel parameter can, however, contain multiple link relation types." | Rule | Implemented | ``WebLink/relationTypes`` holds them all, and the link is found by any of them. `WebLinksTests.swift`: "A registered and an extension relation type share one link, as RFC 8288 §3.5's example has them" |
+| `relation-type *( 1*SP relation-type )` | ABNF | Implemented | Types are separated by one or more spaces; a leading or trailing space, or a tab, throws ``MalformedWebLink``. `WebLinksTests.swift`: "Relation types are separated by one or more spaces"; `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" |
+| `relation-type = reg-rel-type / ext-rel-type` | ABNF | Implemented | ``WebLink/RelationType/init(_:)`` throws ``MalformedWebLink`` for anything else. `WebLinksTests.swift`: "A relation type is a registered name in any case or a URI"; `WebLinksTests.swift`: "Anything else is not a relation type and throws MalformedWebLink" |
+| `reg-rel-type = LOALPHA *( LOALPHA / DIGIT / "." / "-" )` | ABNF | Deviates | A registered name is read in any case, recovery §1.2 allows, but it is sent back as it was read: ``WebLinks/fieldValue`` writes `</2>; REL=Next` as `</2>; rel="Next"`, which LOALPHA doesn't allow. `Sources/RESTService/HeaderFields/Links/WebLink.swift`. REST-126 |
+| `ext-rel-type = URI` | ABNF | Implemented | A relative reference such as `a/b` throws ``MalformedWebLink``. `WebLinksTests.swift`: "An extension relation type is a URI, compared case-insensitively, as RFC 8288 §3.5's example has one"; `WebLinksTests.swift`: "Anything else is not a relation type and throws MalformedWebLink" |
+| "Note that extension relation types are REQUIRED to be absolute URIs in Link header fields and MUST be quoted when they contain characters not allowed in tokens, such as a semicolon (";") or comma (",") (as these characters are used as delimiters in the header field itself)." | REQUIRED, MUST | Implemented | A `rel` holding a URI unquoted, or a relative reference, throws ``MalformedWebLink``, and ``WebLinks/fieldValue`` always quotes `rel`. `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" (`rel=http://example.com/rel`); `WebLinksTests.swift`: "A value serializes with rel, anchor and title quoted, other values quoted only when they must be, and parses back to itself" |
+
+### §3.4.1 Serialisation-Defined Attributes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Language-Tag` | ABNF | Missing | An `hreflang` is kept as written whatever it holds: `hreflang=en_US` or `hreflang="a b"` reads, and is sent back as read. See the RFC 5646 rows. REST-127 |
+| "Its value MUST be quoted if it contains a semicolon (";") or comma (",")." | MUST | Implemented | ``WebLinks/fieldValue`` quotes any value that isn't a token, so a `media` holding `,` or `;` is quoted. `WebLinksPropertyTests.swift`: "Any value that parses serializes and parses back to itself, and serializes the same way again" |
+| "There MUST NOT be more than one media attribute in a link-value; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `media` after the first is dropped. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
+| `media-query-list` | ABNF | Not applicable | Media queries pick style information for a renderer, and the client has no UI (N4); a `media` is kept as written and nothing in the client reads it. |
+| "The title attribute MUST NOT appear more than once in a given link; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `title` after the first is dropped, in any case. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
+| "The title\* link-param MUST NOT appear more than once in a given link-value; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `title*` after the first is dropped. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
+| "If both the title and title\* link-params appear in a link, applications SHOULD use the title\* link-param's value for the title attribute." | SHOULD | Implemented | ``WebLink/title`` prefers a decoded `title*`, in either order. `WebLinksTests.swift`: "title* wins over title, in either order" |
+| "The type attribute MUST NOT appear more than once in a given link-value; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `type` after the first is dropped, in any case. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
+| `type-name "/" subtype-name` | ABNF | Missing | A `type` is kept as written whatever it holds: `type=html` or `type="a b"` reads, and is sent back as read. REST-127 |
+
+### §3.4.2 Extension Attributes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Other link-params are link-extensions and are to be considered as target attributes." | Rule | Implemented | Every link-param but `rel` and `anchor` is in ``WebLink/targetAttributes``, `rev` and repeated extensions included. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
+| "Such target attributes MAY be defined to use the encoding in [RFC8187] (e.g., "example" and "example\*")." | MAY | Not applicable | Binds the authors of attributes. |
+| "When both forms are present, they SHOULD be considered to be the same target attribute; applications SHOULD use the value of the name ending in "\*" (after [RFC8187] decoding) but MAY fall back to the other value if there is an error in decoding it, or if they do not support decoding." | SHOULD, MAY | Missing | Only `title*` is decoded. ``WebLink/subscript(targetAttribute:)`` gives `example` and `example*` apart, so `example` is the plain value even beside a decodable `example*`, which comes back encoded. REST-128 |
+
+### §5 Security Considerations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Link applications ought to consider the attack vectors opened by automatically following, trusting, or otherwise using links gathered from HTTP header fields." | Rule | Implemented | Links are followed only by ``Pages``, which a caller opts into (D4); a client with a base URL sends its default header fields only to that URL's origin, so a `next` link elsewhere gets none of them. `PagesTests.swift`: "A next link to another origin is sent without the client's default header fields" |
+
+### §6 Internationalisation Considerations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Similarly, the anchor parameter of the Link header field does not support IRIs; therefore, IRIs must be converted to URIs before inclusion there." | Rule | Implemented | A target or `anchor` that isn't a URI-reference, such as one holding `é` or a space, throws ``MalformedWebLink``. `WebLinksTests.swift`: "A value that breaks the grammar throws MalformedWebLink" |
+| "Note that registered Relation Names are required to be lowercase ASCII letters." | Rule | Not applicable | Binds registrations. |
+
+### Appendix A.2 Link Serialisation in Atom
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Furthermore, link relation types are always compared in a case-sensitive fashion; therefore, registered link relation types SHOULD be converted to their registered form (usually, lowercase) when serialised in an Atom document." | SHOULD | Not applicable | The client writes no Atom documents. |
+
+## RFC 9457
+
+RFC 9457, Problem Details for HTTP APIs, as ``ProblemDetails/init(data:response:context:)`` reads
+an `application/problem+json` body, ``HTTPError/problemDetails()`` reads one from a thrown 4xx or
+5xx, and RESTServiceContent's `extensions(as:decoder:)` decodes the extension members into a
+caller's type. The XML format of Appendix B (`application/problem+xml`) is not read. Requirements on
+the servers that generate problems, on problem type definitions and on registrations don't apply.
+The JSON itself is read with Foundation's `JSONDecoder`, as the RFC 8259 rows say.
+
+### §3 The Problem Details JSON Object
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The canonical model for problem details is a JSON [JSON] object." | Rule | Implemented | A body whose top-level value isn't an object throws ``MalformedProblemDetails``. `ProblemDetailsTests.swift`: "A problem+json body that isn't a JSON object throws MalformedProblemDetails" |
+| "When serialized in a JSON document, that format is identified with the "application/problem+json" media type." | Rule | Implemented | The body is read only under `application/problem+json`, in any case and with any parameters; any other `Content-Type`, or none, gives `nil`. `ProblemDetailsTests.swift`: "A Content-Type other than application/problem+json, a malformed one or none gives nil"; `ProblemDetailsPropertyTests.swift`: "Any Content-Type reads the body exactly when it is application/problem+json, in any case and with any parameters" |
+| "When an API encounters multiple problems that do not share the same type, it is RECOMMENDED that the most relevant or urgent problem be represented in the response." | RECOMMENDED | Not applicable | Server-only. |
+
+### §3.1 Members of a Problem Details Object
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If a member's value type does not match the specified type, the member MUST be ignored -- i.e., processing will continue as if the member had not been present." | MUST | Implemented | Each member is decoded on its own, and one of the wrong type reads as absent, `type` then being `about:blank`. `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read"; `ProblemDetailsTests.swift`: "A title, detail or instance that isn't a string is ignored"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+
+### §3.1.1 "type"
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The "type" member is a JSON string containing a URI reference [URI] that identifies the problem type." | Rule | Implemented | A string that isn't a URI-reference, or gives an `https` URL a userinfo, is ignored, and ``ProblemDetails/type`` is `about:blank`. `ProblemDetailsTests.swift`: "A type or instance string that isn't a URI-reference, or gives an https URL a userinfo, is ignored"; `ProblemDetailsTests.swift`: "A type that isn't a string gives about:blank" |
+| "Consumers MUST use the "type" URI (after resolution, if necessary) as the problem type's primary identifier." | MUST | Implemented | ``ProblemDetails/type`` is the resolved URL. `ProblemDetailsTests.swift`: "An absolute type is read as it is"; `ProblemDetailsTests.swift`: "A relative type resolves against the URL given, as RFC 9457 §3.1.1's example says" |
+| "When this member is not present, its value is assumed to be "about:blank"." | Rule | Implemented | ``ProblemDetails/type``. `ProblemDetailsTests.swift`: "A problem without a type has the type about:blank, as does one that names it"; `ProblemDetailsTests.swift`: "An empty object has the type about:blank and no other member" |
+| "If the type URI is a locator (e.g., those with an "http" or "https" scheme), dereferencing it SHOULD provide human-readable documentation for the problem type (e.g., using HTML [HTML5])." | SHOULD | Not applicable | Binds the server that publishes the problem type. |
+| "However, consumers SHOULD NOT automatically dereference the type URI, unless they do so when providing information to developers (e.g., when a debugging tool is in use)." | SHOULD NOT | Implemented | Reading a problem is a pure parse, and nothing in the client sends a request to ``ProblemDetails/type``. `ProblemDetailsTests.swift`: "An absolute type is read as it is" |
+| "When "type" contains a relative URI, it is resolved relative to the document's base URI, as per [URI], Section 5." | Rule | Implemented | It resolves against the URL the response came from, after any redirect. `ProblemDetailsTests.swift`: "A relative type resolves against the URL given, as RFC 9457 §3.1.1's example says"; `RESTServiceResponseURLTests.swift`: "A redirected 4xx's relative problem type resolves against the error's url" |
+| "As a result, it is RECOMMENDED that absolute URIs be used in "type" when possible and that when relative URIs are used, they include the full path (e.g., "/types/123")." | RECOMMENDED | Not applicable | Server-only. |
+| "The type URI is allowed to be a non-resolvable URI." | Rule | Implemented | A URI of any scheme is read, such as a `tag` URI. `ProblemDetailsTests.swift`: "RFC 9457 §3.1.1's tag URI is read as a type" |
+
+### §3.1.2 "status"
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The "status" member is a JSON number indicating the HTTP status code ([HTTP], Section 15) generated by the origin server for this occurrence of the problem." | Rule | Implemented | ``ProblemDetails/status`` is read from a JSON number with a whole value, however it is written, from 100 through 599; any other number is ignored. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written"; `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
+| "The "status" member, if present, is only advisory; it conveys the HTTP status code used for the convenience of the consumer." | Rule | Implemented | The error thrown follows the response's status, and ``ProblemDetails/status`` is read as the body gives it, even when they disagree. `ProblemDetailsTests.swift`: "A status that disagrees with the response's is read as the body gives it"; `ProblemDetailsTests.swift`: "A 403's problem+json body reads into every standard member, from the thrown HTTPClientError" |
+| "Generators MUST use the same status code in the actual HTTP response, to assure that generic HTTP software that does not understand this format still behaves correctly." | MUST | Not applicable | Server-only. |
+
+### §3.1.3 "title"
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It SHOULD NOT change from occurrence to occurrence of the problem, except for localization (e.g., using proactive content negotiation; see [HTTP], Section 12.1)." | SHOULD NOT | Not applicable | Server-only. |
+
+### §3.1.4 "detail"
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Consumers SHOULD NOT parse the "detail" member for information; extensions are more suitable and less error-prone ways to obtain such information." | SHOULD NOT | Implemented | ``ProblemDetails/detail`` is the string as sent, and nothing in the client reads it; extensions are decoded with `extensions(as:decoder:)`. `ProblemDetailsTests.swift`: "A 403's problem+json body reads into every standard member, from the thrown HTTPClientError"; `ProblemDetailsExtensionsTests.swift`: "RFC 9457 §3's out-of-credit example decodes its balance and accounts into a caller's type" |
+
+### §3.1.5 "instance"
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The "instance" member is a JSON string containing a URI reference that identifies the specific occurrence of the problem." | Rule | Implemented | A string that isn't a URI-reference is ignored, and ``ProblemDetails/instance`` is `nil`. `ProblemDetailsTests.swift`: "A type or instance string that isn't a URI-reference, or gives an https URL a userinfo, is ignored" |
+| "When "instance" contains a relative URI, it is resolved relative to the document's base URI, as per [URI], Section 5." | Rule | Implemented | It resolves against the URL the response came from. `ProblemDetailsTests.swift`: "A relative instance resolves against the URL given, as RFC 9457 §3.1.5's example says"; `ProblemDetailsTests.swift`: "A 403's problem+json body reads into every standard member, from the thrown HTTPClientError" |
+| "As a result, it is RECOMMENDED that absolute URIs be used in "instance" when possible, and that when relative URIs are used, they include the full path (e.g., "/instances/123")." | RECOMMENDED | Not applicable | Server-only. |
+
+### §3.2 Extension Members
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Problem type definitions MAY extend the problem details object with additional members that are specific to that problem type." | MAY | Not applicable | Binds the authors of problem types. |
+| "Clients consuming problem details MUST ignore any such extensions that they don't recognize; this allows problem types to evolve and include additional information in the future." | MUST | Implemented | ``ProblemDetails`` reads the standard members and leaves the rest, and `extensions(as:decoder:)` decodes only the members the caller's type names. `ProblemDetailsTests.swift`: "A 403's problem+json body reads into every standard member, from the thrown HTTPClientError"; `ProblemDetailsExtensionsPropertyTests.swift`: "Extension members beside any set of standard members decode into a caller's type" |
+
+### §4 Defining New Problem Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "New problem type definitions MUST document:" (1) "a type URI (typically, with the "http" or "https" scheme)" (2) "a title that appropriately describes it (think short)" (3) "the HTTP status code for it to be used with" | MUST | Not applicable | Binds the authors of problem types. |
+| "Problem type definitions MAY specify the use of the Retry-After response header ([HTTP], Section 10.2.3) in appropriate circumstances." | MAY | Not applicable | Binds the authors of problem types. |
+| "A problem type URI SHOULD resolve to HTML [HTML5] documentation that explains how to resolve the problem." | SHOULD | Not applicable | Binds the server that publishes the problem type. |
+| "A problem type definition MAY specify additional members on the problem details object." | MAY | Not applicable | Binds the authors of problem types. |
+| "If such additional members are defined, their names SHOULD start with a letter (ALPHA, as per [ABNF], Appendix B.1) and SHOULD comprise characters from ALPHA, DIGIT ([ABNF], Appendix B.1), and "\_" (so that it can be serialized in formats other than JSON), and they SHOULD be three characters or longer." | SHOULD | Not applicable | Binds the authors of problem types. |
+
+### §4.2 Registered Problem Types
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Registrations MAY use the prefix "https://iana.org/assignments/http-problem-types\#" for the type URI." | MAY | Not applicable | Binds registrations. |
+
+### §4.2.1 about:blank
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When "about:blank" is used, the title SHOULD be the same as the recommended HTTP status phrase for that code (e.g., "Not Found" for 404, and so on), although it MAY be localized to suit client preferences (expressed with the Accept-Language request header)." | SHOULD, MAY | Not applicable | Server-only. |
+
+### Appendix B HTTP Problems and XML
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Any extension arrays and objects MUST be serialized into XML markup using only that namespace." | MUST | Not applicable | Binds the server that generates the XML format, which the client doesn't read. |
+
+## RFC 8259
+
+RFC 8259, The JavaScript Object Notation (JSON) Data Interchange Format, as ``ProblemDetails`` and
+RESTServiceContent's `JSONDecoder` conformance read JSON bodies and its `JSONEncoder` conformance
+writes them (D7). Both are Foundation's: the client can't change how a text is parsed or written
+beyond the decoder or encoder a caller configures. A grammar row is Implemented when a test shows
+the client reading that construction; a row on the text a generator writes is Implemented when a
+test pins the bytes the client sends.
+
+### §2 JSON Grammar
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `JSON-text = ws value ws` | ABNF | Implemented | Text after the value throws. `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says"; `ProblemDetailsTests.swift`: "A problem+json body that isn't a JSON object throws MalformedProblemDetails" |
+| `begin-array = ws %x5B ws` | ABNF | Implemented | `ProblemDetailsExtensionsTests.swift`: "RFC 9457 §3's out-of-credit example decodes its balance and accounts into a caller's type" |
+| `begin-object = ws %x7B ws` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `end-array = ws %x5D ws` | ABNF | Implemented | `ProblemDetailsExtensionsTests.swift`: "RFC 9457 §3's out-of-credit example decodes its balance and accounts into a caller's type" |
+| `end-object = ws %x7D ws` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `name-separator = ws %x3A ws` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `value-separator = ws %x2C ws` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `ws = *( %x20 / %x09 / %x0A / %x0D )` | ABNF | Implemented | Spaces, tabs, line feeds and carriage returns around every structural character. `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+
+### §3 Values
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A JSON value MUST be an object, array, number, or string, or one of the following three literal names:" `false`, `null`, `true` | MUST | Implemented | A body holding anything else throws, and the client's encoded bodies decode back as JSON. `ProblemDetailsTests.swift`: "A problem+json body that isn't a JSON object throws MalformedProblemDetails"; `DecodeTests.swift`: "A body that isn't JSON throws decodingFailed with DecodingError.dataCorrupted"; `DecodingAndEncodingContentExamplesTests.swift`: "create posts the user as JSON, labeled application/json, and decodes the server's answer" |
+| "The literal names MUST be lowercase." | MUST | Missing (untested) | Lowercase literals are read, but no test pins that the client's `JSONEncoder` writes `true`, `false` and `null` in lowercase; whether `True` is read is Foundation's choice, which §9 allows either way. `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read". REST-131 |
+| `value = false / null / true / object / array / number / string` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `false = %x66.61.6c.73.65` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `null = %x6e.75.6c.6c` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read" |
+| `true = %x74.72.75.65` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read" |
+
+### §4 Objects
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The names within an object SHOULD be unique." | SHOULD | Missing (untested) | A name given twice in a body the client reads is read from its first member, but no test pins that the client's `JSONEncoder` writes each name once. `ProblemDetailsTests.swift`: "A name given twice is read from its first member". REST-131 |
+| `object = begin-object [ member *( value-separator member ) ] end-object` | ABNF | Implemented | `ProblemDetailsTests.swift`: "An empty object has the type about:blank and no other member"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| `member = string name-separator value` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+
+### §5 Arrays
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `array = begin-array [ value *( value-separator value ) ] end-array` | ABNF | Implemented | Empty arrays and ones of mixed types. `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says"; `ProblemDetailsExtensionsTests.swift`: "RFC 9457 §3's out-of-credit example decodes its balance and accounts into a caller's type" |
+
+### §6 Numbers
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Numeric values that cannot be represented in the grammar below (such as Infinity and NaN) are not permitted." | Rule | Implemented | `JSONEncoder` throws for a NaN rather than writing it, and nothing is sent. `EncodedBodyTests.swift`: "A body that doesn't encode throws the encoder's EncodingError and sends nothing" |
+| `number = [ minus ] int [ frac ] [ exp ]` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written"; `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
+| `decimal-point = %x2E` | ABNF | Implemented | `404.0`. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
+| `digit1-9 = %x31-39` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
+| `e = %x65 / %x45` | ABNF | Missing (untested) | Only a lowercase `e` is parsed by a test (`4.04e2`, `1e400`); no test reads an exponent written with `E`. REST-130 |
+| `exp = e [ minus / plus ] 1*DIGIT` | ABNF | Missing (untested) | Only an unsigned exponent is parsed by a test; none reads `e+2` or `e-2`. REST-130 |
+| `frac = decimal-point 1*DIGIT` | ABNF | Implemented | `404.0` and `404.5`. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written"; `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
+| `int = zero / ( digit1-9 *DIGIT )` | ABNF | Implemented | `0` and `404`. `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
+| `minus = %x2D` | ABNF | Implemented | `-404`. `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
+| `plus = %x2B` | ABNF | Missing (untested) | A `+` appears only in an exponent, and no test reads one. REST-130 |
+| `zero = %x30` | ABNF | Implemented | `0`. `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
+
+### §7 Strings
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "All Unicode characters may be placed within the quotation marks, except for the characters that MUST be escaped: quotation mark, reverse solidus, and the control characters (U+0000 through U+001F)." | MUST | Missing (untested) | Escaped quotation marks, reverse solidi and line feeds are read, but no test pins that the client's `JSONEncoder` escapes them in a body it sends. `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included". REST-131 |
+| `string = quotation-mark *char quotation-mark` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says"; `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included" |
+| `char = unescaped / escape ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / %x75 4HEXDIG )` | ABNF | Missing (untested) | Tests read `\"`, `\\`, `\/` and `\n`; none reads `\b`, `\f`, `\r`, `\t` or a `\u` escape. The test named for a surrogate pair writes its emoji unescaped, as UTF-8, not as `😀`. REST-130 |
+| `escape = %x5C` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included" |
+| `quotation-mark = %x22` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included" |
+| `unescaped = %x20-21 / %x23-5B / %x5D-10FFFF` | ABNF | Implemented | Characters beyond ASCII, a supplementary-plane one included, are read unescaped. `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+
+### §8.1 Character Encoding
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "JSON text exchanged between systems that are not part of a closed ecosystem MUST be encoded using UTF-8 [RFC3629]." | MUST | Missing (untested) | `JSONEncoder` writes UTF-8, but no test pins the bytes of a body holding a character beyond ASCII; the body tests compare the bytes sent with the encoder's own output. REST-131 |
+| "Implementations MUST NOT add a byte order mark (U+FEFF) to the beginning of a networked-transmitted JSON text." | MUST NOT | Missing (untested) | No test pins that an encoded body starts with its value rather than a byte order mark; the body tests compare the bytes sent with the encoder's own output. REST-131 |
+| "In the interests of interoperability, implementations that parse JSON texts MAY ignore the presence of a byte order mark rather than treating it as an error." | MAY | Missing (untested) | Either way is within the clause, but no test pins which way Foundation's `JSONDecoder` goes for a body starting with one. REST-130 |
+
+### §9 Parsers
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A JSON parser MUST accept all texts that conform to the JSON grammar." | MUST | Missing (untested) | Foundation's `JSONDecoder` reads every construction the tests send, but the `e`, `exp`, `plus` and `char` rows list the ones no test sends. `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says". REST-130 |
+| "A JSON parser MAY accept non-JSON forms or extensions." | MAY | Implemented | The non-JSON texts the tests send throw: a bare word, an unterminated object and text after the value. `ProblemDetailsTests.swift`: "A problem+json body that isn't a JSON object throws MalformedProblemDetails"; `DecodeTests.swift`: "A body that isn't JSON throws decodingFailed with DecodingError.dataCorrupted" |
+
+### §10 Generators
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The resulting text MUST strictly conform to the JSON grammar." | MUST | Missing (untested) | A NaN throws rather than being written, and an encoded body decodes back with `JSONDecoder`, but that parser is lenient (§9), so no test pins that the bytes the client sends are strict JSON. `EncodedBodyTests.swift`: "A body that doesn't encode throws the encoder's EncodingError and sends nothing"; `DecodingAndEncodingContentExamplesTests.swift`: "create posts the user as JSON, labeled application/json, and decodes the server's answer". REST-131 |
+
+### §11 IANA Considerations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The media type for JSON text is application/json." | Rule | Implemented | `JSONEncoder`'s body is sent as `application/json`, and `JSONDecoder` reads `application/json` and every `+json` subtype. `EncodedBodyTests.swift`: "post encodes the body with JSONEncoder and sends Content-Type: application/json"; `DecodeTests.swift`: "A 200 application/json body decodes into the Decodable" |
+| "Note: No "charset" parameter is defined for this registration. Adding one really has no effect on compliant recipients." | Rule | Implemented | The client sends `application/json` with no parameters, and reads JSON whatever `charset` it is labeled with. `EncodedBodyTests.swift`: "post encodes the body with JSONEncoder and sends Content-Type: application/json"; `DecodeTests.swift`: "JSON decodes under any case, any +json subtype, and with any charset, which RFC 8259 gives no effect" |
+
+## RFC 9651
+
+RFC 9651, Structured Field Values for HTTP, as ``RateLimit`` and ``RateLimitPolicy`` read and
+write their fields. Both are Lists, parsed and serialized by Apple's swift-http-structured-headers,
+its RawStructuredFieldValues layer, from `HeaderFields/RateLimit/Item+RateLimit.swift`; the
+parsers under `HeaderFields/Parsing/` serve the other fields and none of this one. The client
+parses every bare item type, since any of them can appear in an unknown parameter, but writes
+only Lists of Tokens and Strings with Integer, String and Byte Sequence parameters. Dictionaries,
+Items as a top-level type, and Inner Lists, which neither field allows, are out, as is serializing
+a Decimal, Boolean, Date or Display String. Besides its key-word sentences, its rows of kind Rule
+quote the steps of the parsing (§4.2) and serialization (§4.1) algorithms the client runs, each
+numbered as the RFC numbers it; an algorithm the client never runs has one row, quoting its first
+sentence. The ABNF is Appendix C's, which is non-normative: the algorithms take precedence.
+
+### §1.2 Notational Conventions
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When parsing from HTTP fields, implementations MUST have behavior that is indistinguishable from following the algorithms." | MUST | Deviates | The parse follows §4.2 except in one case: a parameter whose earlier value is a Byte Sequence that doesn't decode, replaced by a later value of the same key, is accepted, where §4.2.7 fails the whole field (the §4.2.7 row). `RateLimitTests.swift`: "A Byte Sequence that a later value of the same key replaced isn't decoded, as the last value is all that is read". REST-133 |
+| "Implementations MAY vary from the specified behavior so long as the output is still correctly handled by the parsing algorithm described in Section 4.2." | MAY | Implemented | The one variation: the empty List serializes as an empty field value instead of no field, which §4.2 parses as the empty List, as it does an absent field. `RateLimitTests.swift`: "The empty list serializes as an empty value"; `RateLimitTests.swift`: "An empty value, or spaces alone, is the empty list"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+
+### §2.1 Example
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Its value MUST be an Integer (Section 3.3.1 of [RFC9651])." | MUST | Not applicable | Part of the definition of a fictitious example field, Foo-Example. |
+| "Its value indicates the amount of Foo in the message, and it MUST be between 0 and 10, inclusive; other values MUST cause the entire header field to be ignored." | MUST | Not applicable | Part of the definition of a fictitious example field, Foo-Example. |
+| "If its value is not a valid URI-reference, the entire header field MUST be ignored." | MUST | Not applicable | Part of the definition of a fictitious example field, Foo-Example. |
+| "If its value is a relative reference (Section 4.2 of [RFC3986]), it MUST be resolved (Section 5 of [RFC3986]) before being used." | MUST | Not applicable | Part of the definition of a fictitious example field, Foo-Example. |
+
+### §3.1 Lists
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parsers MUST support Lists containing at least 1024 members." | MUST | Missing (untested) | RawStructuredFieldValues sets no limit on a List's members, but no test reads a field of 1024 members; the longest a test reads has a handful. REST-134 |
+
+### §3.1.1 Inner Lists
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parsers MUST support Inner Lists containing at least 256 members." | MUST | Not applicable | Neither field allows an Inner List, and one fails the field whatever its length. `RateLimitTests.swift`: "A member that is neither a Token nor a String throws" (`(a b);a=1`) |
+
+### §3.1.2 Parameters
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Implementations MUST provide access to Parameters both by index and by key." | MUST | Not applicable | Binds a generic Structured Fields implementation's API. The client exposes no Parameters, only the typed ``ServiceLimit`` and ``QuotaPolicy``; it reads RawStructuredFieldValues' `OrderedMap` by key. |
+| "Specifications MAY use either means of accessing them." | MAY | Not applicable | Binds the authors of field specifications. |
+| "Parameters whose value is Boolean (see Section 3.3.6) true MUST omit that value when serialized." | MUST | Not applicable | The client serializes no Boolean parameter; `a`, `w`, `c`, `q`, `qu` and `pk` are Integers, Strings and Byte Sequences. |
+| "Parsers MUST support at least 256 parameters on an Item or Inner List, and support parameter keys with at least 64 characters." | MUST | Missing (untested) | RawStructuredFieldValues sets no limit on either, but no test reads an item with 256 parameters or a 64-character key; the longest key a test reads is `acme-burst`. REST-134 |
+
+### §3.2 Dictionaries
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Implementations MUST provide access to Dictionaries both by index and by key." | MUST | Not applicable | The client reads no Dictionary; both fields are Lists. |
+| "Specifications MAY use either means of accessing the members." | MAY | Not applicable | Binds the authors of field specifications. |
+| "Recipients MUST ignore members whose keys are undefined or unknown, unless the field's specification specifically disallows them." | MUST | Not applicable | The client reads no Dictionary; both fields are Lists. |
+| "Members whose value is Boolean (see Section 3.3.6) true MUST omit that value when serialized." | MUST | Not applicable | The client serializes no Dictionary. |
+| "Parsers MUST support Dictionaries containing at least 1024 key/value pairs and keys with at least 64 characters." | MUST | Not applicable | The client reads no Dictionary; both fields are Lists. |
+
+### §3.3.3 Strings
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Furthermore, only DQUOTE and "\\" can be escaped; other characters after "\\" MUST cause parsing to fail." | MUST | Missing (untested) | RawStructuredFieldValues fails such a String, but no test reads one, such as `"a\b";a=1`; tests read only the two escapes it allows. REST-134 |
+| "Parsers MUST support Strings (after any decoding) with at least 1024 characters." | MUST | Missing (untested) | RawStructuredFieldValues sets no limit, but no test reads a String of 1024 characters. REST-134 |
+
+### §3.3.4 Tokens
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parsers MUST support Tokens with at least 512 characters." | MUST | Missing (untested) | RawStructuredFieldValues sets no limit, but no test reads a Token of 512 characters. REST-134 |
+
+### §3.3.5 Byte Sequences
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parsers MUST support Byte Sequences with at least 16384 octets after decoding." | MUST | Missing (untested) | Neither RawStructuredFieldValues nor `Item+RateLimit.swift` sets a limit, but no test reads a partition key of 16384 octets. REST-134 |
+
+### §3.3.7 Dates
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parsers MUST support Dates whose values include all days in years 1 to 9999 (i.e., -62,135,596,800 to 253,402,214,400 delta seconds from 1970-01-01T00:00:00Z)." | MUST | Missing (untested) | A Date can appear only in an unknown parameter, which is parsed and ignored, so a Date the parser refused would wrongly fail the field. RawStructuredFieldValues reads 15-digit Dates, but no test reads `@-62135596800` or `@253402214400`; the only Date a test reads is `@1`. REST-134 |
+
+### §3.3.8 Display Strings
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It is NOT RECOMMENDED that they be used in situations where a String (Section 3.3.3) or Token (Section 3.3.4) would be adequate because Unicode has processing considerations (e.g., normalization) and security considerations (e.g., homograph attacks) that make it more difficult to handle correctly." | NOT RECOMMENDED | Not applicable | Binds the authors of field specifications. |
+
+### §4.1 Serializing Structured Fields
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the structure is a Dictionary or List and its value is empty (i.e., it has no members), do not serialize the field at all (i.e., omit both the field-name and field-value)." | Rule | Implemented | The empty List serializes as an empty field value, a variation §1.2 allows since §4.2 parses it as the empty List, as it would an absent field. ``RateLimit/fieldValue``. `RateLimitTests.swift`: "The empty list serializes as an empty value"; `RateLimitTests.swift`: "An empty value, or spaces alone, is the empty list" |
+| (2) "If the structure is a List, let output_string be the result of running Serializing a List (Section 4.1.1) with the structure." | Rule | Implemented | ``RateLimit/fieldValue`` and ``RateLimitPolicy/fieldValue`` serialize a List. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (3) "Else, if the structure is a Dictionary, let output_string be the result of running Serializing a Dictionary (Section 4.1.2) with the structure." | Rule | Not applicable | The client serializes no Dictionary. |
+| (4) "Else, if the structure is an Item, let output_string be the result of running Serializing an Item (Section 4.1.3) with the structure." | Rule | Not applicable | The client serializes no Item as a top-level value. |
+| (5) "Else, fail serialization." | Rule | Not applicable | The client serializes only Lists. |
+| (6) "Return output_string converted into an array of bytes, using ASCII encoding [RFC0020]." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`; every character written is ASCII, as the §4.1.6 rows check. `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+
+### §4.1.1 Serializing a List
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let output be an empty string." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' serializer. `RateLimitTests.swift`: "The empty list serializes as an empty value" |
+| (2) "For each (member_value, parameters) of input_list:" | Rule | Implemented | Each service limit or policy, in order. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.1) "If member_value is an array, append the result of running Serializing an Inner List (Section 4.1.1.1) with (member_value, parameters) to output." | Rule | Not applicable | Every member the client writes is an Item. |
+| (2.2) "Otherwise, append the result of running Serializing an Item (Section 4.1.3) with (member_value, parameters) to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (2.3) "If more member_values remain in input_list:" | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.3.1) "Append "," to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.3.2) "Append a single SP to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (3) "Return output." | Rule | Implemented | `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+
+### §4.1.1.1 Serializing an Inner List
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given an array of (member_value, parameters) tuples as inner_list, and parameters as list_parameters, return an ASCII string suitable for use in an HTTP field value." | Rule | Not applicable | The client serializes no Inner List; neither field holds one. |
+
+### §4.1.1.2 Serializing Parameters
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let output be an empty string." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' serializer. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2) "For each param_key with a value of param_value in input_parameters:" | Rule | Implemented | The parameters in the draft's order, those without a value left out. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (2.1) "Append ";" to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.2) "Append the result of running Serializing a Key (Section 4.1.1.3) with param_key to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.3) "If param_value is not Boolean true:" | Rule | Implemented | No parameter the client writes is a Boolean, so each has a value. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.3.1) "Append "=" to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2.3.2) "Append the result of running Serializing a bare Item (Section 4.1.3.1) with param_value to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (3) "Return output." | Rule | Implemented | `RateLimitPropertyTests.swift`: "Any RateLimitPolicy serializes and parses back to the same value, and serializes the same way again" |
+
+### §4.1.1.3 Serializing a Key
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Convert input_key into a sequence of ASCII characters; if conversion fails, fail serialization." | Rule | Implemented | The keys written are the draft's: `a`, `w`, `pk`, `c`, `q` and `qu`, all ASCII, so serialization never fails. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2) "If input_key contains characters not in lcalpha, DIGIT, "\_", "-", ".", or "\*", fail serialization." | Rule | Implemented | Every key written is lowercase letters alone. `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (3) "If the first character of input_key is not lcalpha or "\*", fail serialization." | Rule | Implemented | Every key written starts with a lowercase letter. `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (4) "Let output be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (5) "Append input_key to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (6) "Return output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+
+### §4.1.2 Serializing a Dictionary
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given an ordered Dictionary as input_dictionary (each member having a member_key and a tuple value of (member_value, parameters)), return an ASCII string suitable for use in an HTTP field value." | Rule | Not applicable | The client serializes no Dictionary. |
+
+### §4.1.3 Serializing an Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let output be an empty string." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' serializer. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2) "Append the result of running Serializing a Bare Item (Section 4.1.3.1) with bare_item to output." | Rule | Implemented | The policy identifier, as a Token or a String. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (3) "Append the result of running Serializing Parameters (Section 4.1.1.2) with item_parameters to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (4) "Return output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+
+### §4.1.3.1 Serializing a Bare Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If input_item is an Integer, return the result of running Serializing an Integer (Section 4.1.4) with input_item." | Rule | Implemented | `a`, `w`, `c` and `q`. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2) "If input_item is a Decimal, return the result of running Serializing a Decimal (Section 4.1.5) with input_item." | Rule | Not applicable | The client serializes no Decimal. |
+| (3) "If input_item is a String, return the result of running Serializing a String (Section 4.1.6) with input_item." | Rule | Implemented | A policy identifier that isn't a Token, and `qu`. `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| (4) "If input_item is a Token, return the result of running Serializing a Token (Section 4.1.7) with input_item." | Rule | Implemented | A policy identifier that is a Token. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (5) "If input_item is a Byte Sequence, return the result of running Serializing a Byte Sequence (Section 4.1.8) with input_item." | Rule | Implemented | `pk`. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (6) "If input_item is a Boolean, return the result of running Serializing a Boolean (Section 4.1.9) with input_item." | Rule | Not applicable | The client serializes no Boolean. |
+| (7) "If input_item is a Date, return the result of running Serializing a Date (Section 4.1.10) with input_item." | Rule | Not applicable | The client serializes no Date. |
+| (8) "If input_item is a Display String, return the result of running Serializing a Display String (Section 4.1.11) with input_item." | Rule | Not applicable | The client serializes no Display String. |
+| (9) "Otherwise, fail serialization." | Rule | Not applicable | Every bare item the client writes is one of the four types above. |
+
+### §4.1.4 Serializing an Integer
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If input_integer is not an integer in the range of -999,999,999,999,999 to 999,999,999,999,999 inclusive, fail serialization." | Rule | Implemented | ``ServiceLimit`` and ``QuotaPolicy`` throw ``MalformedRateLimit`` for a value past 999,999,999,999,999 when built, so the serializer is never handed one. `RateLimitTests.swift`: "A service limit out of range, or with a fraction of a second, throws"; `RateLimitPolicyTests.swift`: "A policy out of range, with a window of zero or a fraction of a second, throws" |
+| (2) "Let output be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (3) "If input_integer is less than (but not equal to) 0, append "-" to output." | Rule | Not applicable | The client writes only non-negative Integers, held as `UInt64`. |
+| (4) "Append input_integer's numeric value represented in base 10 using only decimal digits to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" (0 to 999,999,999,999,999) |
+| (5) "Return output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+
+### §4.1.5 Serializing a Decimal
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given a decimal number as input_decimal, return an ASCII string suitable for use in an HTTP field value." | Rule | Not applicable | The client serializes no Decimal. |
+
+### §4.1.6 Serializing a String
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Convert input_string into a sequence of ASCII characters; if conversion fails, fail serialization." | Rule | Implemented | ``QuotaPolicy/Identifier/init(_:)`` and ``QuotaPolicy/QuotaUnit/init(_:)`` throw ``MalformedRateLimit`` for a character outside ASCII, so the serializer is never handed one. `RateLimitPolicyTests.swift`: "An identifier or quota unit with a control character or a character outside ASCII throws" |
+| (2) "If input_string contains characters in the range %x00-1f or %x7f-ff (i.e., not in VCHAR or SP), fail serialization." | Rule | Implemented | The same initializers throw for a control character or DEL. `RateLimitPolicyTests.swift`: "An identifier or quota unit with a control character or a character outside ASCII throws" |
+| (3) "Let output be the string DQUOTE." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (4) "For each character char in input_string:" | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (4.1) "If char is "\\" or DQUOTE:" | Rule | Implemented | `say "hi"` is written `"say \"hi\""`. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (4.1.1) "Append "\\" to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (4.2) "Append char to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (5) "Append DQUOTE to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (6) "Return output." | Rule | Implemented | `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+
+### §4.1.7 Serializing a Token
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Convert input_token into a sequence of ASCII characters; if conversion fails, fail serialization." | Rule | Implemented | An identifier is written as a Token only when it is one, so serialization never fails. `HeaderFields/RateLimit/Item+RateLimit.swift`. `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (2) "If the first character of input_token is not ALPHA or "\*", or the remaining portion contains a character not in tchar, ":", or "/", fail serialization." | Rule | Implemented | An identifier that isn't a Token, such as `my policy`, is written as a String instead. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (3) "Let output be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (4) "Append input_token to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (5) "Return output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+
+### §4.1.8 Serializing a Byte Sequence
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If input_bytes is not a sequence of bytes, fail serialization." | Rule | Implemented | A partition key is `Data`, so serialization never fails. ``ServiceLimit/partitionKey``. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (2) "Let output be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (3) "Append ":" to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (4) "Append the result of base64-encoding input_bytes as per [RFC4648], Section 4, taking account of the requirements below." | Rule | Implemented | Foundation's `base64EncodedString()`. `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" (`pk=:R0VUH2FsaWNl:`); `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (5) "Append ":" to output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| (6) "Return output." | Rule | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| "The encoded data is required to be padded with "=", as per [RFC4648], Section 3.2." | Rule | Implemented | The byte `a` is written `:YQ==:`. `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| "Likewise, encoded data SHOULD have pad bits set to zero, as per [RFC4648], Section 3.5, unless it is not possible to do so due to implementation constraints." | SHOULD | Implemented | `base64EncodedString()` sets them to zero: the byte `a` is written `YQ==`, not `YR==`. `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+
+### §4.1.9 Serializing a Boolean
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given a Boolean as input_boolean, return an ASCII string suitable for use in an HTTP field value." | Rule | Not applicable | The client serializes no Boolean. |
+
+### §4.1.10 Serializing a Date
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given a Date as input_date, return an ASCII string suitable for use in an HTTP field value." | Rule | Not applicable | The client serializes no Date. |
+
+### §4.1.11 Serializing a Display String
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given a sequence of Unicode code points as input_sequence, return an ASCII string suitable for use in an HTTP field value." | Rule | Not applicable | The client serializes no Display String. |
+
+### §4.2 Parsing Structured Fields
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Convert input_bytes into an ASCII string input_string; if conversion fails, fail parsing." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`défault;a=1`); `RateLimitPolicyTests.swift`: "A member that is neither a Token nor a String, a Byte Sequence that doesn't decode, or a value that isn't a List, throws" (`é;q=1`) |
+| (2) "Discard any leading SP characters from input_string." | Rule | Implemented | Leading spaces are skipped, and a leading tab fails. `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed"; `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`\tdefault;a=1`) |
+| (3) "If field_type is "list", let output be the result of running Parsing a List (Section 4.2.1) with input_string." | Rule | Implemented | Both fields are read as Lists. `RateLimitTests.swift`: "Several service limits are kept in order" |
+| (4) "If field_type is "dictionary", let output be the result of running Parsing a Dictionary (Section 4.2.2) with input_string." | Rule | Not applicable | The client reads no Dictionary. |
+| (5) "If field_type is "item", let output be the result of running Parsing an Item (Section 4.2.3) with input_string." | Rule | Not applicable | The client reads no Item as a top-level value. |
+| (6) "Discard any leading SP characters from input_string." | Rule | Implemented | Trailing spaces are skipped. `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed" |
+| (7) "If input_string is not empty, fail parsing." | Rule | Implemented | Parsing a List reads to the end of the value or fails (§4.2.1 step 2.4), so nothing is left here. `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;a=1 b;a=1`, `default;a=1\n`) |
+| (8) "Otherwise, return output." | Rule | Implemented | `RateLimitTests.swift`: "Several service limits are kept in order" |
+| "When generating input_bytes, parsers MUST combine all field lines in the same section (header or trailer) that case-insensitively match the field name into one comma-separated field-value, as per Section 5.2 of [HTTP]; this assures that the entire field value is processed correctly." | MUST | Implemented | ``HTTPTypes/HTTPFields/value(_:)`` joins a field's lines with a comma and a space before parsing. `RateLimitTests.swift`: "Lines joined with a comma read as one list" |
+| "Parsers MAY fail when processing a field value spread across multiple field lines, when one of those lines does not parse as that field." | MAY | Implemented | The joined value is parsed once, so a line that doesn't parse fails the field; either way is within the clause. `RateLimitTests.swift`: "Lines joined with a comma read as one list" |
+| "If parsing fails, either the entire field value MUST be ignored (i.e., treated as if the field were not present in the section), or alternatively the complete HTTP message MUST be treated as malformed." | MUST | Implemented | ``HTTPTypes/HTTPResponse/rateLimit()`` throws ``MalformedRateLimit``, which a caller ignores with `try?`, and the operator treats a field that doesn't parse as absent. `HandlingRateLimitsExamplesTests.swift`: "Reading the RateLimit fields: a malformed RateLimit field is ignored, as if absent"; `RespondToRateLimitingRateLimitFieldTests.swift`: "A RateLimit field with quota left, no window or that doesn't parse waits the fallback's backoff" |
+
+### §4.2.1 Parsing a List
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let members be an empty array." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "An empty value, or spaces alone, is the empty list" |
+| (2) "While input_string is not empty:" | Rule | Implemented | `RateLimitTests.swift`: "Several service limits are kept in order" |
+| (2.1) "Append the result of running Parsing an Item or Inner List (Section 4.2.1.1) with input_string to members." | Rule | Implemented | `RateLimitTests.swift`: "Several service limits are kept in order" |
+| (2.2) "Discard any leading OWS characters from input_string." | Rule | Implemented | Spaces and tabs before a comma are skipped. `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed"; `RateLimitPropertyTests.swift`: "A RateLimit spelled any way RFC 9651 allows, among unknown parameters, parses to the model's service limits" |
+| (2.3) "If input_string is empty, return members." | Rule | Implemented | A trailing tab is skipped as OWS before the value ends. `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed" |
+| (2.4) "Consume the first character of input_string; if it is not ",", fail parsing." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;a=1 b;a=1`, `default ;a=1`) |
+| (2.5) "Discard any leading OWS characters from input_string." | Rule | Implemented | Spaces and tabs after a comma are skipped. `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed" |
+| (2.6) "If input_string is empty, there is a trailing comma; fail parsing." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;a=1,`); `RateLimitPolicyTests.swift`: "A member that is neither a Token nor a String, a Byte Sequence that doesn't decode, or a value that isn't a List, throws" (`a;q=1,`) |
+| (3) "No structured data has been found; return members (which is empty)." | Rule | Implemented | `RateLimitTests.swift`: "An empty value, or spaces alone, is the empty list"; `RateLimitPolicyTests.swift`: "An empty value is the empty list" |
+
+### §4.2.1.1 Parsing an Item or Inner List
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is "(", return the result of running Parsing an Inner List (Section 4.2.1.2) with input_string." | Rule | Implemented | An Inner List member is read, and fails the field. `RateLimitTests.swift`: "A member that is neither a Token nor a String throws" (`(a b);a=1`, `();a=1`) |
+| (2) "Return the result of running Parsing an Item (Section 4.2.3) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "Several service limits are kept in order" |
+
+### §4.2.1.2 Parsing an Inner List
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given an ASCII string as input_string, return the tuple (inner_list, parameters), where inner_list is an array of (bare_item, parameters) tuples." | Rule | Not applicable | Neither field allows an Inner List, and one fails the field whether or not it parses, so the result doesn't depend on these steps. `RateLimitTests.swift`: "A member that is neither a Token nor a String throws" (`(a b);a=1`) |
+
+### §4.2.2 Parsing a Dictionary
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Given an ASCII string as input_string, return an ordered map whose values are (item_or_inner_list, parameters) tuples." | Rule | Not applicable | The client reads no Dictionary. |
+
+### §4.2.3 Parsing an Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let bare_item be the result of running Parsing a Bare Item (Section 4.2.3.1) with input_string." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "The policy is the same whether written as a Token or a String, in any case, as §2.1 compares identifiers" |
+| (2) "Let parameters be the result of running Parsing Parameters (Section 4.2.3.2) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (3) "Return the tuple (bare_item, parameters)." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+
+### §4.2.3.1 Parsing a Bare Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is a "-" or a DIGIT, return the result of running Parsing an Integer or Decimal (Section 4.2.4) with input_string." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds"; `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`a=-1`, `a=1.5`) |
+| (2) "If the first character of input_string is a DQUOTE, return the result of running Parsing a String (Section 4.2.5) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window" |
+| (3) "If the first character of input_string is an ALPHA or "\*", return the result of running Parsing a Token (Section 4.2.6) with input_string." | Rule | Implemented | Identifiers that are Tokens, `*` first among them, are written as Tokens and read back. `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (4) "If the first character of input_string is ":", return the result of running Parsing a Byte Sequence (Section 4.2.7) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| (5) "If the first character of input_string is "?", return the result of running Parsing a Boolean (Section 4.2.8) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`acme-burst=?1`) |
+| (6) "If the first character of input_string is "@", return the result of running Parsing a Date (Section 4.2.9) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`t=@1`) |
+| (7) "If the first character of input_string is "%", return the result of running Parsing a Display String (Section 4.2.10) with input_string." | Rule | Missing (untested) | No test gives either field a Display String in a parameter, where it must parse and be ignored; `%"x";a=1` as a member throws whether or not it parses. REST-134 |
+| (8) "Otherwise, the item type is unrecognized; fail parsing." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`,default;a=1`, `default;a=1,,b;a=1`) |
+
+### §4.2.3.2 Parsing Parameters
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let parameters be an empty, ordered map." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`default`) |
+| (2) "While input_string is not empty:" | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (2.1) "If the first character of input_string is not ";", exit the loop." | Rule | Implemented | `RateLimitTests.swift`: "Several service limits are kept in order" |
+| (2.2) "Consume the ";" character from the beginning of input_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (2.3) "Discard any leading SP characters from input_string." | Rule | Implemented | `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed" (`a; a=1, b;  a=2`) |
+| (2.4) "Let param_key be the result of running Parsing a Key (Section 4.2.3.3) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;A=1`, `default;=1`, `default;a=1;`) |
+| (2.5) "Let param_value be Boolean true." | Rule | Implemented | `a` with no value is Boolean true, not an Integer. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`default;a`) |
+| (2.6) "If the first character of input_string is "=":" | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (2.6.1) "Consume the "=" character at the beginning of input_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (2.6.2) "Let param_value be the result of running Parsing a Bare Item (Section 4.2.3.1) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" |
+| (2.7) "If parameters already contains a key param_key (comparing character for character), overwrite its value with param_value." | Rule | Implemented | `RateLimitTests.swift`: "A parameter given twice reads as its last value, as RFC 9651 §4.2.3.2 keeps"; `RateLimitPolicyTests.swift`: "A parameter given twice reads as its last value, so a bad first value doesn't drop the item" |
+| (2.8) "Otherwise, append key param_key with value param_value to parameters." | Rule | Implemented | `RateLimitTests.swift`: "Only a is required: w, pk and c are optional" |
+| (3) "Return parameters." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+
+### §4.2.3.3 Parsing a Key
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is not lcalpha or "\*", fail parsing." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;A=1`, `default;=1`); `RateLimitPolicyTests.swift`: "A member that is neither a Token nor a String, a Byte Sequence that doesn't decode, or a value that isn't a List, throws" (`a;Q=1`) |
+| (2) "Let output_string be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (3) "While input_string is not empty:" | Rule | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" (`pk`) |
+| (3.1) "If the first character of input_string is not one of lcalpha, DIGIT, "\_", "-", ".", or "\*", return output_string." | Rule | Missing (untested) | Keys of lowercase letters and `-` are read (`acme-burst`), but no test reads a key holding a digit, `_`, `.` or `*`. REST-134 |
+| (3.2) "Let char be the result of consuming the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`acme-burst`) |
+| (3.3) "Append char to output_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`acme-burst`) |
+| (4) "Return output_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+
+### §4.2.4 Parsing an Integer or Decimal
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let type be "integer"." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (2) "Let sign be 1." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (3) "Let input_number be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (4) "If the first character of input_string is "-", consume it and set sign to -1." | Rule | Implemented | `a=-1` reads as negative, so the field is malformed. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" |
+| (5) "If input_string is empty, there is an empty integer; fail parsing." | Rule | Missing (untested) | No test reads a `-` with nothing after it, such as `default;a=1;x=-`. REST-134 |
+| (6) "If the first character of input_string is not a DIGIT, fail parsing." | Rule | Missing (untested) | No test reads a `-` followed by a non-digit, such as `default;a=1;x=-a`. REST-134 |
+| (7) "While input_string is not empty:" | Rule | Implemented | `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| (7.1) "Let char be the result of consuming the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| (7.2) "If char is a DIGIT, append it to input_number." | Rule | Implemented | `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| (7.3) "Else, if type is "integer" and char is ".":" | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`z=1.5`) |
+| (7.3.1) "If input_number contains more than 12 characters, fail parsing." | Rule | Missing (untested) | No test reads a Decimal with 13 integer digits, such as `x=1234567890123.5`. REST-134 |
+| (7.3.2) "Otherwise, append char to input_number and set type to "decimal"." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`z=1.5`); `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`w=1.0`) |
+| (7.4) "Otherwise, prepend char to input_string, and exit the loop." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;a=01x`) |
+| (7.5) "If type is "integer" and input_number contains more than 15 characters, fail parsing." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;a=1000000000000000`); `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| (7.6) "If type is "decimal" and input_number contains more than 16 characters, fail parsing." | Rule | Missing (untested) | No test reads a Decimal of more than 16 characters. REST-134 |
+| (8) "If type is "integer":" | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (8.1) "Let output_number be an Integer that is the result of parsing input_number as an integer." | Rule | Implemented | `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| (9) "Otherwise:" | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`z=1.5`) |
+| (9.1) "If the final character of input_number is ".", fail parsing." | Rule | Missing (untested) | No test reads a number ending in `.`, such as `x=1.`. REST-134 |
+| (9.2) "If the number of characters after "." in input_number is greater than three, fail parsing." | Rule | Missing (untested) | No test reads a Decimal with four fractional digits, such as `x=1.2345`. REST-134 |
+| (9.3) "Let output_number be a Decimal that is the result of parsing input_number as a decimal number." | Rule | Implemented | A Decimal is a Decimal, not an Integer, so `a=1.5` is malformed. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" |
+| (10) "Let output_number be the product of output_number and sign." | Rule | Implemented | `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`a=-1`, `w=-1`, `c=-1`) |
+| (11) "Return output_number." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+
+### §4.2.5 Parsing a String
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "Let output_string be an empty string." | Rule | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" (`""`), read back by `RateLimitPropertyTests.swift`: "Any RateLimitPolicy serializes and parses back to the same value, and serializes the same way again" |
+| (2) "If the first character of input_string is not DQUOTE, fail parsing." | Rule | Implemented | Reached only after a DQUOTE (§4.2.3.1). `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window" |
+| (3) "Discard the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window" |
+| (4) "While input_string is not empty:" | Rule | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window" |
+| (4.1) "Let char be the result of consuming the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window" |
+| (4.2) "If char is a backslash ("\\"):" | Rule | Implemented | `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" (identifiers holding `"` and `\`) |
+| (4.2.1) "If input_string is now empty, fail parsing." | Rule | Missing (untested) | No test reads a String that ends in a lone backslash. REST-134 |
+| (4.2.2) "Let next_char be the result of consuming the first character of input_string." | Rule | Implemented | `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (4.2.3) "If next_char is not DQUOTE or "\\", fail parsing." | Rule | Missing (untested) | No test reads another escape, such as `"a\b"`. REST-134 |
+| (4.2.4) "Append next_char to output_string." | Rule | Implemented | `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (4.3) "Else, if char is DQUOTE, return output_string." | Rule | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window" |
+| (4.4) "Else, if char is in the range %x00-1f or %x7f-ff (i.e., it is not in VCHAR or SP), fail parsing." | Rule | Missing (untested) | No test reads a String holding a control character, such as a tab inside the quotes; the tab and line feed tests put them outside any String. REST-134 |
+| (4.5) "Else, append char to output_string." | Rule | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window"; `RateLimitPropertyTests.swift`: "A RateLimit spelled any way RFC 9651 allows, among unknown parameters, parses to the model's service limits" (`"my policy"`) |
+| (5) "Reached the end of input_string without finding a closing DQUOTE; fail parsing." | Rule | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`"default;a=1`) |
+
+### §4.2.6 Parsing a Token
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is not ALPHA or "\*", fail parsing." | Rule | Implemented | Reached only after an ALPHA or `*` (§4.2.3.1). `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (2) "Let output_string be an empty string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (3) "While input_string is not empty:" | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (3.1) "If the first character of input_string is not in tchar, ":", or "/", return output_string." | Rule | Implemented | A Token ends at `;`, and holds `:`, `/` and `*`. `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| (3.2) "Let char be the result of consuming the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (3.3) "Append char to output_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| (4) "Return output_string." | Rule | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+
+### §4.2.7 Parsing a Byte Sequence
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is not ":", fail parsing." | Rule | Implemented | Reached only after a `:` (§4.2.3.1). `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| (2) "Discard the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| (3) "If there is not a ":" character before the end of input_string, fail parsing." | Rule | Missing (untested) | No test reads a Byte Sequence without its closing colon, such as `default;a=1;pk=:YQ==`. REST-134 |
+| (4) "Let b64_content be the result of consuming content of input_string up to but not including the first instance of the character ":"." | Rule | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| (5) "Consume the ":" character at the beginning of input_string." | Rule | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| (6) "If b64_content contains a character not included in ALPHA, DIGIT, "+", "/", and "=", fail parsing." | Rule | Missing (untested) | No test reads a Byte Sequence holding another character, such as `:YQ-_:` or a line feed. REST-134 |
+| (7) "Let binary_content be the result of base64-decoding [RFC4648] b64_content, synthesizing padding if necessary (note the requirements about recipient behavior below). If base64 decoding fails, parsing fails." | Rule | Deviates | RawStructuredFieldValues leaves the base64 undecoded, and `HeaderFields/RateLimit/Item+RateLimit.swift` decodes it, adding missing padding. A Byte Sequence that doesn't decode fails the field, in a known or an unknown parameter, except one that a later value of the same key replaced: RawStructuredFieldValues drops the earlier value before `Item+RateLimit.swift` sees it, so `"day";  a=:YQ=a:;a=1` reads as `a=1`, where §4.2.3.2 parses (and so decodes) every value before overwriting it. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`acme=:YQ=a:`); `RateLimitTests.swift`: "A Byte Sequence that a later value of the same key replaced isn't decoded, as the last value is all that is read". REST-133 |
+| (8) "Return binary_content." | Rule | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| "Because some implementations of base64 do not allow rejection of encoded data that is not properly "=" padded (see [RFC4648], Section 3.2), parsers SHOULD NOT fail when "=" padding is not present, unless they cannot be configured to do so." | SHOULD NOT | Implemented | `:YQ:` and `:YWI:` decode. `RateLimitTests.swift`: "A partition key with its padding left out, or non-zero pad bits, decodes, as RFC 9651 §4.2.7 has a parser accept" |
+| "Because some implementations of base64 do not allow rejection of encoded data that has non-zero pad bits (see [RFC4648], Section 3.5), parsers SHOULD NOT fail when non-zero pad bits are present, unless they cannot be configured to do so." | SHOULD NOT | Implemented | `:YR==:` decodes to `a`, as `:YQ==:` does. `RateLimitTests.swift`: "A partition key with its padding left out, or non-zero pad bits, decodes, as RFC 9651 §4.2.7 has a parser accept" |
+| "This specification does not relax the requirements in Sections 3.1 and 3.3 of [RFC4648]; therefore, parsers MUST fail on characters outside the base64 alphabet and on line feeds in encoded data." | MUST | Missing (untested) | RawStructuredFieldValues refuses such a character, but no test reads one inside a Byte Sequence; `=` out of place (`:YQ=a:`) is the only case pinned. REST-134 |
+
+### §4.2.8 Parsing a Boolean
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is not "?", fail parsing." | Rule | Implemented | Reached only after a `?` (§4.2.3.1). `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`acme-burst=?1`) |
+| (2) "Discard the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`acme-burst=?1`) |
+| (3) "If the first character of input_string matches "1", discard the first character, and return true." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`acme-burst=?1`) |
+| (4) "If the first character of input_string matches "0", discard the first character, and return false." | Rule | Implemented | `RateLimitPolicyTests.swift`: "Unknown parameters are ignored, as §2.1 says recipients MUST" (`x=?0`) |
+| (5) "No value has matched; fail parsing." | Rule | Missing (untested) | No test reads `?` followed by anything but `0` or `1`, such as `x=?2`. REST-134 |
+
+### §4.2.9 Parsing a Date
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first character of input_string is not "@", fail parsing." | Rule | Implemented | Reached only after an `@` (§4.2.3.1). `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`t=@1`) |
+| (2) "Discard the first character of input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`t=@1`) |
+| (3) "Let output_date be the result of running Parsing an Integer or Decimal (Section 4.2.4) with input_string." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`t=@1`) |
+| (4) "If output_date is a Decimal, fail parsing." | Rule | Missing (untested) | No test reads a Date written as a Decimal, such as `t=@1.5`. REST-134 |
+| (5) "Return output_date." | Rule | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" (`t=@1`) |
+
+### §4.2.10 Parsing a Display String
+
+A Display String can appear only in an unknown parameter, where it must parse to be ignored, or
+fail the field when it doesn't. RawStructuredFieldValues parses it, but no test gives either field
+one in a parameter, valid or not; `%"x";a=1` as a member throws whether or not it parses.
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| (1) "If the first two characters of input_string are not "%" followed by DQUOTE, fail parsing." | Rule | Missing (untested) | No test. REST-134 |
+| (2) "Discard the first two characters of input_string." | Rule | Missing (untested) | No test. REST-134 |
+| (3) "Let byte_array be an empty byte array." | Rule | Missing (untested) | No test. REST-134 |
+| (4) "While input_string is not empty:" | Rule | Missing (untested) | No test. REST-134 |
+| (4.1) "Let char be the result of consuming the first character of input_string." | Rule | Missing (untested) | No test. REST-134 |
+| (4.2) "If char is in the range %x00-1f or %x7f-ff (i.e., it is not in VCHAR or SP), fail parsing." | Rule | Missing (untested) | No test. REST-134 |
+| (4.3) "If char is "%":" | Rule | Missing (untested) | No test. REST-134 |
+| (4.3.1) "Let octet_hex be the result of consuming two characters from input_string. If there are not two characters, fail parsing." | Rule | Missing (untested) | No test. REST-134 |
+| (4.3.2) "If octet_hex contains characters outside the range %x30-39 or %x61-66 (i.e., it is not in 0-9 or lowercase a-f), fail parsing." | Rule | Missing (untested) | No test, such as `x=%"%C3%A9"`. REST-134 |
+| (4.3.3) "Let octet be the result of hex decoding octet_hex (Section 8 of [RFC4648])." | Rule | Missing (untested) | No test. REST-134 |
+| (4.3.4) "Append octet to byte_array." | Rule | Missing (untested) | No test. REST-134 |
+| (4.4) "If char is DQUOTE:" | Rule | Missing (untested) | No test. REST-134 |
+| (4.4.1) "Let unicode_sequence be the result of decoding byte_array as a UTF-8 string (Section 3 of [UTF8]). Fail parsing if decoding fails." | Rule | Missing (untested) | No test, such as `x=%"%ff"`. REST-134 |
+| (4.4.2) "Return unicode_sequence." | Rule | Missing (untested) | No test. REST-134 |
+| (4.5) "Otherwise, if char is not "%" or DQUOTE:" | Rule | Missing (untested) | No test. REST-134 |
+| (4.5.1) "Let byte be the result of applying ASCII encoding to char." | Rule | Missing (untested) | No test. REST-134 |
+| (4.5.2) "Append byte to byte_array." | Rule | Missing (untested) | No test. REST-134 |
+| (5) "Reached the end of input_string without finding a closing DQUOTE; fail parsing." | Rule | Missing (untested) | No test, such as `x=%"abc`. REST-134 |
+
+### §5 IANA Considerations
+
+No row: the section adds a column to the field name registry and binds no implementation.
+
+### Appendix C ABNF
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `sf-list = list-member *( OWS "," OWS list-member )` | ABNF | Implemented | `HeaderFields/RateLimit/Item+RateLimit.swift`, through RawStructuredFieldValues' parser. `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed"; `RateLimitPropertyTests.swift`: "A RateLimit spelled any way RFC 9651 allows, among unknown parameters, parses to the model's service limits" |
+| `list-member = sf-item / inner-list` | ABNF | Implemented | Each member is read; an Inner List then fails the field, which allows only Items. `RateLimitTests.swift`: "A member that is neither a Token nor a String throws" |
+| `inner-list = "(" *SP [ sf-item *( 1*SP sf-item ) *SP ] ")" parameters` | ABNF | Not applicable | Neither field allows an Inner List; one fails the field whether or not it matches the rule. |
+| `parameters = *( ";" *SP parameter )` | ABNF | Implemented | `RateLimitTests.swift`: "Spaces around the value, spaces or tabs around a comma, and spaces after a semicolon are allowed" (`a; a=1, b;  a=2`) |
+| `parameter = param-key [ "=" param-value ]` | ABNF | Implemented | A key without a value is Boolean true. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`default;a`) |
+| `param-key = key` | ABNF | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;A=1`, `default;=1`) |
+| `key = ( lcalpha / "*" ) *( lcalpha / DIGIT / "_" / "-" / "." / "*" )` | ABNF | Missing (untested) | Keys of lowercase letters and `-` are read, and keys starting with a capital or `=` fail, but no test reads a key holding a digit, `_`, `.` or `*`, or starting with `*`. REST-134 |
+| `lcalpha = %x61-7A` | ABNF | Implemented | `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;A=1`) |
+| `param-value = bare-item` | ABNF | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type" |
+| `sf-dictionary = dict-member *( OWS "," OWS dict-member )` | ABNF | Not applicable | The client reads no Dictionary. |
+| `dict-member = member-key ( parameters / ( "=" member-value ))` | ABNF | Not applicable | The client reads no Dictionary. |
+| `member-key = key` | ABNF | Not applicable | The client reads no Dictionary. |
+| `member-value = sf-item / inner-list` | ABNF | Not applicable | The client reads no Dictionary. |
+| `sf-item = bare-item parameters` | ABNF | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds" |
+| `bare-item = sf-integer / sf-decimal / sf-string / sf-token / sf-binary / sf-boolean / sf-date / sf-displaystring` | ABNF | Implemented | Each alternative has its own row. `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type"; `RateLimitTests.swift`: "A member that is neither a Token nor a String throws" |
+| `sf-integer = ["-"] 1*15DIGIT` | ABNF | Implemented | `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer"; `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`default;a=1000000000000000`) |
+| `sf-decimal = ["-"] 1*12DIGIT "." 1*3DIGIT` | ABNF | Missing (untested) | `z=1.5` is read and ignored, but no test reads a Decimal past 12 integer or 3 fractional digits, or one ending in `.`. REST-134 |
+| `sf-string = DQUOTE *( unescaped / "%" / bs-escaped ) DQUOTE` | ABNF | Implemented | `RateLimitTests.swift`: "Appendix A's RateLimit values parse to their policy, available quota and effective window"; `RateLimitTests.swift`: "A value that isn't a Structured Fields List throws" (`"default;a=1`); `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| `sf-token = ( ALPHA / "*" ) *( tchar / ":" / "/" )` | ABNF | Implemented | `RateLimitTests.swift`: "§3's default;a=50;w=30 is 50 units left under default for 30 seconds"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| `sf-binary = ":" base64 ":"` | ABNF | Implemented | `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice"; `RateLimitTests.swift`: "A partition key with its padding left out, or non-zero pad bits, decodes, as RFC 9651 §4.2.7 has a parser accept" |
+| `sf-boolean = "?" ( "0" / "1" )` | ABNF | Missing (untested) | `?0` and `?1` are read, but no test reads another character after `?`. REST-134 |
+| `sf-date = "@" sf-integer` | ABNF | Missing (untested) | `@1` is read, but no test reads a Date that isn't an Integer. REST-134 |
+| `sf-displaystring = "%" DQUOTE *( unescaped / "\" / pct-encoded ) DQUOTE` | ABNF | Missing (untested) | No test reads a Display String in a parameter (the §4.2.10 rows). REST-134 |
+| `base64 = *( ALPHA / DIGIT / "+" / "/" ) *"="` | ABNF | Implemented | `=` before the end fails. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`pk=:YQ=a:`); `RateLimitTests.swift`: "A partition key with its padding left out, or non-zero pad bits, decodes, as RFC 9651 §4.2.7 has a parser accept" |
+| `unescaped = %x20-21 / %x23-24 / %x26-5B / %x5D-7E` | ABNF | Implemented | `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" (identifiers of printable ASCII, spaces included) |
+| `bs-escaped = "\" ( DQUOTE / "\" )` | ABNF | Implemented | `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space"; `RateLimitPropertyTests.swift`: "Any RateLimit serializes and parses back to the same value, and serializes the same way again" |
+| `pct-encoded = "%" lc-hexdig lc-hexdig` | ABNF | Missing (untested) | Used only by a Display String; no test (the §4.2.10 rows). REST-134 |
+| `lc-hexdig = DIGIT / %x61-66` | ABNF | Missing (untested) | Used only by a Display String; no test (the §4.2.10 rows). REST-134 |
+
+## draft-ietf-httpapi-ratelimit-headers-12
+
+draft-ietf-httpapi-ratelimit-headers-12, RateLimit header fields for HTTP, an Internet-Draft
+rather than an RFC. Every reference in the code and its DocC, including
+<doc:HandlingRateLimits>, names revision 12. ``HTTPTypes/HTTPResponse/rateLimit()`` reads the
+`RateLimit` field (§3) as a ``RateLimit`` of ``ServiceLimit``s, and
+``HTTPTypes/HTTPResponse/rateLimitPolicy()`` reads `RateLimit-Policy` (§2) as a ``RateLimitPolicy``
+of ``QuotaPolicy``s; both serialize too, through the RFC 9651 rows. The opt-in operator
+``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
+(D4) waits out a 429 or 503 for the longest effective window among the service limits with no
+quota left, when no `Retry-After` reads. The client doesn't read the `RateLimit-Partition` field
+(§4): it keeps every partition key opaque, as §4.1 has a client that can't compute a dimension do,
+and constructs none. It doesn't recognize the problem types of §8, which reach the caller as any
+problem details do. Requirements on servers, intermediaries and the registries are Not applicable.
+
+### §1.1 Conventions and Terminology
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Servers MAY advertise quota policies." | MAY | Not applicable | Server-only (N2). |
+
+### §2 RateLimit-Policy Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "This field MUST NOT appear in a trailer section." | MUST NOT | Not applicable | Server-only (N2); the client sends no `RateLimit-Policy` field. |
+| "A recipient MUST ignore a RateLimit-Policy field received in a trailer section." | MUST | Not applicable | Trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3); ``HTTPTypes/HTTPResponse/rateLimitPolicy()`` reads the header section. |
+| "Servers SHOULD keep the field value consistent over a sequence of HTTP responses because changes can prevent clients from correctly following the communicated policy." | SHOULD | Not applicable | Server-only (N2). |
+
+### §2.1 Quota Policy Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Policy identifiers are compared case-insensitively by their character value." | Rule | Implemented | ``QuotaPolicy/Identifier`` compares and hashes its name lowercased. `RateLimitPolicyTests.swift`: "Policy identifiers compare case-insensitively, whether a Token or a String, as §2.1 says: daily, DAILY and "daily""; `HandlingRateLimitsExamplesTests.swift`: "Reading the RateLimit fields: the quota left under a policy, named in any case" |
+| "The bare item type is not part of the identifier." | Rule | Implemented | A parsed identifier keeps its text alone. `RateLimitTests.swift`: "The policy is the same whether written as a Token or a String, in any case, as §2.1 compares identifiers"; `RateLimitPolicyTests.swift`: "Policy identifiers compare case-insensitively, whether a Token or a String, as §2.1 says: daily, DAILY and "daily"" |
+| "Servers MUST NOT generate multiple items in the same field whose policy identifiers are equivalent under this comparison." | MUST NOT | Not applicable | Server-only (N2); ``RateLimitPolicy/init(_:)`` leaves it to whoever builds the value. |
+| "q: The REQUIRED "q" parameter indicates the quota allocated by this policy measured in quota units (Section 2.1.1)." | REQUIRED | Implemented | An item without `q` is left out; every policy serialized has one. ``QuotaPolicy``. `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it" (`bad;w=60`, `bad`); `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| "qu: The OPTIONAL "qu" parameter value conveys the quota units associated to the "q" parameter (Section 2.1.2)." | OPTIONAL | Implemented | ``QuotaPolicy/quotaUnit``. `RateLimitPolicyTests.swift`: "Only q is required: qu defaults to requests, and w and pk are optional"; `RateLimitPolicyTests.swift`: "qu names the quota unit as a String, the draft's three units and any other" |
+| "The default quota unit is "requests"." | Rule | Implemented | Without `qu` the unit is ``QuotaPolicy/QuotaUnit/requests``, and serializing leaves `qu` out for it. `RateLimitPolicyTests.swift`: "Only q is required: qu defaults to requests, and w and pk are optional"; `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| "w: The OPTIONAL "w" parameter value conveys a time window (Section 2.1.3)." | OPTIONAL | Implemented | ``QuotaPolicy/window``. `RateLimitPolicyTests.swift`: "Only q is required: qu defaults to requests, and w and pk are optional" |
+| "pk: The OPTIONAL "pk" parameter value conveys the partition key associated to the corresponding request (Section 2.1.4)." | OPTIONAL | Implemented | ``QuotaPolicy/partitionKey``. `RateLimitPolicyTests.swift`: "Only q is required: qu defaults to requests, and w and pk are optional"; `RateLimitPolicyTests.swift`: "A partition key is read from its Byte Sequence" |
+| "Unknown parameters MUST be ignored by recipients." | MUST | Implemented | `RateLimitPolicyTests.swift`: "Unknown parameters are ignored, as §2.1 says recipients MUST"; `RateLimitPolicyTests.swift`: "The FAQ's two RateLimit-Policy lines with an unknown burst parameter read as both policies, burst ignored" |
+| "A recipient that receives a RateLimit-Policy field with a parameter value that does not conform to the syntax defined in this section SHOULD ignore the malformed list item." | SHOULD | Implemented | The item is left out and the others kept. ``RateLimitPolicy/init(_:context:)``. `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it"; `RateLimitPropertyTests.swift`: "A RateLimit-Policy keeps exactly the items the model says are well-formed, in order" |
+
+### §2.1.1 Quota Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The "q" parameter value MUST be a non-negative Integer." | MUST | Implemented | A `q` that is negative or not an Integer leaves the item out; ``QuotaPolicy`` holds a `UInt64` within the Integer range. `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it" (`q=-1`, `q=1.5`, `q="5"`, `q=?1`); `RateLimitPolicyTests.swift`: "The window and quota reach their bounds: 1 and 999,999,999,999,999 seconds, 0 and 999,999,999,999,999 units" |
+
+### §2.1.2 Quota Unit Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The value MUST be a String." | MUST | Implemented | A `qu` that is a Token, an Integer or a Byte Sequence leaves the item out; serializing writes a String. `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it" (`qu=requests`, `qu=1`, `qu=:AA==:`); `RateLimitPolicyTests.swift`: "A value serializes each policy as its identifier, q, then qu unless requests, w and pk, separated by a comma and a space" |
+| "Allowed values are listed in the RateLimit Quota Units registry (Section 11.3)." | Rule | Implemented | The three units §2.1.2 defines are ``QuotaPolicy/QuotaUnit/requests``, ``QuotaPolicy/QuotaUnit/contentBytes`` and ``QuotaPolicy/QuotaUnit/concurrentRequests``; a unit the registry may add later is kept by name. §11.3's table spells the first `request`, which reads as a unit of that name, not `requests`. `RateLimitPolicyTests.swift`: "qu names the quota unit as a String, the draft's three units and any other" |
+
+### §2.1.3 Window Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The time window MUST be a non-negative, non-zero, Integer value expressing an interval in seconds, similar to the "delay-seconds" rule defined in Section 10.2.3 of [HTTP]." | MUST | Implemented | A `w` of zero, negative or not an Integer leaves the item out, and ``QuotaPolicy`` throws ``MalformedRateLimit`` for one when built. `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it" (`w=0`, `w=-60`, `w=1.5`); `RateLimitPolicyTests.swift`: "A policy out of range, with a window of zero or a fraction of a second, throws" |
+| "Sub-second precision is not supported." | Rule | Implemented | A window with a fraction of a second throws when built; a Decimal `w` leaves the item out. `RateLimitPolicyTests.swift`: "A policy out of range, with a window of zero or a fraction of a second, throws"; `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it" (`w=1.5`) |
+
+### §2.1.4 Partition Key Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The value MUST be a Byte Sequence." | MUST | Implemented | A `pk` that isn't a Byte Sequence leaves the item out; serializing writes one. `RateLimitPolicyTests.swift`: "An item whose parameters break §2.1 is left out and the others kept, as §2.1 has a recipient ignore it" (`pk=abc`, `pk="YQ=="`); `RateLimitPolicyTests.swift`: "A partition key is read from its Byte Sequence" |
+| "Servers MAY use the partition key to divide server capacity across different clients and resources." | MAY | Not applicable | Server-only (N2). |
+
+### §3 RateLimit Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "This field MUST NOT appear in a trailer section." | MUST NOT | Not applicable | Server-only (N2); the client sends no `RateLimit` field. |
+| "A recipient MUST ignore a RateLimit field received in a trailer section." | MUST | Not applicable | Trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3); ``HTTPTypes/HTTPResponse/rateLimit()`` reads the header section. |
+
+### §3.1 Service Limit Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "a: This REQUIRED parameter value conveys the available quota under the identified policy (Section 3.1.1)." | REQUIRED | Implemented | An item without `a` makes the field malformed; every service limit serialized has one. ``ServiceLimit/availableQuota``. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`default;w=30`, `default`); `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| "w: This OPTIONAL parameter value conveys the effective window under the identified policy: the time within which the client can use no more than the available quota (Section 3.1.2)." | OPTIONAL | Implemented | ``ServiceLimit/effectiveWindow``. `RateLimitTests.swift`: "Only a is required: w, pk and c are optional" |
+| "pk: The OPTIONAL "pk" parameter value conveys the partition key associated to the corresponding request (Section 3.1.3)." | OPTIONAL | Implemented | ``ServiceLimit/partitionKey``. `RateLimitTests.swift`: "Only a is required: w, pk and c are optional"; `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+| "c: The OPTIONAL "c" parameter value conveys the cost of the corresponding request in quota units (Section 3.1.4)." | OPTIONAL | Implemented | ``ServiceLimit/cost``. `RateLimitTests.swift`: "Only a is required: w, pk and c are optional"; `RateLimitTests.swift`: "A cost parameter c is read" |
+| "Unknown parameters MUST be ignored by recipients." | MUST | Implemented | `RateLimitTests.swift`: "Unknown parameters are ignored, as §3.1 says recipients MUST, whatever their type"; `RateLimitPropertyTests.swift`: "A RateLimit spelled any way RFC 9651 allows, among unknown parameters, parses to the model's service limits" |
+
+### §3.1.1 Available Quota Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It is a non-negative Integer expressed in quota units." | Rule | Implemented | An `a` that is negative or not an Integer makes the field malformed. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`a=-1`, `a=1.5`, `a="5"`); `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| "Clients MUST NOT assume that a positive available quota is a guarantee that further requests will be served." | MUST NOT | Implemented | The operator retries a 429 or 503 whatever quota its `RateLimit` field reports left, waiting the fallback when no service limit is at 0. `RespondToRateLimitingRateLimitFieldTests.swift`: "A RateLimit field with quota left, no window or that doesn't parse waits the fallback's backoff"; `RespondToRateLimitingRateLimitFieldTests.swift`: "With several policies out of quota, the longest effective window is waited, and policies with quota left don't count" |
+
+### §3.1.2 Effective Window Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It is a non-negative Integer compatible with the delay-seconds rule, because:" | Rule | Implemented | A `w` that is negative or not an Integer makes the field malformed; 0 is allowed. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`w=-1`, `w=1.0`); `RateLimitTests.swift`: "Integers reach 0 and 999,999,999,999,999, the bounds of a Structured Fields Integer" |
+| "The client MUST NOT assume that all its service limit will be fully restored after the time indicated by the effective window parameter." | MUST NOT | Implemented | After the window the operator sends the request once, and a further 429 or 503 is waited out again from its own fields while retries remain. `RespondToRateLimitingPropertyTests.swift`: "The requests sent, the time waited and the outcome match a walk over the answers that waits out each 429 or 503 as its Retry-After or RateLimit field asks while retries remain" |
+| "The server MAY arbitrarily alter the available quota and effective window between subsequent requests; for example, in case of resource saturation or to implement sliding window policies." | MAY | Not applicable | Server-only (N2). |
+
+### §3.1.3 Partition Key Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The value MUST be a Byte Sequence." | MUST | Implemented | A `pk` that isn't a Byte Sequence that decodes makes the field malformed; serializing writes one. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`pk=abc`, `pk="abc"`, `pk=:Y:`); `RateLimitTests.swift`: "A value serializes each limit as its policy, a, then w, pk and c when present, separated by a comma and a space" |
+| "Servers MAY use the partition key to divide server capacity across different clients and resources." | MAY | Not applicable | Server-only (N2). |
+
+### §3.1.4 Cost Parameter
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "It is a non-negative Integer." | Rule | Implemented | A `c` that is negative or not an Integer makes the field malformed. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored" (`c=-1`, `c="1"`); `RateLimitTests.swift`: "A cost parameter c is read" |
+
+### §4 RateLimit-Partition Field
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "This field MUST NOT appear in a trailer section." | MUST NOT | Not applicable | Server-only (N2). |
+| "A recipient MUST ignore a RateLimit-Partition field received in a trailer section." | MUST | Not applicable | The client reads no `RateLimit-Partition` field, in either section, and is handed header fields only (N3). |
+
+### §4.1 Partition Dimension Item
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Unknown dimension parameters SHOULD be ignored by recipients when processing the field, but a client that does not recognize or cannot compute the value of any dimension MUST treat the partition key for that policy as opaque and MUST NOT attempt to construct partition keys for prediction purposes." | SHOULD, MUST, MUST NOT | Implemented | The client doesn't read the field, so it recognizes no dimension: every partition key is kept as opaque bytes, ``ServiceLimit/partitionKey`` and ``QuotaPolicy/partitionKey``, and none is constructed. `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice"; `RateLimitPolicyTests.swift`: "A partition key is read from its Byte Sequence" |
+
+### §4.2 Partition Key Construction
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When a server provides both the RateLimit-Partition field and a "pk" parameter in the RateLimit field, the "pk" Byte Sequence MUST be constructed as follows:" | MUST | Not applicable | Server-only (N2). |
+| (1) "Collect the dimension parameters from the RateLimit-Partition item. For dimensions with a Boolean value of true, the value is the request's value for that dimension. For dimensions with a non-Boolean value, the value is the parameter value itself." | Rule | Not applicable | Server-only (N2); the client constructs no partition key, as the §4.1 row says. |
+| (2) "Sort the dimensions by parameter key in lexicographic order." | Rule | Not applicable | Server-only (N2); the client constructs no partition key. |
+| (3) "For each dimension in sorted order, encode the value as a UTF-8 byte string." | Rule | Not applicable | Server-only (N2); the client constructs no partition key. |
+| (4) "Concatenate the encoded values in order, separated by the byte 0x1F (Unit Separator, US)." | Rule | Not applicable | Server-only (N2); the client constructs no partition key. |
+| (5) "The resulting byte string is the partition key Byte Sequence." | Rule | Not applicable | Server-only (N2); the client constructs no partition key. |
+| "Dimension values MUST NOT contain the byte 0x1F." | MUST NOT | Not applicable | Server-only (N2). |
+| "If a dimension value would naturally contain this byte, the server MUST define an escaping or encoding mechanism in the dimension's registry entry." | MUST | Not applicable | Binds servers and the dimension registry's entries. |
+| "If a server provides a "pk" parameter without a corresponding RateLimit-Partition field item, the structure of the partition key is not defined by this specification and any interpretation of its structure MUST be communicated out of band." | MUST | Not applicable | Binds the server that defines the key's structure (N2); the client interprets none. |
+| "Clients MAY use heuristics to estimate partition membership based on observed partition key values and request similarity." | MAY | Implemented | The option isn't taken: the operator reads no partition key, and the key reaches the caller as opaque bytes. `RateLimitTests.swift`: "§4.2's partition key :R0VUH2FsaWNl: is the bytes of GET, 0x1F and alice" |
+
+### §5 Server Behavior
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server MAY return RateLimit header fields independently of the response status code." | MAY | Not applicable | Server-only (N2). |
+| "Servers SHOULD avoid returning RateLimit header fields in redirection responses (i.e., responses with 3xx status codes) because a low available quota could prevent the client from following the redirect." | SHOULD | Not applicable | Server-only (N2). |
+| "If a response contains both the Retry-After and the RateLimit header fields, the Retry-After field value SHOULD NOT reference a point in time earlier than the end of the effective window." | SHOULD NOT | Not applicable | Server-only (N2). |
+| "Servers using RateLimit header fields SHOULD implement mechanisms to cap the ratio between the available quota and the effective window values (see Section 9.5); this is especially important when a quota policy uses a large time window, as a large available quota relative to a small effective window could inadvertently encourage a burst of requests." | SHOULD | Not applicable | Server-only (N2). |
+| "Under certain conditions, a server MAY reduce the available quota or increase the effective window between subsequent requests, e.g. to respond to Denial of Service attacks or in case of resource saturation." | MAY | Not applicable | Server-only (N2). |
+
+### §6 Quota Partitions
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Servers SHOULD construct partition keys using only information that is present in the request." | SHOULD | Not applicable | Server-only (N2). |
+| "Servers SHOULD avoid returning partition keys that contain sensitive information." | SHOULD | Not applicable | Server-only (N2). |
+| "For cases where the server does not provide a RateLimit-Partition field, or where a client does not recognize all declared dimensions, clients MAY use heuristics to estimate whether a future request will be successful based on its similarity to previous requests." | MAY | Implemented | The option isn't taken: the operator judges each response by its own fields alone. `RespondToRateLimitingPropertyTests.swift`: "The requests sent, the time waited and the outcome match a walk over the answers that waits out each 429 or 503 as its Retry-After or RateLimit field asks while retries remain" |
+
+### §7 Client Behavior
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client is responsible for ensuring that RateLimit header field values returned cause reasonable client behavior with respect to throughput and latency (see Section 9.5 and Section 9.5.1)." | Rule | Implemented | The operator bounds what a field can make it do: `retries` bounds the requests, `maximumWait` gives up on a long window without waiting, and no window waits past 2^31 seconds. `RespondToRateLimitingRateLimitFieldTests.swift`: "An effective window longer than maximumWait throws the 429 at once, with no sleep on the clock or request sent again"; `RespondToRateLimitingRateLimitFieldTests.swift`: "An effective window past 2^31 seconds waits 2^31 seconds, rather than a wait a real clock can't sleep" |
+| "A client receiving RateLimit header fields MUST NOT assume that future responses will contain the same RateLimit header fields, or any RateLimit header fields at all." | MUST NOT | Implemented | The operator reads each response's fields afresh, and one without a `RateLimit` field waits the fallback. `RespondToRateLimitingPropertyTests.swift`: "The requests sent, the time waited and the outcome match a walk over the answers that waits out each 429 or 503 as its Retry-After or RateLimit field asks while retries remain" |
+| "Malformed RateLimit header fields MUST be ignored." | MUST | Implemented | One malformed item throws ``MalformedRateLimit`` for the whole field, which a caller ignores with `try?`; the operator treats the field as absent. `RateLimitTests.swift`: "A malformed item makes the whole value malformed, as §7 says malformed RateLimit fields MUST be ignored"; `HandlingRateLimitsExamplesTests.swift`: "Reading the RateLimit fields: a malformed RateLimit field is ignored, as if absent"; `RespondToRateLimitingRateLimitFieldTests.swift`: "A RateLimit field with quota left, no window or that doesn't parse waits the fallback's backoff" |
+| "A client SHOULD NOT exceed the available quota within the time expressed in the effective window parameter." | SHOULD NOT | Missing | The operator waits out the effective window of a service limit with `a=0` only before retrying a 429 or 503. After a successful response that reports `a=0;w=30`, nothing delays the next request, through the operator or otherwise, and nothing paces requests against a quota above 0. REST-135 |
+| "The value of the effective window parameter is generated at response time: a client aware of a significant network latency MAY behave accordingly and use other information (e.g. the "Date" response header field, or otherwise gathered metrics) to schedule requests." | MAY | Implemented | The option isn't taken: the window is counted from when the response arrived. `RespondToRateLimitingRateLimitFieldTests.swift`: "A 429 or 503 without Retry-After whose RateLimit has a=0;w=5 is sent again only once the clock has advanced 5 seconds" |
+| "The details provided in the RateLimit-Policy header field are informative and MAY be ignored." | MAY | Implemented | The operator ignores `RateLimit-Policy`; ``HTTPTypes/HTTPResponse/rateLimitPolicy()`` reads it for a caller that wants it. `RateLimitPolicyTests.swift`: "A response's rateLimitPolicy() is its RateLimit-Policy field, or nil without one" |
+| "If a response contains both the RateLimit and Retry-After fields, the Retry-After field MUST take precedence and the effective window MAY be ignored." | MUST, MAY | Implemented | A `Retry-After` that reads is waited, and the effective window ignored, whether shorter or longer; one that doesn't read leaves the window. `RespondToRateLimitingRateLimitFieldTests.swift`: "A Retry-After takes precedence over the RateLimit field's effective window, shorter or longer"; `RespondToRateLimitingRateLimitFieldTests.swift`: "A Retry-After that doesn't parse leaves the RateLimit field's effective window as the wait" |
+
+### §7.1 Intermediaries
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "An intermediary that is not part of the originating service infrastructure and is not aware of the quota policy semantics used by the origin server SHOULD NOT alter the RateLimit header fields' values in such a way as to communicate a more permissive quota policy; this includes removing the RateLimit header fields." | SHOULD NOT | Not applicable | Proxy or intermediary only. |
+| "An intermediary that is aware of the quota unit semantics used by the origin server MAY alter the RateLimit header fields to communicate a different quota policy, for example when the intermediary enforces its own quota policy or when it can absorb additional load through caching or request collapsing." | MAY | Not applicable | Proxy or intermediary only. |
+| "An intermediary SHOULD forward a request even when presuming that it might not be serviced; the service returning the RateLimit header fields is solely responsible for enforcing the communicated quota policy, and MAY still choose to service incoming requests." | SHOULD, MAY | Not applicable | Proxy or intermediary, and server (N2), only. |
+
+### §8.1 Quota Exceeded
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server MAY use this problem type if it wants to communicate to the client that the requests sent by the client exceed one or more Quota Policies." | MAY | Not applicable | Server-only (N2). |
+
+### §8.2 Temporary Reduced Capacity
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server MAY use this problem type if it wants to communicate that the client’s requests currently cannot be satisfied due to a temporary reduction in server capacity." | MAY | Not applicable | Server-only (N2). |
+| "The server MAY choose to include a RateLimit-Policy field indicating the new temporarily lower quota." | MAY | Not applicable | Server-only (N2). |
+
+### §8.3 Abnormal Usage Detected
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server MAY use this problem type to communicate to the client that it has detected a pattern of requests that suggest unintentional or malicious behaviour on the part of the client." | MAY | Not applicable | Server-only (N2). |
+
+### §8.4 Caching
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Because the information in RateLimit header fields on a cached response may not be current, they SHOULD be ignored on responses that come from cache (i.e., those with a positive current_age; see Section 4.2.3 of [HTTP-CACHING])." | SHOULD | Implemented | The operator ignores the `RateLimit` field on a response whose `Age` is above 0 or doesn't read; ``HTTPTypes/HTTPResponse/rateLimit()`` reads it either way, and its documentation tells a caller to check `Age`. A response the transport's own cache serves carries no `Age` it adds (D10). `RespondToRateLimitingRateLimitFieldTests.swift`: "A RateLimit field of a=0;w=30 on a response from a cache, with an Age above 0 or one that doesn't parse, is ignored for the fallback's backoff"; `RespondToRateLimitingRateLimitFieldTests.swift`: "A RateLimit field of a=0;w=30 with Age: 0, or a list whose first member is 0, waits the 30-second effective window" |
+
+### §9.3 Available quota units are not granted requests
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Clients MUST NOT consider the available quota parameter (Section 3.1.1) as a service level agreement." | MUST NOT | Implemented | As the §3.1.1 row: a 429 or 503 is retried whatever quota its field reports left. `RespondToRateLimitingRateLimitFieldTests.swift`: "A RateLimit field with quota left, no window or that doesn't parse waits the fallback's backoff" |
+| "In case of resource saturation, the server MAY artificially lower the returned values or not serve the request regardless of the advertised quotas." | MAY | Not applicable | Server-only (N2). |
+
+### §9.5.1 Denial of Service
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "To mitigate this risk, clients can set thresholds that they consider reasonable in terms of quota units, time window, concurrent requests or throughput, and define a consistent behavior when the RateLimit exceed those thresholds." | Rule | Implemented | `maximumWait` is the caller's threshold on the window: a longer one throws the 429 or 503 at once. `RespondToRateLimitingRateLimitFieldTests.swift`: "An effective window longer than maximumWait throws the 429 at once, with no sleep on the clock or request sent again" |
+
+### §11.4 RateLimit-Policy parameters registry
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parameters not registered in this registry SHOULD use a vendor prefix (e.g. acme-burst) to avoid collisions." | SHOULD | Not applicable | Binds whoever defines a parameter. |
+
+### §11.4.1 Registration Template
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The key MUST conform to the syntax for Structured Fields parameter keys." | MUST | Not applicable | Binds registrations. |
+
+### §11.5 RateLimit parameters registry
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Parameters not registered in this registry SHOULD use a vendor prefix (e.g. acme-burst) to avoid collisions." | SHOULD | Not applicable | Binds whoever defines a parameter. |
+
+### §11.5.1 Registration Template
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The key MUST conform to the syntax for Structured Fields parameter keys." | MUST | Not applicable | Binds registrations. |
+
+### §11.6 RateLimit-Partition parameters registry
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Other parameters not registered in this registry SHOULD use a vendor prefix to avoid collisions." | SHOULD | Not applicable | Binds whoever defines a parameter. |
+
+### §11.6.1 Registration Template
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The key MUST conform to the syntax for Structured Fields parameter keys." | MUST | Not applicable | Binds registrations. |
+
+### §11.7 RateLimit partition key dimensions registry
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "For a dimension to be useful for client-side traffic shaping, the client MUST be able to determine the dimension value from information available before sending the request." | MUST | Not applicable | Binds registrations: it says what makes a dimension useful. |
+
+### §11.7.1 Registration Template
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The name MUST conform to the syntax for Structured Fields Tokens, starting with a lowercase letter." | MUST | Not applicable | Binds registrations. |
+
+### Appendix A.1.2 Multiple policies in response
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server MAY choose to omit returning the hourly policy as it uses the same quota units as the daily policy and the daily policy is the one that is closest to being exhausted." | MAY | Not applicable | Server-only (N2). |
+
+### FAQ
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Servers therefore MUST NOT generate RateLimit fields in a trailer section, and recipients MUST ignore them if received there." | MUST NOT, MUST | Not applicable | Server-only (N2) for the first; for recipients, trailer sections are handled by the transports' stacks, and the client is handed header fields only (N3), as the §2 and §3 rows say. |
