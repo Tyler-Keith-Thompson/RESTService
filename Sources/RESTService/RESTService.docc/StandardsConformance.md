@@ -55,7 +55,7 @@ with the Missing (untested) rows counted as Missing:
 
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
-| RFC 9110 §§2–8 and 10–12 | 159 | 163 | 11 | 2 |
+| RFC 9110 §§2–8 and 10–12 | 171 | 161 | 1 | 2 |
 | RFC 9110 §§9 and 13–15 | 50 | 135 | 25 | 3 |
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 774 | 960 | 110 | 9 |
+| Total | 786 | 958 | 100 | 9 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -274,13 +274,13 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "For protocol elements where optional whitespace is preferred to improve readability, a sender SHOULD generate the optional whitespace as a single SP; otherwise, a sender SHOULD NOT generate optional whitespace except as needed to overwrite invalid or unwanted protocol elements during in-place message filtering." | SHOULD NOT, SHOULD | Implemented | Lists are joined with a comma and a single SP, and media type parameters follow their `;` with no whitespace. `IfMatchTests.swift`: "any is sent as *, and tags separated by a comma and a space"; `MediaTypeTests.swift`: "A media type serializes as type/subtype, then ;name=value for each parameter, in order" |
-| "A sender SHOULD generate RWS as a single SP." | SHOULD | Not applicable | No field the client serializes has RWS; it appears in the product fields of REST-97. |
+| "A sender SHOULD generate RWS as a single SP." | SHOULD | Implemented | ``UserAgent`` and ``Server`` write a single SP between elements, whatever RWS they were read with. `UserAgentTests.swift`: "The value is sent with a single space between elements (RFC 9110 §5.6.3)"; `ServerTests.swift`: "The value is sent with a single space between elements, each comment escaping only (, ) and \"; `UserAgentPropertyTests.swift`: "Any value built from products and comments serializes and parses back to itself" |
 | "Any content known to be defined as OWS or RWS MAY be replaced with a single SP before interpreting it or forwarding the message downstream." | MAY | Implemented | Every parser reads OWS as nothing between tokens (`HeaderFields/Parsing/OptionalWhitespace.swift`). `MediaTypeTests.swift`: "Spaces and tabs around each ; are optional whitespace" |
 | "A sender MUST NOT generate BWS in messages." | MUST NOT | Implemented | An auth-param serializes as `name=value`, with no whitespace around `=`. `AuthorizationTests.swift`: "Parameters serialize as tokens when they are, quoted otherwise, and a realm always quoted" |
 | "A recipient MUST parse for such bad whitespace and remove it before interpreting the protocol element." | MUST | Implemented | ``AuthenticationParameter`` reads BWS around `=` and drops it. `AuthorizationTests.swift`: "Parameters parse in order, in either form, with BWS around = and empty elements skipped" |
 | "Any content known to be defined as BWS MAY be removed before interpreting it or forwarding the message downstream." | MAY | Implemented | ``AuthenticationParameter`` reads BWS around `=` and drops it. `AuthorizationTests.swift`: "Parameters parse in order, in either form, with BWS around = and empty elements skipped" |
 | `OWS = *( SP / HTAB )` | ABNF | Implemented | `HeaderFields/Parsing/OptionalWhitespace.swift`. `MediaTypeTests.swift`: "Spaces and tabs around each ; are optional whitespace" |
-| `RWS = 1*( SP / HTAB )` | ABNF | Missing | No parser reads RWS; it belongs to the product fields. REST-97 |
+| `RWS = 1*( SP / HTAB )` | ABNF | Implemented | `HeaderFields/Parsing/RequiredWhitespace.swift`, between the elements of ``UserAgent`` and ``Server``. `UserAgentTests.swift`: "Required whitespace may be any run of spaces and tabs (RFC 9110 §5.6.3)"; `UserAgentTests.swift`: "A value that isn't products and comments separated by spaces or tabs throws MalformedContextField" |
 | `BWS = OWS` | ABNF | Implemented | `OptionalWhitespace.swift`, around an auth-param's `=`. `AuthorizationTests.swift`: "Parameters parse in order, in either form, with BWS around = and empty elements skipped" |
 
 ### §5.6.4 Quoted Strings
@@ -292,14 +292,14 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | "Recipients that process the value of a quoted-string MUST handle a quoted-pair as if it were replaced by the octet following the backslash." | MUST | Implemented | `HeaderFields/Parsing/QuotedString.swift`. `MediaTypeTests.swift`: "A quoted-string is read without its quotes, each quoted-pair as the character after the backslash" |
 | `quoted-pair = "\" ( HTAB / SP / VCHAR / obs-text )` | ABNF | Implemented | `QuotedString.swift`. `MediaTypeTests.swift`: "A quoted-pair may escape any visible character, a space or a tab, which then reads as itself" |
 | "A sender SHOULD NOT generate a quoted-pair in a quoted-string except where necessary to quote DQUOTE and backslash octets occurring within that string." | SHOULD NOT | Implemented | A quoted-string escapes only `"` and `\`. `MediaTypeTests.swift`: "A value that is not a token is quoted, escaping only " and \" |
-| "A sender SHOULD NOT generate a quoted-pair in a comment except where necessary to quote parentheses ["(" and ")"] and backslash octets occurring within that comment." | SHOULD NOT | Not applicable | The client serializes no comment; comments appear in the product fields of REST-97. |
+| "A sender SHOULD NOT generate a quoted-pair in a comment except where necessary to quote parentheses ["(" and ")"] and backslash octets occurring within that comment." | SHOULD NOT | Implemented | A comment in ``UserAgent`` or ``Server`` is written escaping only `(`, `)` and `\`. `UserAgentTests.swift`: "A comment is sent escaping only (, ) and \ (RFC 9110 §5.6.4)"; `CommentPropertyTests.swift`: "Any comment text serializes and parses back to itself" |
 
 ### §5.6.5 Comments
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `comment = "(" *( ctext / quoted-pair / comment ) ")"` | ABNF | Missing | No parser reads a comment. REST-97 |
-| `ctext = HTAB / SP / %x21-27 / %x2A-5B / %x5D-7E / obs-text` | ABNF | Missing | No parser reads a comment. REST-97 |
+| `comment = "(" *( ctext / quoted-pair / comment ) ")"` | ABNF | Implemented | `HeaderFields/Parsing/Comment.swift`, read as its text, each quoted-pair as the octet after the backslash and a nested comment kept with its parentheses. Comments nest at most 32 deep, a limit §2.3 leaves to the recipient, since the comments the client writes never nest. `CommentTests.swift`: "A nested comment is kept with its parentheses, so it reads as its escaped spelling does"; `CommentTests.swift`: "A comment nested 32 deep, counting the outermost, parses"; `CommentTests.swift`: "A comment nested 33 deep throws MalformedContextField"; `CommentPropertyTests.swift`: "A comment of ctext, quoted-pairs and nested comments reads as the reference reads it, and throws past 32 deep" |
+| `ctext = HTAB / SP / %x21-27 / %x2A-5B / %x5D-7E / obs-text` | ABNF | Implemented | `HeaderFields/Parsing/Comment.swift`. `CommentTests.swift`: "A comment reads as the text its parentheses enclose"; `CommentTests.swift`: "obs-text reads as its UTF-8 characters, and as U+FFFD where it isn't UTF-8 (RFC 9110 §5.6.5)"; `CommentTests.swift`: "A comment that isn't closed, or holds a byte no comment can, throws MalformedContextField" |
 
 ### §5.6.6 Parameters
 
@@ -650,8 +650,8 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `From = mailbox` | ABNF | Missing | No typed value. REST-97 |
-| `mailbox = <mailbox, see [RFC5322], Section 3.4>` | ABNF | Missing | No typed value. REST-97 |
+| `From = mailbox` | ABNF | Implemented | ``From``. `FromTests.swift`: "RFC 9110 §10.1.2's example parses to its address, with no display name"; `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `mailbox = <mailbox, see [RFC5322], Section 3.4>` | ABNF | Implemented | `HeaderFields/Context/Mailbox.swift`: RFC 5322 §3.4's `name-addr / addr-spec` with the rules it references, and the obsolete local parts, domains, display names and routes of §4.1 and §4.4, written back in §3's form. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
 | "A user agent SHOULD NOT send a From header field without explicit configuration by the user, since that might conflict with the user's privacy interests or their site's security policy." | SHOULD NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
 | "A robotic user agent SHOULD send a valid From header field so that the person responsible for running the robot can be contacted if problems occur on servers, such as if the robot is sending excessive, unwanted, or invalid requests." | SHOULD | Not applicable | Whether a client is a robot is for the service built on RESTService to decide and configure (N1). |
 | "A server SHOULD NOT use the From header field for access control or authentication, since its value is expected to be visible to anyone receiving or observing the request and is often recorded within logfiles and error reports without any expectation of privacy." | SHOULD NOT | Not applicable | Server-only. |
@@ -660,8 +660,8 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "A user agent MUST NOT include the fragment and userinfo components of the URI reference [URI], if any, when generating the Referer field value." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
-| `Referer = absolute-URI / partial-URI` | ABNF | Missing | No typed value. REST-97 |
+| "A user agent MUST NOT include the fragment and userinfo components of the URI reference [URI], if any, when generating the Referer field value." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. ``Referer`` throws for a reference with a fragment or a userinfo, whatever its scheme, so a value made with it has neither. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are"; `RefererTests.swift`: "A reference with a userinfo throws MalformedContextField, whatever its scheme (RFC 9110 §10.1.3)"; `RefererTests.swift`: "A reference with a fragment throws MalformedContextField, as neither absolute-URI nor partial-URI has one (RFC 9110 §4.1)" |
+| `Referer = absolute-URI / partial-URI` | ABNF | Implemented | ``Referer``, read as ``ContentLocation`` reads the same grammar (`HeaderFields/Parsing/AbsoluteOrPartialURI.swift`). `RefererTests.swift`: "RFC 9110 §10.1.3's example is its own URL, whatever the target URI"; `RefererTests.swift`: "A partial-URI resolves against the target URI, each form as RFC 3986 §5.2 says"; `RefererPropertyTests.swift`: "A reference reads exactly when Content-Location reads it and it has no userinfo, to the same URL" |
 | "If the target URI was obtained from a source that does not have its own URI (e.g., input from the user keyboard, or an entry within the user's bookmarks/favorites), the user agent MUST either exclude the Referer header field or send it with a value of "about:blank"." | MUST | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
 | "The Referer header field value need not convey the full URI of the referring resource; a user agent MAY truncate parts other than the referring origin." | MAY | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
 | "A user agent SHOULD NOT send a Referer header field if the referring resource was accessed with a secure protocol and the request target has an origin differing from that of the referring resource, unless the referring resource explicitly allows Referer to be sent." | SHOULD NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
@@ -683,9 +683,9 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "A user agent SHOULD send a User-Agent header field in each request unless specifically configured not to do so." | SHOULD | Missing | The URLSession transport sends URLSession's User-Agent, but the AsyncHTTPClient transport sends none, and nothing tests either. REST-98 |
-| `User-Agent = product *( RWS ( product / comment ) )` | ABNF | Missing | No typed value. REST-97 |
-| `product = token ["/" product-version]` | ABNF | Missing | No typed value. REST-97 |
-| `product-version = token` | ABNF | Missing | No typed value. REST-97 |
+| `User-Agent = product *( RWS ( product / comment ) )` | ABNF | Implemented | ``UserAgent``. `UserAgentTests.swift`: "RFC 9110 §10.1.5's example parses to its two products"; `UserAgentTests.swift`: "Products and comments are read in order, each comment as its text"; `UserAgentTests.swift`: "A value that isn't products and comments separated by spaces or tabs throws MalformedContextField"; `UserAgentPropertyTests.swift`: "Any spelling RFC 9110 allows parses to the model's elements" |
+| `product = token ["/" product-version]` | ABNF | Implemented | ``Product``, read by `HeaderFields/Parsing/ProductIdentifier.swift`. `ProductTests.swift`: "A name and a version may be any token (RFC 9110 §5.6.2, §10.1.5)"; `ProductTests.swift`: "A name that isn't a token throws MalformedContextField"; `UserAgentTests.swift`: "A single product, with or without a version, is a whole value" |
+| `product-version = token` | ABNF | Implemented | ``Product/version``, read by `HeaderFields/Parsing/ProductVersion.swift`. `ProductTests.swift`: "A version that isn't a token throws MalformedContextField" |
 | "A sender SHOULD limit generated product identifiers to what is necessary to identify the product; a sender MUST NOT generate advertising or other nonessential information within the product identifier." | MUST NOT, SHOULD | Not applicable | The client generates no User-Agent value of its own; URLSession's is its stack's (N3). A default added for REST-98 must follow it. |
 | "A sender SHOULD NOT generate information in product-version that is not a version identifier (i.e., successive versions of the same product name ought to differ only in the product-version portion of the product identifier)." | SHOULD NOT | Not applicable | The client generates no User-Agent value of its own; URLSession's is its stack's (N3). A default added for REST-98 must follow it. |
 | "A user agent SHOULD NOT generate a User-Agent header field containing needlessly fine-grained detail and SHOULD limit the addition of subproducts by third parties." | SHOULD NOT, SHOULD | Not applicable | The client generates no User-Agent value of its own; URLSession's is its stack's (N3). A default added for REST-98 must follow it. |
@@ -717,7 +717,7 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "An origin server MAY generate a Server header field in its responses." | MAY | Not applicable | Origin server only. |
-| `Server = product *( RWS ( product / comment ) )` | ABNF | Missing | No typed value. REST-97 |
+| `Server = product *( RWS ( product / comment ) )` | ABNF | Implemented | ``Server``. `ServerTests.swift`: "RFC 9110 §10.2.4's example parses to its two products"; `ServerTests.swift`: "A value that isn't products and comments separated by spaces or tabs throws MalformedContextField"; `ServerPropertyTests.swift`: "Any string of grammar pieces reads as a Server exactly when it reads as a User-Agent, to the same elements" |
 | "An origin server SHOULD NOT generate a Server header field containing needlessly fine-grained detail and SHOULD limit the addition of subproducts by third parties." | SHOULD NOT, SHOULD | Not applicable | Origin server only. |
 
 ### §11.1 Authentication Scheme

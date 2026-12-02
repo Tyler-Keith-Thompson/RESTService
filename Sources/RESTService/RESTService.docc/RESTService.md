@@ -377,6 +377,23 @@ let languages = try output.response.headerFields.value(ContentLanguage.self)?.ta
 let isCurrent = try output.response.headerFields.value(ContentLocation.self, context: output.url)?.url == output.url
 ```
 
+#### Message context
+
+``UserAgent``, ``Server``, ``From`` and ``Referer`` are the message context fields of RFC 9110
+§10. `User-Agent` and `Server` name software as a ``Product``, a name and an optional version,
+followed by more products and comments, each a ``ProductOrComment``. A value always starts with a
+product, and is sent with one space between elements. A comment is read as its text and sent with
+only `(`, `)` and `\` escaped. `From` is an email address, a mailbox (RFC 5322 §3.4), with an
+optional display name. `Referer` is a URI without a fragment or a userinfo, and a relative one
+resolves against the request's target URL. The client sends none of these fields itself. A value
+that breaks its grammar throws ``MalformedContextField``.
+
+```swift
+let userAgent = try UserAgent(Product(name: "Example", version: "2.4"), [.comment("iOS 18.1")])
+request.headerFields.setValue(userAgent)
+let server = try error.response?.headerFields.value(Server.self)?.product.name
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -684,6 +701,13 @@ Container.RESTServiceLogger.register {
 - ``LanguageTag``
 - ``ContentLocation``
 - ``MalformedRepresentationMetadata``
+- ``UserAgent``
+- ``Server``
+- ``Product``
+- ``ProductOrComment``
+- ``From``
+- ``Referer``
+- ``MalformedContextField``
 - ``CacheControl``
 - ``CacheControl/Directive``
 - ``CacheControl/Extension``

@@ -112,7 +112,7 @@ extension String.UTF8View {
     }
 
     /// Whether the reference has an authority holding a userinfo and its `@` (RFC 3986 §3.2.1).
-    fileprivate var hasUserinfo: Bool {
+    var hasUserinfo: Bool {
         authority?.contains(.at) ?? false
     }
 

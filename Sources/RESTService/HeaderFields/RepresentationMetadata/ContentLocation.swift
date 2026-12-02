@@ -70,22 +70,15 @@ extension ContentLocation {
     ///   `http` or `https` URL a userinfo.
     /// - Complexity: O(*n*), where *n* is the length of `fieldValue` and `context`.
     public init(_ fieldValue: String, context: URL) throws(MalformedRepresentationMetadata) {
-        // Content-Location = absolute-URI / partial-URI, with OWS around a field value (RFC 9110
-        // §8.7, §5.5). A space or tab inside the reference stops the reference, and the text
-        // after it fails the parse's end. Neither form has a fragment, and `#` is allowed
-        // nowhere else in a URI (RFC 3986 §2.2, §3.5), so the reference is a URI-reference
-        // without one, which URL(uriReference:resolvedAgainst:) reads as it does for Location.
-        let referenceParser = Parse(input: Substring.UTF8View.self) {
-            OptionalWhitespace()
-            Prefix { (byte: UInt8) in byte != 0x20 && byte != 0x09 }
-            OptionalWhitespace()
-        }
-        guard let referenceBytes = try? referenceParser.parse(fieldValue), !referenceBytes.contains(UInt8(ascii: "#")) else {
+        // Content-Location = absolute-URI / partial-URI (RFC 9110 §8.7), read as Referer reads
+        // the same grammar. The string overload of parse appends End(), so a space, tab or `#`
+        // inside the reference throws.
+        do {
+            let (reference, url) = try AbsoluteOrPartialURI(base: context).parse(fieldValue)
+            self.init(reference: reference, url: url)
+        } catch {
             throw MalformedRepresentationMetadata()
         }
-        let reference = String(decoding: referenceBytes, as: UTF8.self)
-        guard let url = URL(uriReference: reference, resolvedAgainst: context) else { throw MalformedRepresentationMetadata() }
-        self.init(reference: reference, url: url)
     }
 
     /// The absolute-URI or partial-URI as it is sent, as it was written.
