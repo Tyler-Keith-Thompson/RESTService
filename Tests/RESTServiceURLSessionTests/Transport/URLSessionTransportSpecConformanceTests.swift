@@ -1,7 +1,8 @@
 // RFC 9110 rules the client leaves to swift-http-types and Foundation, pinned over the URLSession
 // transport: a field value never goes out holding CR, LF or NUL, nor reaches the caller holding
-// one (§5.5), a request URL's userinfo is never sent (§4.2.4), and a target URI of 8000 octets is
-// sent and answered (§4.1).
+// one (§5.5), a request URL's userinfo is never sent (§4.2.4), a target URI of 8000 octets is
+// sent and answered (§4.1), and, from RFC 3986 (§2.4, §7.2), a request URL's percent-encoded
+// octets reach URLSession as written.
 //
 // The stubbed session's URLProtocol sees the URLRequest URLSession hands it, not the bytes on the
 // wire: it sees the URL (and so the request target and the host Host is made from) and the header
@@ -165,6 +166,44 @@ struct URLSessionTransportSpecConformanceTests {
             #expect(actual.path == expectedPath)
             #expect(actual.headerFields[.authorization] == nil)
             #expect(userinfoFields.isEmpty)
+        }
+    }
+
+    // RFC 3986 §2.4: "Implementations must not percent-encode or decode the same string more than
+    // once, as decoding an already decoded string might lead to misinterpreting a percent data
+    // octet as the beginning of a percent-encoding, or vice versa in the case of percent-encoding
+    // an already percent-encoded string." §7.2: "When a URI contains percent-encoded octets that
+    // match the delimiters for a given resolution or dereference protocol (for example, CR and LF
+    // characters for the TELNET protocol), these percent-encodings must not be decoded before
+    // transmission across that protocol." The request goes through the client, so its URL is
+    // resolved against the base (when relative), made into an HTTPRequest by swift-http-types'
+    // `HTTPRequest(url:)`, and turned back into a URLRequest by the transport. This pins the URL
+    // URLSession is handed, from which it writes the request target, not the bytes on the wire.
+    @Test("A request URL's percent-encoded octets (%2F, %25, %20, %0D%0A) reach URLSession as written, in the path and the query, whether the URL is absolute or relative to the base (RFC 3986 §2.4, §7.2)", arguments: [
+        (url: "https://api.example.com/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25", expectedURL: "https://api.example.com/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25", expectedPath: "/a%2Fb/c%25d/e%20f"),
+        (url: "a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25", expectedURL: "https://api.example.com/v1/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25", expectedPath: "/v1/a%2Fb/c%25d/e%20f"),
+    ])
+    func percentEncodedOctetsSentAsWritten(request: (url: String, expectedURL: String, expectedPath: String)) async throws {
+        try await withTestContainer {
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = try #require(URL(string: request.url))
+            let expectedURL = try #require(URL(string: request.expectedURL))
+            let expectedAbsoluteString: String = request.expectedURL
+            let expectedPath: String = request.expectedPath
+            let expectedQuery: String = "q=%0D%0A%2F%25"
+            let session = URLSession.stubbed(NetworkStub(expectedURL, respond: StubbedResponse()))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, session: session))
+
+            _ = try await sut.get(url).execute()
+
+            let actual = try #require(session.receivedURLRequests.first?.url)
+            let components = try #require(URLComponents(url: actual, resolvingAgainstBaseURL: false))
+            #expect(actual.absoluteString == expectedAbsoluteString)
+            #expect(components.percentEncodedPath == expectedPath)
+            #expect(components.percentEncodedQuery == expectedQuery)
         }
     }
 

@@ -52,12 +52,12 @@ Missing:
 | RFC 7725 | 0 | 3 | 0 | 0 |
 | RFC 9111 | 19 | 87 | 0 | 0 |
 | RFC 9112 | 24 | 149 | 0 | 1 |
-| RFC 3986 | 81 | 47 | 3 | 2 |
+| RFC 3986 | 83 | 47 | 1 | 2 |
 | RFC 6454 | 18 | 11 | 0 | 0 |
 | RFC 4291 | 5 | 0 | 1 | 0 |
 | RFC 5234 | 10 | 32 | 0 | 0 |
 | RFC 7405 | 4 | 5 | 0 | 0 |
-| Total | 347 | 658 | 65 | 8 |
+| Total | 349 | 658 | 63 | 8 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -2184,7 +2184,7 @@ where Appendix A collects it.
 |---|---|---|---|
 | "When a URI is dereferenced, the components and subcomponents significant to the scheme-specific dereferencing process (if any) must be parsed and separated before the percent-encoded octets within those components can be safely decoded, as otherwise the data may be mistaken for component delimiters." | MUST, MAY | Not applicable | Dereferencing a URI is the transport's own HTTP stack; the client decodes no component (N3). |
 | "Because the percent ("%") character serves as the indicator for percent-encoded octets, it must be percent-encoded as "%25" for that octet to be used as data within a URI." | MUST | Implemented | The client forms no URI; a reference whose `%` begins no triplet is refused rather than read as data. ``MalformedLocation``. `LocationTests.swift`: "A value that is not one URI-reference throws MalformedLocation" |
-| "Implementations must not percent-encode or decode the same string more than once, as decoding an already decoded string might lead to misinterpreting a percent data octet as the beginning of a percent-encoding, or vice versa in the case of percent-encoding an already percent-encoded string." | MUST NOT | Missing (untested) | ``Location`` and ``WebLinks`` read a reference without encoding it (`encodingInvalidCharacters: false`) and keep its triplets, which a test pins. A request's URL passes from swift-http-types' `HTTPRequest(url:)` to each transport, and no test pins that its triplets (`%2F`, `%25`) reach the server unchanged. `LocationTests.swift`: "Percent-encoded octets and the characters RFC 3986 allows unescaped are kept as written". REST-118 |
+| "Implementations must not percent-encode or decode the same string more than once, as decoding an already decoded string might lead to misinterpreting a percent data octet as the beginning of a percent-encoding, or vice versa in the case of percent-encoding an already percent-encoded string." | MUST NOT | Implemented | ``Location`` and ``WebLinks`` read a reference without encoding it (`encodingInvalidCharacters: false`) and keep its triplets. A request's URL, absolute or resolved against the base, passes through swift-http-types' `HTTPRequest(url:)` to each transport with its triplets (`%2F`, `%25`, `%20`, `%0D%0A`) neither decoded nor encoded again: AsyncHTTPClient sends them in the request target as written, and URLSession is handed a URL holding them as written. `LocationTests.swift`: "Percent-encoded octets and the characters RFC 3986 allows unescaped are kept as written"; `URLSessionTransportSpecConformanceTests.swift`: "A request URL's percent-encoded octets (%2F, %25, %20, %0D%0A) reach URLSession as written, in the path and the query, whether the URL is absolute or relative to the base (RFC 3986 §2.4, §7.2)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A request URL's percent-encoded octets (%2F, %25, %20, %0D%0A) reach the server as written, in the path and the query, whether the URL is absolute or relative to the base (RFC 3986 §2.4, §7.2)" |
 
 ### §2.5 Identifying Data
 
@@ -2458,7 +2458,7 @@ where Appendix A collects it.
 |---|---|---|---|
 | "Applications should prevent dereference of a URI that specifies a TCP port number within the "well-known port" range (0 - 1023) unless the protocol being used to dereference that URI is compatible with the protocol expected on that well-known port." | SHOULD | Not applicable | Dereferencing a URI is the transport's own HTTP stack (N3). |
 | "Although IANA maintains a registry of well-known ports, applications should make such restrictions user-configurable to avoid preventing the deployment of new services." | SHOULD | Not applicable | Dereferencing a URI is the transport's own HTTP stack (N3). |
-| "When a URI contains percent-encoded octets that match the delimiters for a given resolution or dereference protocol (for example, CR and LF characters for the TELNET protocol), these percent-encodings must not be decoded before transmission across that protocol." | MUST NOT | Missing (untested) | The client decodes no part of a request's URL, but no test pins that a triplet such as `%0D%0A` reaches the server as written. REST-118 |
+| "When a URI contains percent-encoded octets that match the delimiters for a given resolution or dereference protocol (for example, CR and LF characters for the TELNET protocol), these percent-encodings must not be decoded before transmission across that protocol." | MUST NOT | Implemented | The client decodes no part of a request's URL: `%0D%0A` in the path or query reaches the server over AsyncHTTPClient, and URLSession, as written, so no CR or LF ends the request line. `URLSessionTransportSpecConformanceTests.swift`: "A request URL's percent-encoded octets (%2F, %25, %20, %0D%0A) reach URLSession as written, in the path and the query, whether the URL is absolute or relative to the base (RFC 3986 §2.4, §7.2)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A request URL's percent-encoded octets (%2F, %25, %20, %0D%0A) reach the server as written, in the path and the query, whether the URL is absolute or relative to the base (RFC 3986 §2.4, §7.2)" |
 
 ### §7.3 Back-End Transcoding
 

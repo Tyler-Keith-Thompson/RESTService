@@ -2,8 +2,9 @@
 // AsyncHTTPClient transport against an HTTP1TestServer: a field value never goes out holding CR,
 // LF or NUL, nor reaches the caller holding one (§5.5), interim 1xx responses before the final
 // one are read and passed over (§15.2), a redirect cycle ends in a transport failure after a
-// bounded number of requests (§15.4), a request URL's userinfo is never sent (§4.2.4), and a
-// target URI of 8000 octets is sent and answered (§4.1).
+// bounded number of requests (§15.4), a request URL's userinfo is never sent (§4.2.4), a
+// target URI of 8000 octets is sent and answered (§4.1), and, from RFC 3986 (§2.4, §7.2), a
+// request URL's percent-encoded octets are sent as written.
 //
 // The server reads each request head with NIO's HTTP/1.1 parser, so a test sees the request line's
 // target and every field line as they came over the socket: a CR LF sent raw inside a value would
@@ -314,6 +315,43 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                     #expect(actual.head.uri == expectedTarget)
                     #expect(actual.head.headers["Authorization"].isEmpty)
                     #expect(userinfoLines.isEmpty)
+                }
+            }
+        }
+    }
+
+    // RFC 3986 §2.4: "Implementations must not percent-encode or decode the same string more than
+    // once, as decoding an already decoded string might lead to misinterpreting a percent data
+    // octet as the beginning of a percent-encoding, or vice versa in the case of percent-encoding
+    // an already percent-encoded string." §7.2: "When a URI contains percent-encoded octets that
+    // match the delimiters for a given resolution or dereference protocol (for example, CR and LF
+    // characters for the TELNET protocol), these percent-encodings must not be decoded before
+    // transmission across that protocol." The request goes through the client, so its URL is
+    // resolved against the base (when relative), made into an HTTPRequest by swift-http-types'
+    // `HTTPRequest(url:)` and handed to AsyncHTTPClient, and the server reads the request line's
+    // target as it came over the socket. `%2F` decoded would split a segment, `%25` decoded would
+    // start a triplet of its own, `%20` decoded would end the target, and `%0D%0A` decoded would
+    // end the request line; `%` encoded again would read `%252F`.
+    @Test("A request URL's percent-encoded octets (%2F, %25, %20, %0D%0A) reach the server as written, in the path and the query, whether the URL is absolute or relative to the base (RFC 3986 §2.4, §7.2)", arguments: [false, true])
+    func percentEncodedOctetsSentAsWritten(relative: Bool) async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                    let expectedTarget: String = relative ? "/v1/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25" : "/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25"
+                    let baseURL = try #require(server.url("/v1/"))
+                    let url = try #require(relative ? URL(string: "a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25") : server.url(expectedTarget))
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    Container.RESTService.useProduction()
+                    Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                    let sut = Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, httpClient: httpClient))
+
+                    let sending = Task { try await sut.get(url).execute() }
+                    let connection = try await server.accept()
+                    let actual = try await connection.receiveRequest()
+                    try await connection.respond()
+                    _ = try await sending.value
+
+                    #expect(actual.head.uri == expectedTarget)
                 }
             }
         }
