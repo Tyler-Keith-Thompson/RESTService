@@ -239,6 +239,9 @@ enum StubRegistry {
         // list of HTTPRequest that tests read directly (`.map(\.method)`). Each body is appended
         // with its request, under the same lock, so the two lists never fall out of step.
         var receivedBodies: [Data] = []
+        // The URLRequests themselves, appended with the others, for what an HTTPRequest doesn't
+        // carry, such as `httpShouldHandleCookies`.
+        var receivedURLRequests: [URLRequest] = []
         #if canImport(Darwin)
         // What delivers each reported redirect if its delegate refuses it, by task identifier,
         // until the delegate decides.
@@ -295,6 +298,7 @@ enum StubRegistry {
             if let httpRequest = request.httpRequest {
                 registry.sessions[session]?.receivedRequests.append(httpRequest)
                 registry.sessions[session]?.receivedBodies.append(body)
+                registry.sessions[session]?.receivedURLRequests.append(request)
             }
         }
         return stub
@@ -327,6 +331,12 @@ enum StubRegistry {
     /// isn't stubbed.
     static func receivedBodies(session: ObjectIdentifier) -> [Data] {
         registry.withLock { $0.sessions[session]?.receivedBodies ?? [] }
+    }
+
+    /// The URLRequests behind the requests `session` has received, oldest first; none for a
+    /// session that isn't stubbed.
+    static func receivedURLRequests(session: ObjectIdentifier) -> [URLRequest] {
+        registry.withLock { $0.sessions[session]?.receivedURLRequests ?? [] }
     }
 }
 

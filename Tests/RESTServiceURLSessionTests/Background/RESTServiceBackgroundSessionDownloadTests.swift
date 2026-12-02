@@ -389,5 +389,45 @@ struct RESTServiceBackgroundSessionDownloadTests {
             #expect(!FileManager.default.fileExists(atPath: destination.path))
         }
     }
+
+    // The stand-in session's stub can't see a stored cookie on Apple platforms, where the system's
+    // HTTP protocol adds them; whether it does is the request's `httpShouldHandleCookies`, which
+    // the stub records (URLSessionTransportTraceCookieTests says how that was checked).
+    @Test("A download goes with the cookies the session stores for its URL, unless it is a TRACE (RFC 9110 §9.3.8)", arguments: [
+        (HTTPRequest.Method.get, true),
+        (.trace, false),
+    ])
+    func traceDownloadLeavesStoredCookiesOut(method: HTTPRequest.Method, expected: Bool) async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/export")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let destination = directory.appendingPathComponent("export.csv")
+            let stored = try #require(HTTPCookie(properties: [.domain: "example.com", .path: "/", .name: "stored", .value: "1"]))
+            let stubs = [NetworkStub(url, method: method, respond: StubbedResponse(body: Data("first,second".utf8)))]
+            let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
+            Container.RESTServiceBackgroundSession.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceBackgroundURLSession.register { _, delegate in
+                let session = URLSession.stubbed(stubs, delegate: delegate)
+                making.yield(session)
+                return session
+            }
+            let configuration = try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString))
+            let sut = Container.RESTServiceBackgroundSession(configuration)
+            var made = sessions.makeAsyncIterator()
+            let session = try #require(await made.next())
+            defer { session.finishTasksAndInvalidate() }
+            let cookieStorage = try #require(session.configuration.httpCookieStorage)
+            cookieStorage.setCookie(stored)
+
+            _ = try await sut.download(url, method: method, to: destination).execute()
+
+            let actual = try #require(session.receivedURLRequests.last)
+            #expect(actual.httpMethod == method.rawValue)
+            #expect(actual.httpShouldHandleCookies == expected)
+        }
+    }
 }
 #endif

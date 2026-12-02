@@ -66,6 +66,17 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
+        // A TRACE leaves the session's stored cookies out at every redirect too, whatever method
+        // the redirect makes, as the whole exchange is the TRACE the caller sent (RFC 9110
+        // §9.3.8). Apple's URLSession keeps the request's `httpShouldHandleCookies` on the
+        // request it hands here, but the session's delegate may answer with one it built itself,
+        // so the answer is set too.
+        let answer: @Sendable (URLRequest?) -> Void
+        if sentMethod == .trace {
+            answer = { request in completionHandler(request?.leavingStoredCookiesOut()) }
+        } else {
+            answer = completionHandler
+        }
         // A streamed body was read as it was sent, so there is nothing to send a second time. A
         // redirect that keeps the method (a 307 or 308, or a 301 or 302 answering anything but a
         // POST) would send it again, and RFC 9110 §15.4 leaves following a redirect to the user
@@ -73,7 +84,7 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         // answers with one when the body can't be sent again. Sending the request again without
         // its body was rejected, as that is another request than the one the caller made.
         if streamsContent, !request.changesMethodToGETOrHEAD(from: sentMethod) {
-            return completionHandler(nil)
+            return answer(nil)
         }
         let leaves = response.leavesOrigin(redirectingTo: request)
         let hasLeft = hasLeftOrigin.withLock { hasLeft in
@@ -108,15 +119,15 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         // redirect policy the caller gave the session (refusing redirects, say) holds: URLSession
         // asks only a task delegate that implements this method, never the session's as well.
         guard let sessionDelegate = session.delegate as? URLSessionTaskDelegate, sessionDelegate !== self else {
-            return completionHandler(redirected)
+            return answer(redirected)
         }
         #if canImport(Darwin)
         // Apple's method is optional; a session delegate without it lets the redirect be followed.
-        sessionDelegate.urlSession?(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected, completionHandler: completionHandler)
-            ?? completionHandler(redirected)
+        sessionDelegate.urlSession?(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected, completionHandler: answer)
+            ?? answer(redirected)
         #else
         // swift-corelibs-foundation's has a default implementation that follows the redirect.
-        sessionDelegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected, completionHandler: completionHandler)
+        sessionDelegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected, completionHandler: answer)
         #endif
     }
 }
@@ -147,6 +158,12 @@ extension URLRequest {
         for name in (allHTTPHeaderFields ?? [:]).keys where names.contains(name.lowercased()) {
             request.setValue(nil, forHTTPHeaderField: name)
         }
+        return request
+    }
+
+    fileprivate func leavingStoredCookiesOut() -> URLRequest {
+        var request = self
+        request.httpShouldHandleCookies = false
         return request
     }
 

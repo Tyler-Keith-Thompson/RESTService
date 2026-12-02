@@ -40,11 +40,11 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
 | RFC 9110 §§2–8 and 10–12 | 134 | 163 | 36 | 2 |
-| RFC 9110 §§9 and 13–15 | 46 | 135 | 28 | 4 |
+| RFC 9110 §§9 and 13–15 | 47 | 135 | 28 | 3 |
 | RFC 5789 | 0 | 16 | 1 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
-| Total | 181 | 327 | 65 | 6 |
+| Total | 182 | 327 | 65 | 5 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -912,7 +912,7 @@ status codes (§15), with the redirect rules of §15.4.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "The final recipient of the request SHOULD reflect the message received, excluding some fields described below, back to the client as the content of a 200 (OK) response." | SHOULD | Not applicable | Server-only. |
-| "A client MUST NOT generate fields in a TRACE request containing sensitive data that might be disclosed by the response." | MUST NOT | Deviates | A TRACE gets none of the configured header fields, and the defaults a modifier turning another method into TRACE returns unchanged are removed. ``RESTServiceConfiguration/headerFields``. `RESTServiceTraceTests.swift`: "A TRACE to the base URL's origin carries none of the configured header fields", "A modifier that turns a GET into a TRACE has the configured header fields it was handed removed". But the URLSession transport's session adds the cookies its storage holds for the URL while its `httpShouldSetCookies` is on, the default, a TRACE included; on Linux it sends them over the request's own `Cookie` on the first request (REST-55, REST-71). No test pins either. REST-105 |
+| "A client MUST NOT generate fields in a TRACE request containing sensitive data that might be disclosed by the response." | MUST NOT | Implemented | A TRACE gets none of the configured header fields, and the defaults a modifier turning another method into TRACE returns unchanged are removed. ``RESTServiceConfiguration/headerFields``. `RESTServiceTraceTests.swift`: "A TRACE to the base URL's origin carries none of the configured header fields", "A modifier that turns a GET into a TRACE has the configured header fields it was handed removed". Nor does it get the cookies the URLSession transport's session stores for its URL. On Apple platforms a TRACE, its redirects and a background session's TRACE download are sent with `httpShouldHandleCookies` off, so the session adds none (`Sources/RESTServiceURLSession/Transport/_URLSessionTransport.swift`, `RedirectDelegate.swift`); a stubbed session can't see the cookies Apple's HTTP protocol adds, so the tests pin the flag, which a loopback check showed decides them. On Linux, swift-corelibs-foundation 6.4.3 adds them whatever the request says, so a TRACE to a URL the storage holds cookies for throws ``RESTServiceError/invalidRequest`` and sends nothing; a cookie stored between that check and the task's creation would still go. `URLSessionTransportTraceCookieTests.swift`: "A TRACE is sent with cookie handling off, so the cookies the session stores for its URL don't go", "A streamed TRACE is sent with cookie handling off too", "A TRACE's redirect is sent with cookie handling off, even when the session's delegate answers with a request of its own", "On Linux, a TRACE to a URL the session stores cookies for throws invalidRequest and sends nothing", "A TRACE to a URL the session stores no cookie for is sent, with no Cookie", "A request other than a TRACE goes with the cookies the session stores for its URL"; `RESTServiceBackgroundSessionDownloadTests.swift`: "A download goes with the cookies the session stores for its URL, unless it is a TRACE (RFC 9110 §9.3.8)" |
 | "The final recipient of the request SHOULD exclude any request fields that are likely to contain sensitive data when that recipient generates the response content." | SHOULD | Not applicable | Server-only. |
 | "A client MUST NOT send content in a TRACE request." | MUST NOT | Implemented | A TRACE with a non-empty body throws ``RESTServiceError/invalidRequest`` and sends nothing. `RESTServiceTraceTests.swift`: "A TRACE with a body throws invalidRequest and sends nothing", "A request with a body that the modifier turns into a TRACE throws invalidRequest and sends nothing" |
 

@@ -68,6 +68,17 @@ extension URLSession {
         guard let protocolClass = configuration.protocolClasses?.first else { return [] }
         return StubRegistry.receivedBodies(session: ObjectIdentifier(protocolClass))
     }
+
+    /// The URLRequests behind the requests ``receivedRequests`` lists, in the same order, as
+    /// URLSession handed them to the stub; none for a session that isn't from ``stubbed(_:)``.
+    ///
+    /// They carry what an `HTTPRequest` doesn't, such as `httpShouldHandleCookies`. On Apple
+    /// platforms the system's HTTP protocol adds the session's stored cookies, and a stub stands
+    /// in for it, so a stub never sees them there; that flag is what decides whether they go.
+    public var receivedURLRequests: [URLRequest] {
+        guard let protocolClass = configuration.protocolClasses?.first else { return [] }
+        return StubRegistry.receivedURLRequests(session: ObjectIdentifier(protocolClass))
+    }
 }
 
 extension URLSessionConfiguration {

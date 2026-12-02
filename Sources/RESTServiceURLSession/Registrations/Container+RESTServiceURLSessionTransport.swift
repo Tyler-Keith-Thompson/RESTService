@@ -31,6 +31,16 @@ extension Container {
     /// sent alike. URLSession refuses a GET with a non-empty body, which fails as
     /// ``/RESTService/TransportFailure/other``.
     ///
+    /// **TRACE and stored cookies.** RFC 9110 §9.3.8 says a client "MUST NOT generate fields in a
+    /// TRACE request containing sensitive data that might be disclosed by the response", and
+    /// names stored cookies. On Apple platforms a TRACE is sent with `httpShouldHandleCookies`
+    /// off, so the session adds none of the cookies its `httpCookieStorage` holds, at the first
+    /// request or any redirect. A `Cookie` the request sets
+    /// itself is still sent. On Linux, swift-corelibs-foundation adds the stored cookies whatever
+    /// the request says, so a TRACE to a URL the storage holds cookies for throws
+    /// ``/RESTService/RESTServiceError/invalidRequest`` and sends nothing, unless the session's
+    /// configuration sets `httpShouldSetCookies` to `false`.
+    ///
     /// **Failures.** A `URLError` becomes a ``/RESTService/TransportFailure``.
     /// ``/RESTService/TransportFailure/notSent`` is a code Apple documents as no connection made:
     /// `cannotFindHost`, `dnsLookupFailed`, `cannotConnectToHost`, `notConnectedToInternet`,
@@ -55,7 +65,7 @@ extension Container {
     /// `Last-Modified`. The session then adds the fields it adds to any request, such as
     /// `User-Agent` and `Accept-Encoding`, and on Apple platforms the cookies its
     /// `httpCookieStorage` holds for the new URL, unless its configuration sets
-    /// `httpShouldSetCookies` to `false`. A removed field stays removed through later redirects,
+    /// `httpShouldSetCookies` to `false` or the request is a TRACE. A removed field stays removed through later redirects,
     /// even one back to the first origin.
     ///
     /// A redirect within the origin keeps what the session keeps. On Apple platforms that is every

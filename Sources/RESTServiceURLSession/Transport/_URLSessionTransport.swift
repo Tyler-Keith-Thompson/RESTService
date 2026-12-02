@@ -76,6 +76,22 @@ struct _URLSessionTransport: RESTServiceTransport {
         // HTTPTypesFoundation's bridge makes a URLRequest only from a request with a URL, so this
         // never throws; it is checked rather than unwrapped so a bridge that changes can't trap.
         guard let sentURL = urlRequest.url else { throw RESTServiceError.invalidRequest }
+        #if !canImport(Darwin)
+        // swift-corelibs-foundation 6.4.3 sets the cookies the session stores for the URL on
+        // every request as it makes the task (URLSession.swift:538-540,
+        // Configuration.swift:113-124), whatever the request's `httpShouldHandleCookies` says, so
+        // a TRACE would carry them, which RFC 9110 §9.3.8 forbids. Nothing the transport hands the
+        // session stops that, so such a TRACE isn't sent. Sending it over a session the transport
+        // makes from a copy of the caller's configuration with `httpShouldSetCookies` off was
+        // rejected: the caller's delegate would hear from a session that isn't theirs, and every
+        // TRACE would make and invalidate a session. A cookie stored for the URL after this check
+        // and before the task is made would still go, as the session's public API can't check
+        // and make the task in one step. A redirect gets no stored cookies there
+        // (HTTPURLProtocol.swift:704-714).
+        guard request.method != .trace || !session.setsStoredCookies(on: urlRequest) else {
+            throw RESTServiceError.invalidRequest
+        }
+        #endif
         let answer: (data: Data, response: URLResponse)
         do {
             answer = try await session.deferredDataTask(for: urlRequest, delegate: delegate).execute()
@@ -115,6 +131,32 @@ extension URLRequest {
             throw .invalidRequest
         }
         urlRequest.httpBody = body
+        // RFC 9110 §9.3.8: "A client MUST NOT generate fields in a TRACE request containing
+        // sensitive data that might be disclosed by the response. For example, it would be
+        // foolish for a user agent to send stored user credentials (Section 11) or cookies
+        // [COOKIE] in a TRACE request." So a TRACE leaves out the cookies the session stores for
+        // its URL. Apple's URLSession honors this per request, and keeps it on the request a
+        // redirect makes; a Cookie the request sets itself is still sent, as the caller chose
+        // it. swift-corelibs-foundation 6.4.3 never reads it (it reads only the session's
+        // `httpShouldSetCookies`, Configuration.swift:113-124), so the transport refuses such a
+        // TRACE there instead.
+        if request.method == .trace {
+            urlRequest.httpShouldHandleCookies = false
+        }
         self = urlRequest
     }
 }
+
+#if !canImport(Darwin)
+extension URLSession {
+    // Decided as swift-corelibs-foundation 6.4.3 decides it when it makes a task
+    // (Configuration.swift:113-124).
+    fileprivate func setsStoredCookies(on request: URLRequest) -> Bool {
+        let configuration = configuration
+        guard configuration.httpShouldSetCookies, let url = request.url,
+            let cookies = configuration.httpCookieStorage?.cookies(for: url)
+        else { return false }
+        return HTTPCookie.requestHeaderFields(with: cookies)["Cookie"]?.isEmpty == false
+    }
+}
+#endif

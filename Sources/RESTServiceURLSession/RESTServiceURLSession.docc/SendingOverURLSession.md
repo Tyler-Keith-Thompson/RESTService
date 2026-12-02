@@ -27,6 +27,16 @@ a POST) sends no body and none of the fields that describe one, as RFC 9110 §15
 what Linux does differently. The session's own delegate still decides whether a redirect is
 followed, and a redirect it refuses is the answer.
 
+### TRACE and stored cookies
+
+A TRACE's response echoes the request, and RFC 9110 §9.3.8 says a client must not send stored
+cookies in one. On Apple platforms the session adds none of the cookies its `httpCookieStorage`
+holds to a TRACE or to any redirect it follows. A `Cookie` the request modifier sets is still
+sent. On Linux, swift-corelibs-foundation adds the stored cookies to every request, so a TRACE to a
+URL the storage holds cookies for throws ``/RESTService/RESTServiceError/invalidRequest`` and sends
+nothing. To send one there, use a session whose configuration sets `httpShouldSetCookies` to
+`false`, or send over RESTServiceAsyncHTTPClient.
+
 ### Streamed bodies
 
 On Apple platforms a streamed response's body reaches the consumer of
