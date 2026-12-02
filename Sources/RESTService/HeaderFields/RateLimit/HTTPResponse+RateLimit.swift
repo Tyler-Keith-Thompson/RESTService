@@ -33,7 +33,7 @@ extension HTTPResponse {
 }
 
 extension HTTPResponse {
-    // Internal, for the operators that wait as a server asks; like `retryAfterDelay`, a field it
+    // Internal, for the operators that wait as a server asks; as with a malformed Retry-After, a field it
     // can't read is absent, as §7 requires of a malformed RateLimit field.
     //
     // Only a policy with no quota left forces a wait: §7 says "A client SHOULD NOT exceed the

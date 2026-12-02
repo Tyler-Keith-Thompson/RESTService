@@ -22,26 +22,29 @@ and neither has to. ``HTTPTypes/HTTPResponse/isRateLimited`` is true for a 429.
 
 ### Reading Retry-After yourself
 
-``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)`` parses the response's `Retry-After` field into
-a ``RetryAfter``, whether it is a number of seconds or a date in any form RFC 9110 has a recipient
-accept, and ``RetryAfter/delay(after:)`` turns it into a `Duration` counted from when the response
-arrived. It gives `nil` when the response has no such field, and a value that is neither form
-throws ``MalformedRetryAfter``. A number of seconds past 2^31 (about 68 years) reads as 2^31, as
-RFC 9111 §1.2.2 has a recipient read one too large, and no wait `delay(after:)` gives is longer,
-so any of them can be slept on a `ContinuousClock`.
+``HTTPTypes/HTTPResponse/retryAfterDelay(receivedAt:)`` gives the wait the response's
+`Retry-After` field asks for, the same wait the operator uses. A number of seconds counts from when
+the response arrived. A date counts from the response's `Date` field, so a client whose clock is
+off from the server's still waits as long as the server meant; without a `Date` field that parses,
+it counts from when the response arrived. It gives `nil` when the response has no `Retry-After`
+field, and a value that is neither a number of seconds nor a date throws ``MalformedRetryAfter``.
+A number of seconds past 2^31 (about 68 years) reads as 2^31, as RFC 9111 §1.2.2 has a recipient
+read one too large, and no wait is longer, so any of them can be slept on a `ContinuousClock`.
 
 ```swift
 func profileWaitingOnce(at url: URL, from client: any RESTService, clock: some Clock<Duration>) async throws -> Data {
     do {
         return try await client.get(url).execute().data
     } catch let error as HTTPClientError where error == .tooManyRequests {
-        let receivedAt = Date()
-        guard let retryAfter = try error.response?.retryAfter(receivedAt: receivedAt) else { throw error }
-        try await clock.sleep(for: retryAfter.delay(after: receivedAt))
+        guard let wait = try error.response?.retryAfterDelay(receivedAt: Date()) else { throw error }
+        try await clock.sleep(for: wait)
         return try await client.get(url).execute().data
     }
 }
 ```
+
+To look at the field itself, ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)`` parses it into a
+``RetryAfter``: a number of seconds or a date in any form RFC 9110 has a recipient accept.
 
 ### Reading the RateLimit fields
 

@@ -5,12 +5,15 @@ internal import Parsing
 /// The value of a `Retry-After` header field (RFC 9110 §10.2.3): how long a client ought to wait
 /// before its next request, as a number of seconds or as a date.
 ///
-/// Read it from a response with ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``, parse a field
-/// value of your own with ``init(_:context:)``, and turn either into a wait with ``delay(after:)``:
+/// Read it from a response with ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``, or parse a
+/// field value of your own with ``init(_:context:)``, and turn either into a wait with
+/// ``delay(after:)``. To wait as a response asks, use
+/// ``HTTPTypes/HTTPResponse/retryAfterDelay(receivedAt:)``, which measures a date against the
+/// response's `Date` field:
 ///
 /// ```swift
-/// if let retryAfter = try response.retryAfter(receivedAt: receivedAt) {
-///     try await clock.sleep(for: retryAfter.delay(after: receivedAt))
+/// if let wait = try response.retryAfterDelay(receivedAt: receivedAt) {
+///     try await clock.sleep(for: wait)
 /// }
 /// ```
 public enum RetryAfter: HTTPFieldValue {

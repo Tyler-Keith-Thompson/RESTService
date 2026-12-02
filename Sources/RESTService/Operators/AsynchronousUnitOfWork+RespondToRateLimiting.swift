@@ -160,7 +160,9 @@ private struct Throttled: Error {
         self.error = answered
         requestMethod = answered.request?.method
         // draft-ietf-httpapi-ratelimit-headers-12 §7: "the Retry-After field MUST take precedence".
-        serverWait = answered.response.flatMap { $0.retryAfterDelay(receivedAt: receivedAt) ?? $0.rateLimitDelay }
+        // A malformed Retry-After asks for no wait, so it counts as absent and the RateLimit field
+        // or the fallback strategy decides.
+        serverWait = answered.response.flatMap { (try? $0.retryAfterDelay(receivedAt: receivedAt)) ?? $0.rateLimitDelay }
     }
 
     /// Whether RFC 9110 §9.2.2 calls the request's method idempotent: PUT, DELETE, and the safe

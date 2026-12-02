@@ -18,9 +18,8 @@ func profileWaitingOnce(at url: URL, from client: any RESTService, clock: some C
     do {
         return try await client.get(url).execute().data
     } catch let error as HTTPClientError where error == .tooManyRequests {
-        let receivedAt = Date()
-        guard let retryAfter = try error.response?.retryAfter(receivedAt: receivedAt) else { throw error }
-        try await clock.sleep(for: retryAfter.delay(after: receivedAt))
+        guard let wait = try error.response?.retryAfterDelay(receivedAt: Date()) else { throw error }
+        try await clock.sleep(for: wait)
         return try await client.get(url).execute().data
     }
 }

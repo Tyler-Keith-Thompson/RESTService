@@ -640,6 +640,7 @@ Container.RESTServiceLogger.register {
 - ``HTTPTypes/HTTPFields/value(_:)``
 - ``HTTPTypes/HTTPFields/setValue(_:)``
 - ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``
+- ``HTTPTypes/HTTPResponse/retryAfterDelay(receivedAt:)``
 - ``RetryAfter``
 - ``MalformedRetryAfter``
 - ``MediaType``
