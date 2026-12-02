@@ -42,31 +42,42 @@ public struct WebLink: Hashable, Sendable {
         self.targetAttributes = targetAttributes
     }
 
-    /// The value of the first target attribute named `name`, compared case-insensitively, or
-    /// `nil` when the link has none.
+    /// The value of the target attribute named `name`, compared case-insensitively: the first
+    /// `name*` attribute decoded (RFC 8187 §3.2), or the first `name` attribute when there is no
+    /// `name*` or it can't be decoded; `nil` when there is neither.
     ///
     /// ```swift
     /// let mediaType = link[targetAttribute: "type"]
     /// ```
     ///
+    /// RFC 8288 §3.4.2 has an application treat `name` and `name*` as one attribute and use
+    /// `name*`, and lets it fall back to `name` when decoding fails. A `name*` decodes when its
+    /// character encoding is `UTF-8` in any case, its language tag holds only letters, digits and
+    /// `-`, and its value is attr-char and percent-encoded octets that are UTF-8. The language is
+    /// not returned. A `name` that itself ends in `*` gives that attribute's value as it was
+    /// written, still encoded.
+    ///
     /// - Parameter name: The attribute's name.
-    /// - Complexity: O(*k*), where *k* is the number of target attributes.
+    /// - Complexity: O(*n*), where *n* is the length of the target attributes.
     public subscript(targetAttribute name: String) -> String? {
         let name = name.asciiLowercased
-        return targetAttributes.first { $0.name.asciiLowercased == name }?.value
+        guard !name.hasSuffix("*") else { return value(named: name) }
+        return value(named: name + "*").flatMap(\.decodedExtendedValue) ?? value(named: name)
     }
 
     /// The link's title: the `title*` attribute decoded (RFC 8187 §3.2), or the `title` attribute
     /// when there is no `title*` or it can't be decoded; `nil` when there is neither.
     ///
-    /// RFC 8288 §3.4.1 has an application prefer `title*`, and §3.4.2 lets it fall back to the
-    /// plain attribute when decoding fails. A `title*` decodes when its character encoding is
-    /// `UTF-8` in any case, its language tag holds only letters, digits and `-`, and its value is
-    /// attr-char and percent-encoded octets that are UTF-8. The language is not returned.
+    /// The same as `self[targetAttribute: "title"]`, which says when a `title*` decodes.
     ///
     /// - Complexity: O(*n*), where *n* is the length of the target attributes.
     public var title: String? {
-        self[targetAttribute: "title*"].flatMap(\.decodedExtendedValue) ?? self[targetAttribute: "title"]
+        self[targetAttribute: "title"]
+    }
+
+    /// The value of the first target attribute whose name, lowercased, is `lowercasedName`.
+    private func value(named lowercasedName: String) -> String? {
+        targetAttributes.first { $0.name.asciiLowercased == lowercasedName }?.value
     }
 }
 

@@ -78,12 +78,12 @@ with the Missing (untested) rows counted as Missing:
 | RFC 2045 | 16 | 5 | 0 | 0 |
 | RFC 2046 | 5 | 6 | 0 | 0 |
 | RFC 5322 | 6 | 17 | 0 | 1 |
-| RFC 8288 | 36 | 14 | 3 | 0 |
+| RFC 8288 | 37 | 14 | 2 | 0 |
 | RFC 9457 | 15 | 15 | 0 | 0 |
 | RFC 8259 | 31 | 0 | 12 | 0 |
 | RFC 9651 | 174 | 39 | 48 | 2 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 732 | 960 | 149 | 12 |
+| Total | 733 | 960 | 148 | 12 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -2970,8 +2970,9 @@ credentials; those that bind only servers, proxies and the hash algorithm regist
 ## RFC 8187
 
 RFC 8187, Indicating Character Encoding and Language for HTTP Header Field Parameters, as
-``WebLink/title`` decodes a Link's `title*` (RFC 8288 §3.4.1), the one ext-value the client reads.
-A `title*` that can't be decoded gives way to `title`, as RFC 8288 §3.4.2 allows. Digest's
+``WebLink/subscript(targetAttribute:)`` and ``WebLink/title`` decode a Link's `name*` target
+attributes, `title*` among them (RFC 8288 §3.4.1 and §3.4.2), the only ext-values the client reads.
+A `name*` that can't be decoded gives way to `name`, as RFC 8288 §3.4.2 allows. Digest's
 `username*` (RFC 7616 §3.4) is part of computed credentials, outside the charter (N8). Its rows of
 kind Rule quote what a recipient follows.
 
@@ -3523,8 +3524,9 @@ HTTP-date takes from §3.3 and §3.6.1.
 
 RFC 8288, Web Linking, as ``WebLinks`` reads a `Link` field into ``WebLink`` values,
 ``WebLinks/url(for:)`` finds a target by relation type, and ``Pages`` follows each page's `next`
-link. ``WebLink/title`` decodes `title*` as the RFC 8187 rows say; every other target attribute is
-kept as written, and nothing in the client reads it. ``WebLinks/fieldValue`` writes back a value the
+link. ``WebLink/subscript(targetAttribute:)`` gives a target attribute's value, a `name*` decoded
+as the RFC 8187 rows say in place of `name`, and ``WebLink/title`` the title; target attributes
+are otherwise kept as written, and nothing in the client acts on them. ``WebLinks/fieldValue`` writes back a value the
 client read, as the client builds no links of its own. Requirements on relation type registrations
 and on the authors of relation types, target attributes and other serializations don't apply.
 
@@ -3635,7 +3637,7 @@ and on the authors of relation types, target attributes and other serializations
 |---|---|---|---|
 | "Other link-params are link-extensions and are to be considered as target attributes." | Rule | Implemented | Every link-param but `rel` and `anchor` is in ``WebLink/targetAttributes``, `rev` and repeated extensions included. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
 | "Such target attributes MAY be defined to use the encoding in [RFC8187] (e.g., "example" and "example\*")." | MAY | Not applicable | Binds the authors of attributes. |
-| "When both forms are present, they SHOULD be considered to be the same target attribute; applications SHOULD use the value of the name ending in "\*" (after [RFC8187] decoding) but MAY fall back to the other value if there is an error in decoding it, or if they do not support decoding." | SHOULD, MAY | Missing | Only `title*` is decoded. ``WebLink/subscript(targetAttribute:)`` gives `example` and `example*` apart, so `example` is the plain value even beside a decodable `example*`, which comes back encoded. REST-128 |
+| "When both forms are present, they SHOULD be considered to be the same target attribute; applications SHOULD use the value of the name ending in "\*" (after [RFC8187] decoding) but MAY fall back to the other value if there is an error in decoding it, or if they do not support decoding." | SHOULD, MAY | Implemented | ``WebLink/subscript(targetAttribute:)`` gives `name*` decoded over `name` for every name, and falls back to `name` when `name*` doesn't decode; asking for `name*` gives it as written. `WebLinksTests.swift`: "Looking up a name gives its name* decoded, in either order and any case, over name (RFC 8288 §3.4.2)"; `WebLinksTests.swift`: "A name* that can't be decoded gives way to name, and asking for name* gives it as written" |
 
 ### §5 Security Considerations
 

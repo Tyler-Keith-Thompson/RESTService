@@ -36,7 +36,7 @@ enum FuzzLink {
     }
 
     static let pieces = [
-        "<", ">", ";", "=", "\"", "\\", ",", ", ", " ", "\t", "rel", "REL", "anchor", "title", "title*", "type", "media", "hreflang", "x",
+        "<", ">", ";", "=", "\"", "\\", ",", ", ", " ", "\t", "rel", "REL", "anchor", "title", "title*", "type", "media", "hreflang", "x", "x*",
         "next", "Last", "next last", "a_b", "1a", "http://e.com/r", "</a>", "<>", "<//h/p>", "<https://e.com/x,y>", "<?q>", "<#f>",
         "<../a>", "<a:b>", "<:x>", "<//[::1]/>", "<%41>", "<%4>", "UTF-8''%C3%A4", "é", "\u{01}", "\u{7F}", "",
     ]
@@ -45,7 +45,7 @@ enum FuzzLink {
         "//[1::2:3]", "https:", "x:", "1:", "[", " ", "é",
     ]
     static let relationNames = ["next", "Next", "LAST", "prev", "first", "a.b-c", "https://e.com/rel", "urn:x", "a_b", "1a", "", "next  last"]
-    static let attributeNames = ["title", "Title", "title*", "type", "media", "hreflang", "x-ext", "rev", "rel", "anchor"]
+    static let attributeNames = ["title", "Title", "title*", "type", "media", "hreflang", "x-ext", "x-ext*", "X-EXT*", "rev", "rel", "anchor"]
     static let attributeValues = ["a", "", "text/html", "a b", "a,b;c", "q\"u\\o", "UTF-8''%C3%A4", "UTF-8'de'%zz", "é", "/x", "#f"]
     static let bases = ["https://e.com/a/b?q", "http://h", "https://u@e.com:8/a/", "https://e.com/a#f"]
     // Space, tab, `,`, `;`, `=`, `<`, `>`, `"`, `\`, `/`, `:`, `#`, `%`, a letter, NUL, DEL and a
@@ -92,6 +92,22 @@ enum FuzzLink {
         check(snapshot == actual, "a copy of \(fieldValue.debugDescription)'s links changed")
 
         for link in actual.links {
+            // RFC 8288 §3.4.2: a name's lookup is its name* decoded when that decodes, else its
+            // plain value. The decoding is the code under test, so the model checks the outcome's
+            // shape: no name* gives the plain value; one gives either the plain value or text that
+            // was decoded from it.
+            for attribute in link.targetAttributes where !attribute.name.hasSuffix("*") {
+                let name = attribute.name.lowercased()
+                let plain = link.targetAttributes.first { $0.name.lowercased() == name }?.value
+                let starred = link.targetAttributes.first { $0.name.lowercased() == name + "*" }?.value
+                let lookup = link[targetAttribute: attribute.name.uppercased()]
+                if let starred {
+                    check(lookup == plain || (lookup != nil && starred.contains("'")), "\(fieldValue.debugDescription): [targetAttribute: \(name)] is \(String(describing: lookup)), with \(name)*=\(starred) and \(name)=\(String(describing: plain))")
+                } else {
+                    check(lookup == plain, "\(fieldValue.debugDescription): [targetAttribute: \(name)] is \(String(describing: lookup)), not \(String(describing: plain))")
+                }
+                check(link[targetAttribute: name + "*"] == starred, "\(fieldValue.debugDescription): [targetAttribute: \(name)*] is not the value as written")
+            }
             for relationType in link.relationTypes {
                 let expectedURL = actual.links.first { $0.anchor == nil && $0.relationTypes.contains { $0.name.lowercased() == relationType.name.lowercased() } }?.target
                 check(actual.url(for: relationType) == expectedURL, "\(fieldValue.debugDescription): url(for: \(relationType.name)) is \(String(describing: actual.url(for: relationType)))")

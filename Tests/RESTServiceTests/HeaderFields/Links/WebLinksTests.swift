@@ -358,6 +358,37 @@ struct WebLinksTests {
         #expect(link.relationTypes == [.next])
     }
 
+    // RFC 8288 §3.4.2: "When both forms are present, they SHOULD be considered to be the same
+    // target attribute; applications SHOULD use the value of "name*" and ignore "name" in this
+    // case."
+    @Test("Looking up a name gives its name* decoded, in either order and any case, over name (RFC 8288 §3.4.2)", arguments: [
+        #"</a>; rel=next; example="plain"; example*=UTF-8'en'caf%C3%A9"#,
+        #"</a>; rel=next; EXAMPLE*=utf-8''caf%c3%a9; example=plain"#,
+        #"</a>; rel=next; example*=UTF-8''caf%C3%A9"#,
+    ])
+    func starAttributeWinsOverPlain(fieldValue: String) throws {
+        let base = #URL("https://example.com/")
+        let expected: String = "café"
+
+        let link = try #require(try WebLinks(fieldValue, context: base).links.first)
+
+        #expect(link[targetAttribute: "Example"] == expected)
+    }
+
+    @Test("A name* that can't be decoded gives way to name, and asking for name* gives it as written", arguments: [
+        #"ISO-8859-1''caf%E9"#, #"UTF-8''caf%"#, #"UTF-8''caf%FF"#, #"''cafe"#,
+    ])
+    func undecodableStarAttributeFallsBack(encoded: String) throws {
+        let base = #URL("https://example.com/")
+        let expectedPlain: String = "plain"
+        let expectedRaw: String = encoded
+
+        let link = try #require(try WebLinks("</a>; rel=next; example*=\(encoded); example=plain", context: base).links.first)
+
+        #expect(link[targetAttribute: "example"] == expectedPlain)
+        #expect(link[targetAttribute: "example*"] == expectedRaw)
+    }
+
     // MARK: Errors
 
     @Test("A value that breaks the grammar throws MalformedWebLink", arguments: [
