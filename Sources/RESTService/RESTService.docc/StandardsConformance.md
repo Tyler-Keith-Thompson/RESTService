@@ -52,12 +52,12 @@ Missing:
 | RFC 7725 | 0 | 3 | 0 | 0 |
 | RFC 9111 | 19 | 87 | 0 | 0 |
 | RFC 9112 | 24 | 149 | 0 | 1 |
-| RFC 3986 | 83 | 47 | 1 | 2 |
+| RFC 3986 | 84 | 47 | 0 | 2 |
 | RFC 6454 | 18 | 11 | 0 | 0 |
-| RFC 4291 | 5 | 0 | 1 | 0 |
+| RFC 4291 | 6 | 0 | 0 | 0 |
 | RFC 5234 | 10 | 32 | 0 | 0 |
 | RFC 7405 | 4 | 5 | 0 | 0 |
-| Total | 349 | 658 | 63 | 8 |
+| Total | 351 | 658 | 61 | 8 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -2314,7 +2314,7 @@ where Appendix A collects it.
 |---|---|---|---|
 | `relative-ref = relative-part [ "?" query ] [ "#" fragment ]` | ABNF | Implemented | Read through Foundation's RFC 3986 parser in `URL+URIReference.swift`, behind ``Location`` and ``WebLinks``. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them"; `LocationTests.swift`: "A 3xx's Location resolves against the request's URL, each form of reference as RFC 3986 §5.2 says" |
 | `relative-part = "//" authority path-abempty / path-absolute / path-noscheme / path-empty` | ABNF | Implemented | Read through Foundation's RFC 3986 parser in `URL+URIReference.swift`, behind ``Location`` and ``WebLinks``. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them"; `LocationTests.swift`: "A 3xx's Location resolves against the request's URL, each form of reference as RFC 3986 §5.2 says" |
-| "Such a segment must be preceded by a dot-segment (e.g., "./this:that") to make a relative-path reference." | MUST | Missing (untested) | `URL+URIReference.swift` looks for a scheme's colon only before the first `/`, so `./this:that` reads as a relative-path reference while `this:that` would be a scheme; a test pins the refusal of `:x` and `1a:b` but not `./this:that`. `LocationTests.swift`: "A value that is not one URI-reference throws MalformedLocation". REST-119 |
+| "Such a segment must be preceded by a dot-segment (e.g., "./this:that") to make a relative-path reference." | MUST | Implemented | `URL+URIReference.swift` looks for a scheme's colon only before the first `/`, so `./this:that` reads as a relative-path reference while `this:that` would be a scheme. `LocationTests.swift`: "./this:that is a relative-path reference, not a URI with the scheme this (RFC 3986 §4.2)" and "A value that is not one URI-reference throws MalformedLocation" |
 
 ### §4.3 Absolute URI
 
@@ -2584,7 +2584,7 @@ RFC 4291 holds no key words; its rows, of kind Rule, quote §2.2's rules.
 | "Note that it is not necessary to write the leading zeros in an individual field, but there must be at least one numeral in every field (except for the case described in 2.)." | Rule | Implemented | `URL+URIReference.swift`. `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it" |
 | "The use of "::" indicates one or more groups of 16 bits of zeros." | Rule | Implemented | `URL+URIReference.swift`. `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it" |
 | "The "::" can only appear once in an address." | Rule | Implemented | `URL+URIReference.swift`. `LocationTests.swift`: "A value that is not one URI-reference throws MalformedLocation" |
-| "The "::" can also be used to compress leading or trailing zeros in an address." | Rule | Missing (untested) | `inet_pton` reads both. A leading `::` is pinned (`[::1]`); a trailing one (`[2001:db8::]`) is not. `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it". REST-119 |
+| "The "::" can also be used to compress leading or trailing zeros in an address." | Rule | Implemented | `inet_pton` reads both a leading and a trailing `::`. `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it" (`[::1]`) and "An IPv6 literal whose trailing zeros are compressed to :: is the reference's host (RFC 4291 §2.2)" (`[2001:db8::]`) |
 | "An alternative form that is sometimes more convenient when dealing with a mixed environment of IPv4 and IPv6 nodes is x:x:x:x:x:x:d.d.d.d, where the 'x's are the hexadecimal values of the six high-order 16-bit pieces of the address, and the 'd's are the decimal values of the four low-order 8-bit pieces of the address (standard IPv4 representation)." | Rule | Implemented | `URL+URIReference.swift`. `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it"; `LocationTests.swift`: "A value that is not one URI-reference throws MalformedLocation" |
 
 ## RFC 5234

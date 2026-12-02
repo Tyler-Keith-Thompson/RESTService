@@ -131,6 +131,35 @@ struct LocationTests {
         #expect(actual.url == expected)
     }
 
+    // RFC 3986 §4.2: "Such a segment must be preceded by a dot-segment (e.g., "./this:that") to
+    // make a relative-path reference."
+    @Test("./this:that is a relative-path reference, not a URI with the scheme this (RFC 3986 §4.2)")
+    func dotSegmentBeforeColonIsRelativePath() throws {
+        let base = #URL("http://a/b/c/d;p?q")
+        let expected = "http://a/b/c/this:that"
+
+        let actual = try Location("./this:that", context: base)
+
+        #expect(actual.url.absoluteString == expected)
+    }
+
+    // RFC 4291 §2.2: "The "::" can also be used to compress leading or trailing zeros in an
+    // address."
+    @Test("An IPv6 literal whose trailing zeros are compressed to :: is the reference's host (RFC 4291 §2.2)")
+    func ipv6LiteralEndingInDoubleColonIsHost() throws {
+        let base = #URL("https://example.com/")
+        let expectedURL = "https://[2001:db8::]/"
+        let expectedHost = "2001:db8::"
+        let brackets = CharacterSet(charactersIn: "[]")
+
+        let actual = try Location("//[2001:db8::]/", context: base)
+
+        #expect(actual.url.absoluteString == expectedURL)
+        // Foundation may give an IP-literal's host with or without its brackets, so they are
+        // left out of the comparison.
+        #expect(actual.url.host(percentEncoded: true)?.trimmingCharacters(in: brackets) == expectedHost)
+    }
+
     @Test("An absolute reference of 8000 octets reads whole, as RFC 9110 §4.1 recommends a recipient support")
     func eightThousandOctetReferenceReads() throws {
         let base = #URL("https://example.com/")
