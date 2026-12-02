@@ -12,7 +12,11 @@ struct _RESTService: RESTService {
     /// The base URL, default header fields and transport this client sends its requests with.
     let configuration: RESTServiceConfiguration
     /// The logger this client's requests log to.
-    let logger: Logger
+    // Injected, not the `private static let logger` the house rules give a type that logs, because
+    // the owner asked that an application can send these records to the logging it already uses.
+    // Resolved as the client is built, so a client logs to the logger registered in the container
+    // that built it, however late its work runs.
+    @ConstructorInjected(Container.RESTServiceLogger) var logger: Logger
 
     func request(
         _ url: URL,
@@ -130,7 +134,9 @@ struct _RESTService: RESTService {
 // `@ConstructorInjected(Container.RESTService, configuration) var client: any RESTService`, or
 // `@Injected`/`@LazyInjected` the same way. The macro evaluates the configuration as a stored
 // property's initial value, so it can't read `self`; a consumer whose instances each need a
-// different configuration calls `Container.RESTService(configuration)` in its init instead.
+// different configuration keeps the configuration and resolves `Container.RESTService(configuration)`
+// where it sends, into a local, as RESTServiceOpenAPI's transport does. Resolving it in init and
+// storing the client is the hand-resolved dependency the macros exist to replace.
 //
 // The scope is unique, a new client per resolution: a client holds nothing but its configuration
 // and logger, and a `.cached` or `.shared` scope would need a Hashable configuration, which a
@@ -151,11 +157,7 @@ extension Container {
     /// the real client with `useProduction()`, a logger registered on ``RESTServiceLogger``, and
     /// a `MockRESTServiceTransport` in the configuration.
     public static let RESTService = Factory { (configuration: RESTServiceConfiguration) in
-        // The logger is injected, not the `private static let logger` the house rules give a type
-        // that logs, because the owner asked that an application can send these records to the
-        // logging it already uses. Resolved here, as the client is built, so a client logs to the
-        // logger registered in the container that built it, however late its work runs.
-        _RESTService(configuration: configuration, logger: Container.RESTServiceLogger()) as RESTService
+        _RESTService(configuration: configuration) as RESTService
     }
 }
 

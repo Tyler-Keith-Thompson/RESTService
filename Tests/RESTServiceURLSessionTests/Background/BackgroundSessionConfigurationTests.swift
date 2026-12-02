@@ -53,10 +53,12 @@ struct BackgroundSessionConfigurationTests {
             let (made, making) = AsyncStream.makeStream(of: (identifier: String?, session: URLSession).self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { configuration, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield((configuration.identifier, session))
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { configuration, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield((configuration.identifier, session))
+                    return session
+                }
             }
             let identifier = UUID().uuidString
             let first = try BackgroundSessionConfiguration(.background(withIdentifier: identifier))

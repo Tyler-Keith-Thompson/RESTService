@@ -210,9 +210,9 @@ func removesUploadedRecording() async throws {
 }
 ```
 
-A test of the session itself resolves it with `useProduction()` and registers a `URLSession` on
-`Container.RESTServiceBackgroundURLSession`, which the session makes with the
-delegate its transfers report to. A background session can't run in a test, and takes no
-`URLProtocol`, so register an ephemeral session whose `URLProtocol` stubs the network, made with
-the delegate handed to the factory. A test can also keep that delegate and hand it a task from
+A test of the session itself resolves it with `useProduction()` and registers a function on
+`Container.RESTServiceBackgroundURLSession` that makes a `URLSession` from a configuration and
+the delegate its transfers report to. A background session can't run in a test, and takes no
+`URLProtocol`, so the function makes an ephemeral session whose `URLProtocol` stubs the network,
+with the delegate it's handed. A test can also keep that delegate and hand it a task from
 another such session, as the system hands a relaunched app the tasks an earlier launch started.

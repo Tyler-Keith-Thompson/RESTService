@@ -1,9 +1,7 @@
 #if canImport(Darwin)
 import Afluent
-import DependencyInjection
 import Foundation
 import HTTPTypes
-import Logging
 import OpenAPIRuntime
 import RESTService
 
@@ -16,14 +14,15 @@ struct _RESTServiceBackgroundSession: RESTServiceBackgroundSession {
     private let delegate: BackgroundSessionDelegate
     let completedTransfers: AsyncIteratorSequence<SubjectSubscription<BackgroundTransfer>>
 
-    /// A session made from `configuration`, logging to `logger`.
-    init(configuration: BackgroundSessionConfiguration, logger: Logger) {
-        let delegate = BackgroundSessionDelegate(logger: logger)
+    /// A session made from `configuration`, with the logger and session maker registered in the
+    /// current container.
+    init(configuration: BackgroundSessionConfiguration) {
+        let delegate = BackgroundSessionDelegate()
         self.delegate = delegate
         // Subscribed before the session is made: the session delivers an earlier launch's
         // transfers as soon as it exists, and a subject drops what it is sent with no subscriber.
         completedTransfers = AsyncIteratorSequence(delegate.completed.makeSubscription())
-        session = Container.RESTServiceBackgroundURLSession((configuration.sessionConfiguration, delegate))
+        session = delegate.session(with: configuration.sessionConfiguration)
     }
 
     func upload(

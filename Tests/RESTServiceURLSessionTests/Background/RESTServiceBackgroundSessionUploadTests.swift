@@ -36,10 +36,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -79,10 +81,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (made, making) = AsyncStream.makeStream(of: (session: URLSession, delegate: any URLSessionDelegate).self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield((session, delegate))
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield((session, delegate))
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var madeIterator = made.makeAsyncIterator()
@@ -133,10 +137,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -169,10 +175,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -202,10 +210,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -234,10 +244,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -263,10 +275,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -294,10 +308,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -325,10 +341,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -357,10 +375,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -394,10 +414,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -436,10 +458,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -474,10 +498,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var made = sessions.makeAsyncIterator()
@@ -511,10 +537,12 @@ struct RESTServiceBackgroundSessionUploadTests {
             let (made, making) = AsyncStream.makeStream(of: (session: URLSession, delegate: any URLSessionDelegate).self)
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield((session, delegate))
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield((session, delegate))
+                    return session
+                }
             }
             let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
             var madeIterator = made.makeAsyncIterator()

@@ -85,8 +85,9 @@ the configuration as it would a stored property's initial value, so the configur
 the service's own properties. Here it is a static property that reads GitHub's base URL, the
 credentials and the transport. The default fields hold an `Accept` field and, once the app has
 signed in, an ``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``. A service whose
-instances each need a different configuration calls `Container.RESTService(configuration)` in its
-initializer instead.
+instances each need a different configuration keeps that configuration and resolves
+`Container.RESTService(configuration)` where it sends, as the `WeatherAPI` in
+<doc:ChoosingATransport> does.
 
 Each method describes its result as a chain of operators. A repository decodes the response's
 JSON with `decode(type:decoder:)` from

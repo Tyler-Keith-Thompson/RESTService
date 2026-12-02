@@ -16,15 +16,20 @@ import URLMacro
 struct WeatherAPI {
     static let baseURL = #URL("https://api.weather.example/v1/")
 
-    let restService: any RESTService
     private let httpClient: HTTPClient
+    private let configuration: RESTServiceConfiguration
 
     init() {
-        var configuration = HTTPClient.Configuration()
-        configuration.timeout = HTTPClient.Configuration.Timeout(connect: .seconds(5), read: .seconds(30))
-        configuration.redirectConfiguration = .follow(max: 3, allowCycles: false)
-        httpClient = HTTPClient(configuration: configuration)
-        restService = Container.RESTService(RESTServiceConfiguration(baseURL: Self.baseURL, httpClient: httpClient))
+        var httpConfiguration = HTTPClient.Configuration()
+        httpConfiguration.timeout = HTTPClient.Configuration.Timeout(connect: .seconds(5), read: .seconds(30))
+        httpConfiguration.redirectConfiguration = .follow(max: 3, allowCycles: false)
+        httpClient = HTTPClient(configuration: httpConfiguration)
+        configuration = RESTServiceConfiguration(baseURL: Self.baseURL, httpClient: httpClient)
+    }
+
+    /// A client that sends over the HTTP client.
+    var restService: any RESTService {
+        Container.RESTService(configuration)
     }
 
     /// Shuts the HTTP client down, once the server sends no more requests.

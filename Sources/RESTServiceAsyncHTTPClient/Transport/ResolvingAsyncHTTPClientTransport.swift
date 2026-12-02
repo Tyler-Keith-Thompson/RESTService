@@ -14,6 +14,9 @@ import Synchronization
 // request is sent later from a detached task or a server's request handler. With no container
 // current then, that is `Container.default`, as for any resolve. `@LazyInjected` can't do this: it
 // resolves in the container current at the first read, and its parameter can't come from `init`.
+// No injection macro in DependencyInjection 1.0.29 resolves lazily in the creating container with
+// a parameter from `init` (filed as DI-43), so this captures the container and resolves by hand;
+// replace it with that macro once one exists.
 // The resolved transport is kept, so a registration that holds state (a circuit breaker) is made
 // once per configuration rather than once per request.
 /// The transport a configuration made from an HTTP client sends through: on the first request it

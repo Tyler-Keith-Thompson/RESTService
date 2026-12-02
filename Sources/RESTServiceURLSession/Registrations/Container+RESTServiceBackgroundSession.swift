@@ -35,7 +35,7 @@ extension Container {
     /// ``/RESTService/DependencyInjection/Container/RESTServiceLogger``, and a session registered on
     /// ``RESTServiceBackgroundURLSession``.
     public static let RESTServiceBackgroundSession = Factory(scope: .cached) { (configuration: BackgroundSessionConfiguration) in
-        _RESTServiceBackgroundSession(configuration: configuration, logger: Container.RESTServiceLogger()) as RESTServiceBackgroundSession
+        _RESTServiceBackgroundSession(configuration: configuration) as RESTServiceBackgroundSession
     }
 }
 #endif

@@ -1,6 +1,7 @@
 #if canImport(Darwin)
 import Afluent
 import Darwin
+import DependencyInjection
 import Foundation
 import HTTPTypes
 import HTTPTypesFoundation
@@ -23,11 +24,19 @@ final class BackgroundSessionDelegate: NSObject, URLSessionDataDelegate, URLSess
     // download's file has to be moved before `didFinishDownloadingTo` returns, so there is
     // nowhere to await an actor. Each lock is held only to read or change the dictionary.
     private let state = Mutex(State())
-    private let logger: Logger
+    // Both resolve as the delegate is made, which is as the background session is made, so they
+    // are the ones registered in the container that resolved the session.
+    // The delegate holds the session maker, rather than the background session that makes the
+    // delegate: the session is made in that type's init, where it can't yet read an injected
+    // property of its own, and the delegate is complete by then.
+    @ConstructorInjected(Container.RESTServiceLogger) private var logger: Logger
+    @ConstructorInjected(Container.RESTServiceBackgroundURLSession)
+    private var makeSession: @Sendable (URLSessionConfiguration, any URLSessionDelegate) -> URLSession
 
-    /// A delegate that logs to `logger`.
-    init(logger: Logger) {
-        self.logger = logger
+    /// A session made from `configuration` that tells this delegate of its transfers, made by
+    /// ``DependencyInjection/Container/RESTServiceBackgroundURLSession``.
+    func session(with configuration: URLSessionConfiguration) -> URLSession {
+        makeSession(configuration, self)
     }
 
     /// Starts `task`, which transfers the file at `fileURL`, and waits for it to finish.

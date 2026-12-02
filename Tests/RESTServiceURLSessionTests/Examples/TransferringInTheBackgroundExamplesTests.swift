@@ -108,10 +108,12 @@ struct TransferringInTheBackgroundExamplesTests {
             Container.backgroundTransfers.useProduction()
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { configuration, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield((configuration, session))
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { configuration, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield((configuration, session))
+                    return session
+                }
             }
 
             _ = try Container.backgroundTransfers()
@@ -144,10 +146,12 @@ struct TransferringInTheBackgroundExamplesTests {
             Container.backgroundTransfers.useProduction()
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
 
             let actual = try await upload(recording: recording)
@@ -175,10 +179,12 @@ struct TransferringInTheBackgroundExamplesTests {
             Container.backgroundTransfers.useProduction()
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed(stubs, delegate: delegate)
-                making.yield(session)
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
             }
 
             var fractions: [Double] = []
@@ -226,10 +232,12 @@ struct TransferringInTheBackgroundExamplesTests {
             Container.backgroundTransfers.useProduction()
             Container.RESTServiceBackgroundSession.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-            Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                let session = URLSession.stubbed([], delegate: delegate)
-                making.yield((session, delegate))
-                return session
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield((session, delegate))
+                    return session
+                }
             }
             let sut = try Container.backgroundTransfers()
             var madeIterator = made.makeAsyncIterator()

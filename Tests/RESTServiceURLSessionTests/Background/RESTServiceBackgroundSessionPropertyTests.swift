@@ -58,10 +58,12 @@ struct RESTServiceBackgroundSessionPropertyTests {
                 let expected = naiveOutcome(code)
                 let stubs = [NetworkStub(url, respond: StubbedResponse(status: HTTPResponse.Status(code: code), body: body))]
                 let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
-                Container.RESTServiceBackgroundURLSession.register { _, delegate in
-                    let session = URLSession.stubbed(stubs, delegate: delegate)
-                    making.yield(session)
-                    return session
+                Container.RESTServiceBackgroundURLSession.register {
+                    { _, delegate in
+                        let session = URLSession.stubbed(stubs, delegate: delegate)
+                        making.yield(session)
+                        return session
+                    }
                 }
                 let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
                 var made = sessions.makeAsyncIterator()
