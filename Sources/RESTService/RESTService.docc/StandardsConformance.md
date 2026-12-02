@@ -33,13 +33,26 @@ Each row has one of these statuses:
 
 Every missing or deviating row names the backlog item (REST-n) that tracks it.
 
+The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATCH), RFC 6585
+(428, 429, 431 and 511) and RFC 7725 (451). Its rows add up as follows, with the Missing
+(untested) rows counted as Missing:
+
+| Standard | Implemented | Not applicable | Missing | Deviates |
+|---|---|---|---|---|
+| RFC 9110 §§2–8 and 10–12 | 134 | 163 | 36 | 2 |
+| RFC 9110 §§9 and 13–15 | 45 | 135 | 29 | 4 |
+| RFC 5789 | 0 | 16 | 1 | 0 |
+| RFC 6585 | 1 | 10 | 0 | 0 |
+| RFC 7725 | 0 | 3 | 0 | 0 |
+| Total | 180 | 327 | 66 | 6 |
+
 ## RFC 9110 §§2–8 and 10–12
 
 RFC 9110, HTTP Semantics: conformance and syntax (§2), terminology (§3), identifiers (§4), fields
 and their common rules (§5), the message abstraction (§6), routing (§7), representation data and
 metadata (§8), message context fields (§10), the authentication framework (§11) and content
 negotiation (§12). Methods (§9), conditional requests (§13), range requests (§14) and status codes
-(§15) belong to sections of their own.
+(§15) are in the next section.
 
 ### §2.2 Requirements Notation
 
@@ -795,3 +808,619 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | "A proxy MUST NOT generate "*" in a Vary field value." | MUST NOT | Not applicable | Proxy or intermediary only. |
 | "To inform cache recipients that they MUST NOT use this response to satisfy a later request unless the later request has the same values for the listed header fields as the original request (Section 4.1 of [CACHING]) or reuse of the response has been validated by the origin server." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
 | "An origin server SHOULD generate a Vary header field on a cacheable response when it wishes that response to be selectively reused for subsequent requests." | SHOULD | Not applicable | Origin server only. |
+
+## RFC 9110 §§9 and 13–15
+
+RFC 9110, HTTP Semantics: methods (§9), conditional requests (§13), range requests (§14) and
+status codes (§15), with the redirect rules of §15.4.
+
+### §9.1 Overview
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `method = token` | ABNF | Implemented | A method is a swift-http-types `HTTPRequest.Method`, whose initializer takes only a token, and ``Allow`` reads each method as a token, compared case-sensitively. `AllowTests.swift`: "An element that is not a token, or two methods with no comma between them, throws MalformedAllow"; `AllowTests.swift`: "Methods compare case-sensitively: get is not GET (RFC 9110 §9.1)"; `RESTServiceMethodTests.swift`: "An extension method reaches the server unchanged" |
+| "All general-purpose servers MUST support the methods GET and HEAD." | MUST | Not applicable | Server-only. |
+| "All other methods are OPTIONAL." | OPTIONAL | Not applicable | Server-only. |
+| "An origin server that receives a request method that is unrecognized or not implemented SHOULD respond with the 501 (Not Implemented) status code." | SHOULD | Not applicable | Origin server only. |
+| "An origin server that receives a request method that is recognized and implemented, but not allowed for the target resource, SHOULD respond with the 405 (Method Not Allowed) status code." | SHOULD | Not applicable | Origin server only. |
+
+### §9.2.1 Safe Methods
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A user agent SHOULD distinguish between safe and unsafe methods when presenting potential actions to a user, such that the user can be made aware of an unsafe action before it is requested." | SHOULD | Not applicable | Presenting actions to a user is the app's; the library has no UI (N4). |
+| "If the purpose of such a resource is to perform an unsafe action, then the resource owner MUST disable or disallow that action when it is accessed using a safe request method." | MUST | Not applicable | Origin server only. |
+
+### §9.2.2 Idempotent Methods
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client SHOULD NOT automatically retry a request with a non-idempotent method unless it has some means to know that the request semantics are actually idempotent, regardless of the method, or some means to detect that the original request was never applied." | SHOULD NOT | Implemented | The client and its transports send each request once per call. The opt-in retry operators repeat a method that isn't idempotent only after a failure showing the request was never sent, or when the caller says the request is safe to repeat. ``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)``, ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``. `RetryTransportFailuresTests.swift`: "A POST that times out throws transportFailed unretried, as it may have been applied", "A POST whose host can't be found is sent again without opting in, as it never reached the server"; `RespondToRateLimitingTests.swift`: "A request with a method that isn't idempotent throws its 429 or 503 unretried"; `URLSessionTransportContractTests.swift`: "Every request is sent once per call: the transport neither caches an answer nor retries"; `AsyncHTTPClientTransportContractTests.swift`: "Every request is sent once per call: the transport neither caches an answer nor retries" |
+| "A proxy MUST NOT automatically retry non-idempotent requests." | MUST NOT | Not applicable | Proxy or intermediary only. |
+| "A client SHOULD NOT automatically retry a failed automatic retry." | SHOULD NOT | Implemented | ``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)`` retries once unless the caller asks for more. The retries of ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)`` answer a server that asked the client to come back, not a failure. `RetryTransportFailuresTests.swift`: "By default the work retries once, so a failed retry is not retried" |
+
+### §9.3.1 GET
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client SHOULD NOT generate content in a GET request unless it is made directly to an origin server that has previously indicated, in or out of band, that such a request has a purpose and will be adequately supported." | SHOULD NOT | Implemented | ``RESTService/get(_:requestModifier:)`` takes no body; only ``RESTService/request(_:method:body:)`` sends a GET with content, when the caller passes it. `RESTServiceMethodTests.swift`: "get sends a GET with no body" |
+| "An origin server SHOULD NOT rely on private agreements to receive content, since participants in HTTP communication are often unaware of intermediaries along the request chain." | SHOULD NOT | Not applicable | Origin server only. |
+| "The response to a GET request is cacheable; a cache MAY use it to satisfy subsequent GET and HEAD requests unless otherwise indicated by the Cache-Control header field (Section 5.2 of [CACHING])." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §9.3.2 HEAD
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The HEAD method is identical to GET except that the server MUST NOT send content in the response." | MUST NOT | Not applicable | Server-only. |
+| "The server SHOULD send the same header fields in response to a HEAD request as it would have sent if the request method had been GET." | SHOULD | Not applicable | Server-only. |
+| "However, a server MAY omit header fields for which a value is determined only while generating the content." | MAY | Not applicable | Server-only. |
+| "A client SHOULD NOT generate content in a HEAD request unless it is made directly to an origin server that has previously indicated, in or out of band, that such a request has a purpose and will be adequately supported." | SHOULD NOT | Implemented | ``RESTService/head(_:requestModifier:)`` takes no body; only ``RESTService/request(_:method:body:)`` sends a HEAD with content, when the caller passes it. `RESTServiceMethodTests.swift`: "head sends a HEAD" |
+| "An origin server SHOULD NOT rely on private agreements to receive content, since participants in HTTP communication are often unaware of intermediaries along the request chain." | SHOULD NOT | Not applicable | Origin server only. |
+| "The response to a HEAD request is cacheable; a cache MAY use it to satisfy subsequent HEAD requests unless otherwise indicated by the Cache-Control header field (Section 5.2 of [CACHING])." | MAY | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §9.3.3 POST
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If one or more resources has been created on the origin server as a result of successfully processing a POST request, the origin server SHOULD send a 201 (Created) response containing a Location header field that provides an identifier for the primary resource created (Section 10.2.2) and a representation that describes the status of the request while referring to the new resource(s)." | SHOULD | Not applicable | Origin server only. |
+| "If the result of processing a POST would be equivalent to a representation of an existing resource, an origin server MAY redirect the user agent to that resource by sending a 303 (See Other) response with the existing resource's identifier in the Location field." | MAY | Not applicable | Origin server only. |
+
+### §9.3.4 PUT
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the target resource does not have a current representation and the PUT successfully creates one, then the origin server MUST inform the user agent by sending a 201 (Created) response." | MUST | Not applicable | Origin server only. |
+| "If the target resource does have a current representation and that representation is successfully modified in accordance with the state of the enclosed representation, then the origin server MUST send either a 200 (OK) or a 204 (No Content) response to indicate successful completion of the request." | MUST | Not applicable | Origin server only. |
+| "An origin server SHOULD verify that the PUT representation is consistent with its configured constraints for the target resource." | SHOULD | Not applicable | Origin server only. |
+| "When a PUT representation is inconsistent with the target resource, the origin server SHOULD either make them consistent, by transforming the representation or changing the resource configuration, or respond with an appropriate error message containing sufficient information to explain why the representation is unsuitable." | SHOULD | Not applicable | Origin server only. |
+| "As a result, an origin server SHOULD ignore unrecognized header and trailer fields received in a PUT request (i.e., not save them as part of the resource state)." | SHOULD | Not applicable | Origin server only. |
+| "An origin server MUST NOT send a validator field (Section 8.8), such as an ETag or Last-Modified field, in a successful response to PUT unless the request's representation data was saved without any transformation applied to the content (i.e., the resource's new representation data is identical to the content received in the PUT request) and the validator field value reflects the new representation." | MUST NOT | Not applicable | Origin server only. |
+| "A service that selects a proper URI on behalf of the client, after receiving a state-changing request, SHOULD be implemented using the POST method rather than PUT." | SHOULD | Not applicable | Binds the design of a service, not a client. |
+| "If the origin server will not make the requested PUT state change to the target resource and instead wishes to have it applied to a different resource, such as when the resource has been moved to a different URI, then the origin server MUST send an appropriate 3xx (Redirection) response; the user agent MAY then make its own decision regarding whether or not to redirect the request." | MUST, MAY | Implemented | The MUST is the origin server's. Whether a redirect is followed is the transport's redirect policy, which the caller configures; one it doesn't follow is the answer. `RESTServiceResponseURLTests.swift`: "When the session's delegate refuses a redirect, the response is that 3xx, its url the URL that answered it, against which its relative Location resolves"; `AsyncHTTPClientTransportContractTests.swift`: "A redirect the client is configured not to follow is the answer, from the URL the request was sent to" |
+
+### §9.3.5 DELETE
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If a DELETE method is successfully applied, the origin server SHOULD send" | SHOULD | Not applicable | Origin server only. |
+| "A client SHOULD NOT generate content in a DELETE request unless it is made directly to an origin server that has previously indicated, in or out of band, that such a request has a purpose and will be adequately supported." | SHOULD NOT | Implemented | ``RESTService/delete(_:requestModifier:)`` takes no body; only ``RESTService/request(_:method:body:)`` sends a DELETE with content, when the caller passes it. `RESTServiceMethodTests.swift`: "delete sends a DELETE" |
+| "An origin server SHOULD NOT rely on private agreements to receive content, since participants in HTTP communication are often unaware of intermediaries along the request chain." | SHOULD NOT | Not applicable | Origin server only. |
+
+### §9.3.6 CONNECT
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "There is no default port; a client MUST send the port number even if the CONNECT request is based on a URI reference that contains an authority component with an elided port (Section 4.1)." | MUST | Implemented | The client sends no CONNECT: one throws ``RESTServiceError/invalidRequest`` before it reaches the transport. `RESTServiceMethodTests.swift`: "A request with the CONNECT method throws invalidRequest, and nothing is sent"; `RESTServiceTransportTests.swift`: "A CONNECT, and a TRACE with content, throw invalidRequest without reaching the transport" |
+| "A server MUST reject a CONNECT request that targets an empty or invalid port number, typically by responding with a 400 (Bad Request) status code." | MUST | Not applicable | Server-only. |
+| "An origin server MAY accept a CONNECT request, but most origin servers do not implement CONNECT." | MAY | Not applicable | Origin server only. |
+| "A tunnel is closed when a tunnel intermediary detects that either side has closed its connection: the intermediary MUST attempt to send any outstanding data that came from the closed side to the other side, close both connections, and then discard any remaining data left undelivered." | MUST | Not applicable | Proxy or intermediary only. |
+| "Proxies that support CONNECT SHOULD restrict its use to a limited set of known ports or a configurable list of safe request targets." | SHOULD | Not applicable | Proxy or intermediary only. |
+| "A server MUST NOT send any Transfer-Encoding or Content-Length header fields in a 2xx (Successful) response to CONNECT." | MUST NOT | Not applicable | Server-only. |
+| "A client MUST ignore any Content-Length or Transfer-Encoding header fields received in a successful response to CONNECT." | MUST | Not applicable | The client sends no CONNECT (one throws ``RESTServiceError/invalidRequest``), so it receives no response to one. |
+
+### §9.3.7 OPTIONS
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server generating a successful response to OPTIONS SHOULD send any header that might indicate optional features implemented by the server and applicable to the target resource (e.g., Allow), including potential extensions not defined by this specification." | SHOULD | Not applicable | Server-only. |
+| "A client MAY send a Max-Forwards header field in an OPTIONS request to target a specific recipient in the request chain (see Section 7.6.2)." | MAY | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets, so a caller can send one. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "A proxy MUST NOT generate a Max-Forwards header field while forwarding a request unless that request was received with a Max-Forwards field." | MUST NOT | Not applicable | Proxy or intermediary only. |
+| "A client that generates an OPTIONS request containing content MUST send a valid Content-Type header field describing the representation media type." | MUST | Missing | ``RESTService/options(_:requestModifier:)`` takes no body, but ``RESTService/request(_:method:body:)`` sends an OPTIONS with content whether or not it has a Content-Type that is a valid ``MediaType``. REST-104 |
+
+### §9.3.8 TRACE
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The final recipient of the request SHOULD reflect the message received, excluding some fields described below, back to the client as the content of a 200 (OK) response." | SHOULD | Not applicable | Server-only. |
+| "A client MUST NOT generate fields in a TRACE request containing sensitive data that might be disclosed by the response." | MUST NOT | Deviates | A TRACE gets none of the configured header fields, and the defaults a modifier turning another method into TRACE returns unchanged are removed. ``RESTServiceConfiguration/headerFields``. `RESTServiceTraceTests.swift`: "A TRACE to the base URL's origin carries none of the configured header fields", "A modifier that turns a GET into a TRACE has the configured header fields it was handed removed". But the URLSession transport's session adds the cookies its storage holds for the URL while its `httpShouldSetCookies` is on, the default, a TRACE included; on Linux it sends them over the request's own `Cookie` on the first request (REST-55, REST-71). No test pins either. REST-105 |
+| "The final recipient of the request SHOULD exclude any request fields that are likely to contain sensitive data when that recipient generates the response content." | SHOULD | Not applicable | Server-only. |
+| "A client MUST NOT send content in a TRACE request." | MUST NOT | Implemented | A TRACE with a non-empty body throws ``RESTServiceError/invalidRequest`` and sends nothing. `RESTServiceTraceTests.swift`: "A TRACE with a body throws invalidRequest and sends nothing", "A request with a body that the modifier turns into a TRACE throws invalidRequest and sends nothing" |
+
+### §13.1.1 If-Match
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "An origin server MUST use the strong comparison function when comparing entity tags for If-Match (Section 8.8.3.2), since the client intends this precondition to prevent the method from being applied if there have been any changes to the representation data." | MUST | Not applicable | Origin server only. |
+| `If-Match = "*" / #entity-tag` | ABNF | Implemented | ``IfMatch``. `IfMatchTests.swift`: "* parses as any, with or without whitespace around it"; `IfMatchTests.swift`: "A list of tags parses in order"; `IfMatchTests.swift`: "A malformed element, a missing comma, or * mixed into a list throws MalformedEntityTag" |
+| "When an origin server receives a request that selects a representation and that request includes an If-Match header field, the origin server MUST evaluate the If-Match condition per Section 13.2 prior to performing the method." | MUST | Not applicable | Origin server only. |
+| "An origin server that evaluates an If-Match condition MUST NOT perform the requested method if the condition evaluates to false." | MUST NOT | Not applicable | Origin server only. |
+| "Instead, the origin server MAY indicate that the conditional request failed by responding with a 412 (Precondition Failed) status code." | MAY | Not applicable | Origin server only. |
+| "Alternatively, if the request is a state-changing operation that appears to have already been applied to the selected representation, the origin server MAY respond with a 2xx (Successful) status code (i.e., the change requested by the user agent has already succeeded, but the user agent might not be aware of it, perhaps because the prior response was lost or an equivalent change was made by some other user agent)." | MAY | Not applicable | Origin server only. |
+| "A client MAY send an If-Match header field in a GET request to indicate that it would prefer a 412 (Precondition Failed) response if the selected representation does not match." | MAY | Implemented | A request modifier sets ``IfMatch`` on any method, and a 412 throws ``HTTPClientError/preconditionFailed``. `ConditionalRequestTests.swift`: "If-Match * is sent as *"; `ConditionalRequestTests.swift`: "A PUT with If-Match whose tag changed throws preconditionFailed carrying the 412 response" |
+| "A cache or intermediary MAY ignore If-Match because its interoperability features are only necessary for an origin server." | MAY | Not applicable | Cache or intermediary only. |
+
+### §13.1.2 If-None-Match
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A recipient MUST use the weak comparison function when comparing entity tags for If-None-Match (Section 8.8.3.2), since weak entity tags can be used for cache validation even if there have been changes to the representation data." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| `If-None-Match = "*" / #entity-tag` | ABNF | Implemented | ``IfNoneMatch``. `ConditionalRequestTests.swift`: "A modifier's If-None-Match list is sent, and a 304 comes back as the response"; `EntityTagPropertyTests.swift`: "Any list of tags, spelled with any optional whitespace and empty elements, parses to the same tags" |
+| "When a client desires to update one or more stored responses that have entity tags, the client SHOULD generate an If-None-Match header field containing a list of those entity tags when making a GET request; this allows recipient servers to send a 304 (Not Modified) response to indicate when one of those stored responses matches the selected representation." | SHOULD | Not applicable | The client stores no responses; caching is left to the transport's cache (D10). |
+| "When an origin server receives a request that selects a representation and that request includes an If-None-Match header field, the origin server MUST evaluate the If-None-Match condition per Section 13.2 prior to performing the method." | MUST | Not applicable | Origin server only. |
+| "An origin server that evaluates an If-None-Match condition MUST NOT perform the requested method if the condition evaluates to false; instead, the origin server MUST respond with either a) the 304 (Not Modified) status code if the request method is GET or HEAD or b) the 412 (Precondition Failed) status code for all other request methods." | MUST NOT, MUST | Not applicable | Origin server only. |
+
+### §13.1.3 If-Modified-Since
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `If-Modified-Since = HTTP-date` | ABNF | Implemented | ``IfModifiedSince``. `ConditionalRequestTests.swift`: "A response's Last-Modified is read, and sent back as If-Modified-Since"; `EntityTagPropertyTests.swift`: "Any whole second in the years 0000 through 9999 round-trips through Last-Modified, If-Modified-Since and If-Unmodified-Since" |
+| "A recipient MUST ignore If-Modified-Since if the request contains an If-None-Match header field; the condition in If-None-Match is considered to be a more accurate replacement for the condition in If-Modified-Since, and the two are only combined for the sake of interoperating with older intermediaries that might not implement If-None-Match." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "A recipient MUST ignore the If-Modified-Since header field if the received field value is not a valid HTTP-date, the field value has more than one member, or if the request method is neither GET nor HEAD." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "A recipient MUST ignore the If-Modified-Since header field if the resource does not have a modification date available." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "A recipient MUST interpret an If-Modified-Since field value's timestamp in terms of the origin server's clock." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "When an origin server receives a request that selects a representation and that request includes an If-Modified-Since header field without an If-None-Match header field, the origin server SHOULD evaluate the If-Modified-Since condition per Section 13.2 prior to performing the method." | SHOULD | Not applicable | Origin server only. |
+| "An origin server that evaluates an If-Modified-Since condition SHOULD NOT perform the requested method if the condition evaluates to false; instead, the origin server SHOULD generate a 304 (Not Modified) response, including only those metadata that are useful for identifying or updating a previously cached response." | SHOULD NOT, SHOULD | Not applicable | Origin server only. |
+
+### §13.1.4 If-Unmodified-Since
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `If-Unmodified-Since = HTTP-date` | ABNF | Implemented | ``IfUnmodifiedSince``. `ConditionalRequestTests.swift`: "A PUT with If-Unmodified-Since sends the date, and a 412 throws preconditionFailed"; `EntityTagPropertyTests.swift`: "Any whole second in the years 0000 through 9999 round-trips through Last-Modified, If-Modified-Since and If-Unmodified-Since" |
+| "A recipient MUST ignore If-Unmodified-Since if the request contains an If-Match header field; the condition in If-Match is considered to be a more accurate replacement for the condition in If-Unmodified-Since, and the two are only combined for the sake of interoperating with older intermediaries that might not implement If-Match." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "A recipient MUST ignore the If-Unmodified-Since header field if the received field value is not a valid HTTP-date (including when the field value appears to be a list of dates)." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "A recipient MUST ignore the If-Unmodified-Since header field if the resource does not have a modification date available." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "A recipient MUST interpret an If-Unmodified-Since field value's timestamp in terms of the origin server's clock." | MUST | Not applicable | Binds the server or cache that evaluates the field; the client only sends it. |
+| "When an origin server receives a request that selects a representation and that request includes an If-Unmodified-Since header field without an If-Match header field, the origin server MUST evaluate the If-Unmodified-Since condition per Section 13.2 prior to performing the method." | MUST | Not applicable | Origin server only. |
+| "An origin server that evaluates an If-Unmodified-Since condition MUST NOT perform the requested method if the condition evaluates to false." | MUST NOT | Not applicable | Origin server only. |
+| "Instead, the origin server MAY indicate that the conditional request failed by responding with a 412 (Precondition Failed) status code." | MAY | Not applicable | Origin server only. |
+| "Alternatively, if the request is a state-changing operation that appears to have already been applied to the selected representation, the origin server MAY respond with a 2xx (Successful) status code (i.e., the change requested by the user agent has already succeeded, but the user agent might not be aware of it, perhaps because the prior response was lost or an equivalent change was made by some other user agent)." | MAY | Not applicable | Origin server only. |
+| "A client MAY send an If-Unmodified-Since header field in a GET request to indicate that it would prefer a 412 (Precondition Failed) response if the selected representation has been modified." | MAY | Implemented | A request modifier sets ``IfUnmodifiedSince`` on any method, and a 412 throws ``HTTPClientError/preconditionFailed``. `ConditionalRequestTests.swift`: "A PUT with If-Unmodified-Since sends the date, and a 412 throws preconditionFailed" |
+| "A cache or intermediary MAY ignore If-Unmodified-Since because its interoperability features are only necessary for an origin server." | MAY | Not applicable | Cache or intermediary only. |
+
+### §13.1.5 If-Range
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `If-Range = entity-tag / HTTP-date` | ABNF | Missing | No typed value. REST-106 |
+| "A client MUST NOT generate an If-Range header field in a request that does not contain a Range header field." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "A server MUST ignore an If-Range header field received in a request that does not contain a Range header field." | MUST | Not applicable | Server-only. |
+| "An origin server MUST ignore an If-Range header field received in a request for a target resource that does not support Range requests." | MUST | Not applicable | Origin server only. |
+| "A client MUST NOT generate an If-Range header field containing an entity tag that is marked as weak." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. A typed If-Range added for REST-106 must refuse a weak tag. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "A client MUST NOT generate an If-Range header field containing an HTTP-date unless the client has no entity tag for the corresponding representation and the date is a strong validator in the sense defined by Section 8.8.2.2." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "A server that receives an If-Range header field on a Range request MUST evaluate the condition per Section 13.2 prior to performing the method." | MUST | Not applicable | Server-only. |
+| "A recipient of an If-Range header field MUST ignore the Range header field if the If-Range condition evaluates to false." | MUST | Not applicable | Binds the server that evaluates the field; the client only sends it. |
+| "Otherwise, the recipient SHOULD process the Range header field as requested." | SHOULD | Not applicable | Binds the server that evaluates the field; the client only sends it. |
+
+### §13.2.1 When to Evaluate
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Except when excluded below, a recipient cache or origin server MUST evaluate received request preconditions after it has successfully performed its normal request checks and just before it would process the request content (if any) or perform the action associated with the request method." | MUST | Not applicable | Cache or origin server only. |
+| "A server MUST ignore all received preconditions if its response to the same request without those conditions, prior to processing the request content, would have been a status code other than a 2xx (Successful) or 412 (Precondition Failed)." | MUST | Not applicable | Server-only. |
+| "A server that is not the origin server for the target resource and cannot act as a cache for requests on the target resource MUST NOT evaluate the conditional request header fields defined by this specification, and it MUST forward them if the request is forwarded, since the generating client intends that they be evaluated by a server that can provide a current representation." | MUST NOT, MUST | Not applicable | Proxy or intermediary only. |
+| "Likewise, a server MUST ignore the conditional request header fields defined by this specification when received with a request method that does not involve the selection or modification of a selected representation, such as CONNECT, OPTIONS, or TRACE." | MUST | Not applicable | Server-only. |
+
+### §13.2.2 Precedence of Preconditions
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A recipient cache or origin server MUST evaluate the request preconditions defined by this specification in the following order:" | MUST | Not applicable | Cache or origin server only. |
+
+### §14 Range Requests
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Range requests are an OPTIONAL feature of HTTP, designed so that recipients not implementing this feature (or not supporting it for the target resource) can respond as if it is a normal GET request without impacting interoperability." | OPTIONAL | Implemented | The client makes no range request of its own, which the clause permits; a caller sends `Range` through a request modifier, and a 200 or 206 answer is a response. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL"; `RESTServiceTransportTests.swift`: "A 1xx, 2xx or 3xx answer from the transport arrives as the response, unchanged" |
+
+### §14.1 Range Units
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `range-unit = token` | ABNF | Missing | No typed value. REST-106 |
+
+### §14.1.1 Range Specifiers
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `ranges-specifier = range-unit "=" range-set` | ABNF | Missing | No typed value. REST-106 |
+| `range-set = 1#range-spec` | ABNF | Missing | No typed value. REST-106 |
+| `range-spec = int-range / suffix-range / other-range` | ABNF | Missing | No typed value. REST-106 |
+| `int-range = first-pos "-" [ last-pos ]` | ABNF | Missing | No typed value. REST-106 |
+| `first-pos = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
+| `last-pos = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
+| `suffix-range = "-" suffix-length` | ABNF | Missing | No typed value. REST-106 |
+| `suffix-length = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
+| `other-range = 1*( %x21-2B / %x2D-7E )` | ABNF | Missing | No typed value. REST-106 |
+
+### §14.1.2 Byte Ranges
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Since there is no predefined limit to the length of content, recipients MUST anticipate potentially large decimal numerals and prevent parsing errors due to integer conversion overflows." | MUST | Missing | No parser reads a byte range's positions or lengths. REST-106 |
+
+### §14.2 Range
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Range = ranges-specifier` | ABNF | Missing | No typed value. REST-106 |
+| "A server MAY ignore the Range header field." | MAY | Not applicable | Server-only. |
+| "A server MUST ignore a Range header field received with a request method that is unrecognized or for which range handling is not defined." | MUST | Not applicable | Server-only. |
+| "An origin server MUST ignore a Range header field that contains a range unit it does not understand." | MUST | Not applicable | Origin server only. |
+| "A proxy MAY discard a Range header field that contains a range unit it does not understand." | MAY | Not applicable | Proxy or intermediary only. |
+| "A server that supports range requests MAY ignore or reject a Range header field that contains an invalid ranges-specifier (Section 14.1.1), a ranges-specifier with more than two overlapping ranges, or a set of many small ranges that are not listed in ascending order, since these are indications of either a broken client or a deliberate denial-of-service attack (Section 17.15)." | MAY | Not applicable | Server-only. |
+| "A client SHOULD NOT request multiple ranges that are inherently less efficient to process and transfer than a single range that encompasses the same data." | SHOULD NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "A server that supports range requests MAY ignore a Range header field when the selected representation has no content (i.e., the selected representation's data is of zero length)." | MAY | Not applicable | Server-only. |
+| "A client that is requesting multiple ranges SHOULD list those ranges in ascending order (the order in which they would typically be received in a complete representation) unless there is a specific need to request a later part earlier." | SHOULD | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "If all of the preconditions are true, the server supports the Range header field for the target resource, the received Range field-value contains a valid ranges-specifier with a range-unit supported for that target resource, and that ranges-specifier is satisfiable with respect to the selected representation, the server SHOULD send a 206 (Partial Content) response with content containing one or more partial representations that correspond to the satisfiable range-spec(s) requested." | SHOULD | Not applicable | Server-only. |
+| "If all of the preconditions are true, the server supports the Range header field for the target resource, the received Range field-value contains a valid ranges-specifier, and either the range-unit is not supported for that target resource or the ranges-specifier is unsatisfiable with respect to the selected representation, the server SHOULD send a 416 (Range Not Satisfiable) response." | SHOULD | Not applicable | Server-only. |
+
+### §14.3 Accept-Ranges
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Accept-Ranges = acceptable-ranges` | ABNF | Missing | No typed value. REST-106 |
+| `acceptable-ranges = 1#range-unit` | ABNF | Missing | No typed value. REST-106 |
+| "A client MAY generate range requests regardless of having received an Accept-Ranges field." | MAY | Implemented | A caller sends `Range` through a request modifier whatever an earlier response said; the client reads no Accept-Ranges. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "Conversely, a client MUST NOT assume that receiving an Accept-Ranges field means that future range requests will return partial responses." | MUST NOT | Implemented | The client reads no Accept-Ranges and assumes nothing from it; every field reaches the caller unchanged. `URLSessionTransportContractTests.swift`: "Any status, header field and body the server answers with reach the answer unchanged" |
+| "A server that does not support any kind of range request for the target resource MAY send" | MAY | Not applicable | Server-only. |
+| "The Accept-Ranges field MAY be sent in a trailer section, but is preferred to be sent as a header field because the information is particularly useful for restarting large information transfers that have failed in mid-content (before the trailer section is received)." | MAY | Not applicable | Server-only. |
+
+### §14.4 Content-Range
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `Content-Range = range-unit SP ( range-resp / unsatisfied-range )` | ABNF | Missing | No typed value. REST-106 |
+| `range-resp = incl-range "/" ( complete-length / "*" )` | ABNF | Missing | No typed value. REST-106 |
+| `incl-range = first-pos "-" last-pos` | ABNF | Missing | No typed value. REST-106 |
+| `unsatisfied-range = "*/" complete-length` | ABNF | Missing | No typed value. REST-106 |
+| `complete-length = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
+| "If a 206 (Partial Content) response contains a Content-Range header field with a range unit (Section 14.1) that the recipient does not understand, the recipient MUST NOT attempt to recombine it with a stored representation." | MUST NOT | Not applicable | The client stores no representation and recombines nothing; caching is left to the transport's cache (D10). |
+| "A proxy that receives such a message SHOULD forward it downstream." | SHOULD | Not applicable | Proxy or intermediary only. |
+| "A server MUST ignore a Content-Range header field received in a request with a method for which Content-Range support is not defined." | MUST | Not applicable | Server-only. |
+| "For byte ranges, a sender SHOULD indicate the complete length of the representation from which the range has been extracted, unless the complete length is unknown or difficult to determine." | SHOULD | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "The recipient of an invalid Content-Range MUST NOT attempt to recombine the received content with a stored representation." | MUST NOT | Not applicable | The client stores no representation and recombines nothing; caching is left to the transport's cache (D10). |
+| "A server generating a 416 (Range Not Satisfiable) response to a byte-range request SHOULD send a Content-Range header field with an unsatisfied-range value, as in the following example:" | SHOULD | Not applicable | Server-only. |
+
+### §14.5 Partial PUT
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "An origin server SHOULD respond with a 400 (Bad Request) status code if it receives Content-Range on a PUT for a target resource that does not support partial PUT requests." | SHOULD | Not applicable | Origin server only. |
+
+### §15 Status Codes
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "However, a client MUST understand the class of any status code, as indicated by the first digit, and treat an unrecognized status code as being equivalent to the x00 status code of that class." | MUST | Implemented | The client classifies a status by its first digit, so a 4xx it has no name for throws ``HTTPClientError`` and a 5xx ``HTTPServerError``, as a 400 and a 500 do. `HTTPErrorStatusTests.swift`: "A code at each class boundary, named by HTTPTypes or not, is a response below 400 and its class's error from 400"; `ResponseStatusTests.swift`: "A status's kind is its class, by the code's first digit, at each class's boundaries" |
+| "A client that receives a response with an invalid status code SHOULD process the response as if it had a 5xx (Server Error) status code." | SHOULD | Deviates | A code outside 100 through 599 has the `invalid` kind, and the client returns it as a response rather than throwing ``HTTPServerError`` (`Sources/RESTService/Client/_RESTService.swift`). `ResponseStatusTests.swift`: "A code outside 100 through 599 is an invalid status". REST-107 |
+
+### §15.2 Informational 1xx
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Since HTTP/1.0 did not define any 1xx status codes, a server MUST NOT send a 1xx response to an HTTP/1.0 client." | MUST NOT | Not applicable | Server-only. |
+| "A client MUST be able to parse one or more 1xx responses received prior to a final response, even if the client does not expect one." | MUST | Missing (untested) | Each transport's HTTP stack reads interim responses and hands on the final one, but no test sends a 1xx before a final response over either transport. REST-108 |
+| "A user agent MAY ignore unexpected 1xx responses." | MAY | Missing (untested) | Each transport's HTTP stack reads interim responses and hands on the final one, but no test sends a 1xx before a final response over either transport. REST-108 |
+| "A proxy MUST forward 1xx responses unless the proxy itself requested the generation of the 1xx response." | MUST | Not applicable | Proxy or intermediary only. |
+
+### §15.2.2 101 Switching Protocols
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server MUST generate an Upgrade header field in the response that indicates which protocol(s) will be in effect after this response." | MUST | Not applicable | Server-only. |
+
+### §15.3.1 200 OK
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "In 200 responses to GET or HEAD, an origin server SHOULD send any available validator fields (Section 8.8) for the selected representation, with both a strong entity tag and a Last-Modified date being preferred." | SHOULD | Not applicable | Origin server only. |
+
+### §15.3.6 205 Reset Content
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Since the 205 status code implies that no additional content will be provided, a server MUST NOT generate content in a 205 response." | MUST NOT | Not applicable | Server-only. |
+
+### §15.3.7 206 Partial Content
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client MUST inspect a 206 response's Content-Type and Content-Range field(s) to determine what parts are enclosed and whether additional requests are needed." | MUST | Missing | A 206 is a response like any 2xx; ``MediaType`` reads its Content-Type, but no typed value reads its Content-Range. REST-106 |
+| "A server that generates a 206 response MUST generate the following header fields, in addition to those required in the subsections below, if the field would have been sent in a 200 (OK) response to the same request:" | MUST | Not applicable | Server-only. |
+| "A sender that generates a 206 response to a request with an If-Range header field SHOULD NOT generate other representation header fields beyond those required because the client already has a prior response containing those header fields." | SHOULD NOT | Not applicable | Server-only. |
+| "Otherwise, a sender MUST generate all of the representation header fields that would have been sent in a 200 (OK) response to the same request." | MUST | Not applicable | Server-only. |
+
+### §15.3.7.1 Single Part
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If a single part is being transferred, the server generating the 206 response MUST generate a Content-Range header field, describing what range of the selected representation is enclosed, and a content consisting of the range." | MUST | Not applicable | Server-only. |
+
+### §15.3.7.2 Multiple Parts
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If multiple parts are being transferred, the server generating the 206 response MUST generate "multipart/byteranges" content, as defined in Section 14.6, and a Content-Type header field containing the "multipart/byteranges" media type and its required boundary parameter." | MUST | Not applicable | Server-only. |
+| "To avoid confusion with single-part responses, a server MUST NOT generate a Content-Range header field in the HTTP header section of a multiple part response (this field will be sent in each part instead)." | MUST NOT | Not applicable | Server-only. |
+| "Within the header area of each body part in the multipart content, the server MUST generate a Content-Range header field corresponding to the range being enclosed in that body part." | MUST | Not applicable | Server-only. |
+| "If the selected representation would have had a Content-Type header field in a 200 (OK) response, the server SHOULD generate that same Content-Type header field in the header area of each body part." | SHOULD | Not applicable | Server-only. |
+| "When multiple ranges are requested, a server MAY coalesce any of the ranges that overlap, or that are separated by a gap that is smaller than the overhead of sending multiple parts, regardless of the order in which the corresponding range-spec appeared in the received Range header field." | MAY | Not applicable | Server-only. |
+| "A server MUST NOT generate a multipart response to a request for a single range, since a client that does not request multiple parts might not support multipart responses." | MUST NOT | Not applicable | Server-only. |
+| "However, a server MAY generate a "multipart/byteranges" response with only a single body part if multiple ranges were requested and only one range was found to be satisfiable or only one range remained after coalescing." | MAY | Not applicable | Server-only. |
+| "A client that cannot process a "multipart/byteranges" response MUST NOT generate a request that asks for multiple ranges." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
+| "A server that generates a multipart response SHOULD send the parts in the same order that the corresponding range-spec appeared in the received Range header field, excluding those ranges that were deemed unsatisfiable or that were coalesced into other ranges." | SHOULD | Not applicable | Server-only. |
+| "A client that receives a multipart response MUST inspect the Content-Range header field present in each body part in order to determine which range is contained in that body part; a client cannot rely on receiving the same ranges that it requested, nor the same order that it requested." | MUST | Not applicable | The client parses no multipart body; a body is the caller's bytes, and decoding is RESTServiceContent's (D7). |
+
+### §15.3.7.3 Combining Parts
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client that has received multiple partial responses to GET requests on a target resource MAY combine those responses into a larger continuous range if they share the same strong validator." | MAY | Not applicable | The client stores and combines no partial responses; caching is left to the transport's cache (D10). |
+| "If all of the matching stored responses are 206 responses, then the stored response with the most recent header fields is used as the source of header fields for the combined response, except that the client MUST use other header fields provided in the new response, aside from Content-Range, to replace all instances of the corresponding header fields in the stored response." | MUST | Not applicable | The client stores and combines no partial responses; caching is left to the transport's cache (D10). |
+| "If the union consists of the entire range of the representation, then the client MUST process the combined response as if it were a complete 200 (OK) response, including a Content-Length header field that reflects the complete length." | MUST | Not applicable | The client stores and combines no partial responses; caching is left to the transport's cache (D10). |
+| "Otherwise, the client MUST process the set of continuous ranges as one of the following: an incomplete 200 (OK) response if the combined response is a prefix of the representation, a single 206 (Partial Content) response containing "multipart/byteranges" content, or multiple 206 (Partial Content) responses, each with one continuous range that is indicated by a Content-Range header field." | MUST | Not applicable | The client stores and combines no partial responses; caching is left to the transport's cache (D10). |
+
+### §15.4 Redirection 3xx
+
+Both transports follow redirects in their own HTTP stack: the URLSession transport through its
+session, with a task delegate (`Sources/RESTServiceURLSession/Transport/RedirectDelegate.swift`)
+that edits each redirected request, and the AsyncHTTPClient transport through the `HTTPClient`'s
+redirect configuration, which the transport doesn't see. The redirect steps are quoted one per row.
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If a Location header field (Section 10.2.2) is provided, the user agent MAY automatically redirect its request to the URI referenced by the Location field value, even if the specific status code is not understood." | MAY | Implemented | Each transport follows the redirects its stack knows, and a 3xx it doesn't follow is the response. `RESTServiceRedirectTests.swift`: "A followed redirect sends exactly two requests and answers with the target's response, every time"; `AsyncHTTPClientTransportContractTests.swift`: "After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's"; `RESTServiceTransportTests.swift`: "A 1xx, 2xx or 3xx answer from the transport arrives as the response, unchanged" |
+| "When automatically following a redirected request, the user agent SHOULD resend the original request message with the following modifications:" | SHOULD | Deviates | On Apple platforms the URLSession transport resends a 307's or 308's body with its content fields. `RESTServiceRedirectTests.swift`: "A 308 within the origin resends the body with its content-specific fields", "A 307 to another origin resends the body with its Content-Type". On Linux, swift-corelibs-foundation 6.4.3 resends every redirect it follows with no body, whatever request the delegate returns, so a 307 or 308 loses its content; the AsyncHTTPClient transport resends it there. REST-55, REST-71 |
+| "…with the following modifications:" (1) "Replace the target URI with the URI referenced by the redirection response's Location header field value after resolving it relative to the original request's target URI." | SHOULD | Implemented | Each transport sends the redirected request to the Location's URL, and the response's ``RESTServiceResponse/url`` is the URL it reached. `RESTServiceResponseURLTests.swift`: "After a 307 to another path, the response's url is the redirect's target"; `AsyncHTTPClientTransportContractTests.swift`: "After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's" |
+| "…with the following modifications:" (2) "Remove header fields that were automatically generated by the implementation, replacing them with updated values as appropriate to the new request. This includes: Connection-specific header fields (see Section 7.6.1), Header fields specific to the client's proxy configuration, including (but not limited to) Proxy-Authorization, Origin-specific header fields (if any), including (but not limited to) Host, Validating header fields that were added by the implementation's cache (e.g., If-None-Match, If-Modified-Since), and Resource-specific header fields, including (but not limited to) Referer, Origin, Authorization, and Cookie." | SHOULD | Missing (untested) | The URLSession transport drops `Authorization`, `Proxy-Authorization` and `Cookie` from a redirect to another origin, and within the origin sends the request's own `Cookie` rather than the session's stored cookies. `RESTServiceRedirectTests.swift`: "A redirect to another origin carries none of the configured header fields and no Cookie, Authorization or Proxy-Authorization", "A redirect within the origin sends the request's own Cookie, not the cookies the session stores for its URL". AsyncHTTPClient drops `Origin`, `Cookie`, `Authorization` and `Proxy-Authorization` from a redirect to another origin, and no test pins it. REST-109 |
+| "…with the following modifications:" (3) "Consider removing header fields that were not automatically generated by the implementation (i.e., those present in the request because they were added by the calling context) where there are security implications; this includes but is not limited to Authorization and Cookie." | SHOULD | Missing (untested) | The URLSession transport removes every field the request was sent with, the configured defaults and the modifier's alike, from a redirect to another origin. `RESTServiceRedirectTests.swift`: "A redirect to another origin carries none of the fields the request modifier set"; `RESTServiceRedirectPropertyTests.swift`: "A redirect keeps the fields the client sent exactly when its target has the origin of the URL redirected, whatever the two are". AsyncHTTPClient keeps every other field the request was sent with, and no test pins what crosses. REST-109 |
+| "…with the following modifications:" (4) "Change the request method according to the redirecting status code's semantics, if applicable." | SHOULD | Missing (untested) | The URLSession transport turns a POST answered by a 301, 302 or 303 into a GET, and keeps the method of a 307 or 308. `RESTServiceRedirectTests.swift`: "A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body"; `RESTServiceRedirectPropertyTests.swift`: "A redirect drops the content-specific fields exactly when it turns another method into GET, whatever the method and redirect status". No test pins the AsyncHTTPClient transport's method changes. REST-109 |
+| "…with the following modifications:" (5) "If the request method has been changed to GET or HEAD, remove content-specific header fields, including (but not limited to) Content-Encoding, Content-Language, Content-Location, Content-Type, Content-Length, Digest, Last-Modified." | SHOULD | Deviates | The URLSession transport removes all seven fields and the body. `RESTServiceRedirectTests.swift`: "A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body"; `RESTServiceRedirectPropertyTests.swift`: "A redirect drops the content-specific fields exactly when it turns another method into GET, whatever the method and redirect status". AsyncHTTPClient drops only the body, `Content-Length` and `Content-Type`, so `Content-Encoding`, `Content-Language`, `Content-Location`, `Digest` and `Last-Modified` reach the GET. REST-109 |
+| "A client SHOULD detect and intervene in cyclical redirections (i.e., "infinite" redirection loops)." | SHOULD | Missing (untested) | URLSession stops after a bounded number of redirects, and AsyncHTTPClient's default redirect configuration refuses a cycle, but no test sends a redirect loop over either transport. REST-110 |
+
+### §15.4.1 300 Multiple Choices
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the server has a preferred choice, the server SHOULD generate a Location header field containing a preferred choice's URI reference." | SHOULD | Not applicable | Server-only. |
+| "The user agent MAY use the Location field value for automatic redirection." | MAY | Implemented | Whether a 300 is followed is the transport's redirect policy; one it doesn't follow is the response. `RESTServiceTransportTests.swift`: "A 1xx, 2xx or 3xx answer from the transport arrives as the response, unchanged" |
+| "For request methods other than HEAD, the server SHOULD generate content in the 300 response containing a list of representation metadata and URI reference(s) from which the user or user agent can choose the one most preferred." | SHOULD | Not applicable | Server-only. |
+| "The user agent MAY make a selection from that list automatically if it understands the provided media type." | MAY | Implemented | The client selects nothing, which the clause permits; the 300 and its body are the response. `RESTServiceTransportTests.swift`: "A 1xx, 2xx or 3xx answer from the transport arrives as the response, unchanged" |
+
+### §15.4.2 301 Moved Permanently
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server SHOULD generate a Location header field in the response containing a preferred URI reference for the new permanent URI." | SHOULD | Not applicable | Server-only. |
+| "The user agent MAY use the Location field value for automatic redirection." | MAY | Implemented | Both transports follow a 301 by default. `RESTServiceRedirectTests.swift`: "A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body"; `AsyncHTTPClientTransportContractTests.swift`: "After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's" |
+| "For historical reasons, a user agent MAY change the request method from POST to GET for the subsequent request." | MAY | Implemented | The URLSession transport takes the option, and sends no content with the GET. `RESTServiceRedirectTests.swift`: "A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body" |
+
+### §15.4.3 302 Found
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server SHOULD generate a Location header field in the response containing a URI reference for the different URI." | SHOULD | Not applicable | Server-only. |
+| "The user agent MAY use the Location field value for automatic redirection." | MAY | Implemented | Both transports follow a 302 by default. `RESTServiceRedirectTests.swift`: "A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body"; `AsyncHTTPClientTransportContractTests.swift`: "After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's" |
+| "For historical reasons, a user agent MAY change the request method from POST to GET for the subsequent request." | MAY | Implemented | The URLSession transport takes the option, and sends no content with the GET. `RESTServiceRedirectTests.swift`: "A 301, 302 or 303 that turns a POST into a GET sends no content-specific field and no body" |
+
+### §15.4.5 304 Not Modified
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server generating a 304 response MUST generate any of the following header fields that would have been sent in a 200 (OK) response to the same request:" | MUST | Not applicable | Server-only. |
+| "Since the goal of a 304 response is to minimize information transfer when the recipient already has one or more cached representations, a sender SHOULD NOT generate representation metadata other than the above listed fields unless said metadata exists for the purpose of guiding cache updates (e.g., Last-Modified might be useful if the response does not have an ETag field)." | SHOULD NOT | Not applicable | Server-only. |
+| "If the conditional request originated with an outbound client, such as a user agent with its own cache sending a conditional GET to a shared proxy, then the proxy SHOULD forward the 304 response to that client." | SHOULD | Not applicable | Proxy or intermediary only. |
+
+### §15.4.8 307 Temporary Redirect
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The 307 (Temporary Redirect) status code indicates that the target resource resides temporarily under a different URI and the user agent MUST NOT change the request method if it performs an automatic redirection to that URI." | MUST NOT | Missing (untested) | The URLSession transport keeps a 307's method. `RESTServiceRedirectTests.swift`: "A 307 to another origin resends the body with its Content-Type"; `RESTServiceRedirectPropertyTests.swift`: "A redirect drops the content-specific fields exactly when it turns another method into GET, whatever the method and redirect status". No test pins the AsyncHTTPClient transport's. REST-109 |
+| "The server SHOULD generate a Location header field in the response containing a URI reference for the different URI." | SHOULD | Not applicable | Server-only. |
+| "The user agent MAY use the Location field value for automatic redirection." | MAY | Implemented | Both transports follow a 307 by default. `RESTServiceResponseURLTests.swift`: "After a 307 to another path, the response's url is the redirect's target"; `AsyncHTTPClientTransportContractTests.swift`: "After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's" |
+
+### §15.4.9 308 Permanent Redirect
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server SHOULD generate a Location header field in the response containing a preferred URI reference for the new permanent URI." | SHOULD | Not applicable | Server-only. |
+| "The user agent MAY use the Location field value for automatic redirection." | MAY | Implemented | Both transports follow a 308 by default. `RESTServiceRedirectTests.swift`: "A 308 within the origin resends the body with its content-specific fields"; `AsyncHTTPClientTransportContractTests.swift`: "After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's" |
+
+### §15.5 Client Error 4xx
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Except when responding to a HEAD request, the server SHOULD send a representation containing an explanation of the error situation, and whether it is a temporary or permanent condition." | SHOULD | Not applicable | Server-only. |
+| "User agents SHOULD display any included representation to the user." | SHOULD | Implemented | The library has no display; it hands the representation to the caller as the body of the thrown ``HTTPClientError``. `HTTPErrorStatusTests.swift`: "An HTTPClientError carries the response's status, header fields and body" |
+
+### §15.5.2 401 Unauthorized
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server generating a 401 response MUST send a WWW-Authenticate header field (Section 11.6.1) containing at least one challenge applicable to the target resource." | MUST | Not applicable | Server-only. |
+| "The user agent MAY repeat the request with a new or replaced Authorization header field (Section 11.6.2)." | MAY | Not applicable | Repeating a request with credentials is an auth flow, outside the charter (N8); a 401 throws ``HTTPClientError/unauthorized`` carrying its challenges. |
+| "If the 401 response contains the same challenge as the prior response, and the user agent has already attempted authentication at least once, then the user agent SHOULD present the enclosed representation to the user, since it usually contains relevant diagnostic information." | SHOULD | Not applicable | Attempting authentication is an auth flow, outside the charter (N8). |
+
+### §15.5.4 403 Forbidden
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The client SHOULD NOT automatically repeat the request with the same credentials." | SHOULD NOT | Implemented | The client never repeats a request on its own, and the opt-in operators retry only a 408, 429 or 503, so a 403 throws ``HTTPClientError/forbidden`` unretried. `RetryTransportFailuresTests.swift`: "Another error status passes through unchanged, without a retry"; `RespondToRateLimitingTests.swift`: "Another error status passes through unchanged, without a retry" |
+| "The client MAY repeat the request with new or different credentials." | MAY | Not applicable | Repeating a request with credentials is an auth flow, outside the charter (N8). |
+| "An origin server that wishes to "hide" the current existence of a forbidden target resource MAY instead respond with a status code of 404 (Not Found)." | MAY | Not applicable | Origin server only. |
+
+### §15.5.6 405 Method Not Allowed
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The origin server MUST generate an Allow header field in a 405 response containing a list of the target resource's currently supported methods." | MUST | Not applicable | Origin server only. |
+
+### §15.5.7 406 Not Acceptable
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server SHOULD generate content containing a list of available representation characteristics and corresponding resource identifiers from which the user or user agent can choose the one most appropriate." | SHOULD | Not applicable | Server-only. |
+| "A user agent MAY automatically select the most appropriate choice from that list." | MAY | Implemented | The client selects nothing, which the clause permits; a 406 throws ``HTTPClientError/notAcceptable`` with its body. `HTTPErrorStatusPropertyTests.swift`: "A status is thrown exactly when it is 400 through 599, as its class's error" |
+
+### §15.5.8 407 Proxy Authentication Required
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The proxy MUST send a Proxy-Authenticate header field (Section 11.7.1) containing a challenge applicable to that proxy for the request." | MUST | Not applicable | Proxy or intermediary only. |
+| "The client MAY repeat the request with a new or replaced Proxy-Authorization header field (Section 11.7.2)." | MAY | Not applicable | Repeating a request with credentials is an auth flow, outside the charter (N8); a 407 throws ``HTTPClientError/proxyAuthenticationRequired`` carrying its challenges. |
+
+### §15.5.9 408 Request Timeout
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the client has an outstanding request in transit, it MAY repeat that request." | MAY | Implemented | ``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)`` repeats a request answered 408 when its method is idempotent, or when the caller opts in. `RetryTransportFailuresTests.swift`: "A 408 to a GET is sent again, and returns the success"; `RetryTransportFailuresTests.swift`: "A 408 to a POST throws HTTPClientError.requestTimeout unretried, and is sent again when the caller opts in" |
+
+### §15.5.10 409 Conflict
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server SHOULD generate content that includes enough information for a user to recognize the source of the conflict." | SHOULD | Not applicable | Server-only. |
+
+### §15.5.12 411 Length Required
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The client MAY repeat the request if it adds a valid Content-Length header field containing the length of the request content." | MAY | Implemented | The client doesn't repeat it, which the clause permits; a 411 throws ``HTTPClientError/lengthRequired``. The transports send Content-Length whenever the body's length is known. `HTTPErrorStatusPropertyTests.swift`: "A status is thrown exactly when it is 400 through 599, as its class's error"; `AsyncHTTPClientTransportStreamingTests.swift`: "A request body of known length reaches the server whole, with that Content-Length" |
+
+### §15.5.14 413 Content Too Large
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server MAY terminate the request, if the protocol version in use allows it; otherwise, the server MAY close the connection." | MAY | Not applicable | Server-only. |
+| "If the condition is temporary, the server SHOULD generate a Retry-After header field to indicate that it is temporary and after what time the client MAY try again." | SHOULD, MAY | Implemented | The SHOULD is the server's. The client doesn't try again on its own, which the MAY permits: a 413 throws ``HTTPClientError/contentTooLarge`` with its fields, from which a caller reads its ``RetryAfter``. `HTTPErrorStatusTests.swift`: "An HTTPClientError carries the response's status, header fields and body" |
+
+### §15.5.17 416 Range Not Satisfiable
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A server that generates a 416 response to a byte-range request SHOULD generate a Content-Range header field specifying the current length of the selected representation (Section 14.4)." | SHOULD | Not applicable | Server-only. |
+
+### §15.5.20 421 Misdirected Request
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "A client that receives a 421 (Misdirected Request) response MAY retry the request, whether or not the request method is idempotent, over a different connection, such as a fresh connection specific to the target resource's origin, or via an alternative service [ALTSVC]." | MAY | Implemented | The client doesn't retry it, which the clause permits; a 421 throws ``HTTPClientError/misdirectedRequest``. `HTTPErrorStatusPropertyTests.swift`: "A status is thrown exactly when it is 400 through 599, as its class's error" |
+| "A proxy MUST NOT generate a 421 response." | MUST NOT | Not applicable | Proxy or intermediary only. |
+
+### §15.5.22 426 Upgrade Required
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server MUST send an Upgrade header field in a 426 response to indicate the required protocol(s) (Section 7.8)." | MUST | Not applicable | Server-only. |
+
+### §15.6 Server Error 5xx
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Except when responding to a HEAD request, the server SHOULD send a representation containing an explanation of the error situation, and whether it is a temporary or permanent condition." | SHOULD | Not applicable | Server-only. |
+| "A user agent SHOULD display any included representation to the user." | SHOULD | Implemented | The library has no display; it hands the representation to the caller as the body of the thrown ``HTTPServerError``. `HTTPErrorStatusTests.swift`: "An HTTPServerError carries the response's status, header fields and body" |
+
+### §15.6.4 503 Service Unavailable
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server MAY send a Retry-After header field (Section 10.2.3) to suggest an appropriate amount of time for the client to wait before retrying the request." | MAY | Not applicable | Server-only. |
+
+### §15.6.6 505 HTTP Version Not Supported
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The server SHOULD generate a representation for the 505 response that describes why that version is not supported and what other protocols are supported by that server." | SHOULD | Not applicable | Server-only. |
+
+## RFC 5789
+
+RFC 5789, PATCH Method for HTTP.
+
+### §2 The PATCH Method
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the Request-URI does not point to an existing resource, the server MAY create a new resource, depending on the patch document type (whether it can logically modify a null resource) and permissions, etc." | MAY | Not applicable | Server-only. |
+| "The PATCH method affects the resource identified by the Request-URI, and it also MAY have side effects on other resources; i.e., new resources may be created, or existing ones modified, by the application of a PATCH." | MAY | Not applicable | Server-only; it describes what applying a PATCH may do. |
+| "Clients using this kind of patch application SHOULD use a conditional request such that the request will fail if the resource has been updated since the client last accessed the resource." | SHOULD | Not applicable | Whether a patch format needs a known base point is for the service built on RESTService to know (N1); it sends ``IfMatch`` through a request modifier. |
+| "The server MUST apply the entire set of changes atomically and never provide (e.g., in response to a GET during this operation) a partially modified representation." | MUST | Not applicable | Server-only. |
+| "If the entire patch document cannot be successfully applied, then the server MUST NOT apply any of the changes." | MUST NOT | Not applicable | Server-only. |
+| "If the request passes through a cache and the Request-URI identifies one or more currently cached entities, those entries SHOULD be treated as stale." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "A cached PATCH response can only be used to respond to subsequent GET and HEAD requests; it MUST NOT be used to respond to other methods (in particular, PATCH)." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| "Note that entity-headers contained in the request apply only to the contained patch document and MUST NOT be applied to the resource being modified." | MUST NOT | Not applicable | Server-only. |
+| "Servers SHOULD NOT store such headers except as trace information, and SHOULD NOT use such header values the same way they might be used on PUT requests." | SHOULD NOT | Not applicable | Server-only. |
+| "Servers MUST ensure that a received patch document is appropriate for the type of resource identified by the Request-URI." | MUST | Not applicable | Server-only. |
+
+### §2.2 Error Handling
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When the server determines that the patch document provided by the client is not properly formatted, it SHOULD return a 400 (Bad Request) response." | SHOULD | Not applicable | Server-only. |
+| "Such a response SHOULD include an Accept-Patch response header as described in Section 3.1 to notify the client what patch document media types are supported." | SHOULD | Not applicable | Server-only. |
+| "The entity body of error responses SHOULD contain enough information to communicate the nature of the error to the client." | SHOULD | Not applicable | Server-only. |
+
+### §3 Advertising Support in OPTIONS
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The PATCH method MAY appear in the "Allow" header even if the Accept-Patch header is absent, in which case the list of allowed patch documents is not advertised." | MAY | Not applicable | Server-only. |
+
+### §3.1 The Accept-Patch Header
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Accept-Patch SHOULD appear in the OPTIONS response for any resource that supports the use of the PATCH method." | SHOULD | Not applicable | Server-only. |
+| `Accept-Patch = "Accept-Patch" ":" 1#media-type` | ABNF | Missing | No typed value, so a caller handling a 415 to a PATCH can't read the patch formats the server takes. REST-111 |
+
+### §5 Security Considerations
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Servers MUST take adequate precautions to ensure that malicious clients cannot consume excessive server resources (e.g., CPU, disk I/O) through the client's use of PATCH." | MUST | Not applicable | Server-only. |
+
+## RFC 6585
+
+RFC 6585, Additional HTTP Status Codes: 428, 429, 431 and 511. Each is a client or server error,
+which the client throws as ``HTTPClientError/preconditionRequired``,
+``HTTPClientError/tooManyRequests``, ``HTTPClientError/requestHeaderFieldsTooLarge`` and
+``HTTPServerError/networkAuthenticationRequired``.
+
+### §3 428 Precondition Required
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Responses using this status code SHOULD explain how to resubmit the request successfully." | SHOULD | Not applicable | Server-only. |
+| "Responses with the 428 status code MUST NOT be stored by a cache." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §4 429 Too Many Requests
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The response representations SHOULD include details explaining the condition, and MAY include a Retry-After header indicating how long to wait before making a new request." | SHOULD, MAY | Not applicable | Server-only. The client reads the Retry-After in ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``. |
+| "Responses with the 429 status code MUST NOT be stored by a cache." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §5 431 Request Header Fields Too Large
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The request MAY be resubmitted after reducing the size of the request header fields." | MAY | Implemented | The client doesn't resubmit it, which the clause permits; a 431 throws ``HTTPClientError/requestHeaderFieldsTooLarge`` with its body. `HTTPErrorStatusPropertyTests.swift`: "A status is thrown exactly when it is 400 through 599, as its class's error" |
+| "In the latter case, the response representation SHOULD specify which header field was too large." | SHOULD | Not applicable | Server-only. |
+| "Responses with the 431 status code MUST NOT be stored by a cache." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+### §6 511 Network Authentication Required
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "The response representation SHOULD contain a link to a resource that allows the user to submit credentials (e.g., with an HTML form)." | SHOULD | Not applicable | Proxy or intermediary only. |
+| "Note that the 511 response SHOULD NOT contain a challenge or the login interface itself, because browsers would show the login interface as being associated with the originally requested URL, which may cause confusion." | SHOULD NOT | Not applicable | Proxy or intermediary only. |
+| "The 511 status SHOULD NOT be generated by origin servers; it is intended for use by intercepting proxies that are interposed as a means of controlling access to the network." | SHOULD NOT | Not applicable | Origin server only. |
+| "Responses with the 511 status code MUST NOT be stored by a cache." | MUST NOT | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+
+## RFC 7725
+
+RFC 7725, An HTTP Status Code to Report Legal Obstacles: 451, which the client throws as
+``HTTPClientError/unavailableForLegalReasons`` and counts as heuristically cacheable
+(``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable``).
+
+### §3 451 Unavailable For Legal Reasons
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Responses using this status code SHOULD include an explanation, in the response body, of the details of the legal demand: the party making it, the applicable legislation or regulation, and what classes of person and resource it applies to." | SHOULD | Not applicable | Server-only. |
+
+### §4 Identifying Blocking Entities
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "When an entity blocks access to a resource and returns status 451, it SHOULD include a "Link" HTTP header field [RFC5988] whose value is a URI reference [RFC3986] identifying itself." | SHOULD | Not applicable | Server-only. |
+| "When used for this purpose, the "Link" header field MUST have a "rel" parameter whose value is "blocked-by"." | MUST | Not applicable | Server-only. |
