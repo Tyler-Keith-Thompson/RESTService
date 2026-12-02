@@ -305,6 +305,18 @@ resource allows no methods. A method that isn't a token throws ``MalformedAllow`
 let methods = try error.response?.headerFields.value(Allow.self)?.methods ?? []
 ```
 
+``AcceptPatch`` is the `Accept-Patch` field of RFC 5789 §3.1: the patch document formats the
+server takes for the resource, as media types in the order it listed them. A server should send it
+with a 415 Unsupported Media Type answering a PATCH, which the client throws as
+``HTTPClientError/unsupportedMediaType``, so read it from that error's response. Each element is
+read as a ``MediaType`` is, parameters included. The field must name at least one media type, so
+an empty value, or one with only commas, throws ``MalformedMediaType``, and so does an element
+that isn't a media type.
+
+```swift
+let formats = try error.response?.headerFields.value(AcceptPatch.self)?.mediaTypes ?? []
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -591,6 +603,7 @@ Container.RESTServiceLogger.register {
 - ``MediaType``
 - ``MediaType/Parameter``
 - ``MalformedMediaType``
+- ``AcceptPatch``
 - ``CacheControl``
 - ``CacheControl/Directive``
 - ``CacheControl/Extension``

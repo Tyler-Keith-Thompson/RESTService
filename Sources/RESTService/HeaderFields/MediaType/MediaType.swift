@@ -122,14 +122,11 @@ extension MediaType {
     /// - Complexity: O(*n* + *k*²), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedMediaType) {
-        let mediaType: MediaType
         do {
-            mediaType = try Self.parser().parse(fieldValue)
+            self = try Self.parser().parse(fieldValue)
         } catch {
             throw MalformedMediaType()
         }
-        guard mediaType.parameters.hasDistinctNames else { throw MalformedMediaType() }
-        self = mediaType
     }
 
     /// The media type as it is sent: `type/subtype`, then `;name=value` for each parameter in
@@ -176,9 +173,9 @@ extension [MediaType.Parameter] {
 }
 
 extension MediaType {
-    /// Reads `type "/" subtype parameters`, with OWS around it, without checking that the
-    /// parameters' names are distinct.
-    fileprivate static func parser() -> some Parser<Substring.UTF8View, MediaType> {
+    /// Reads `type "/" subtype parameters`, with OWS around it, and fails when two parameters
+    /// have the same name, compared case-insensitively. ``AcceptPatch`` reads a list of these.
+    static func parser() -> some Parser<Substring.UTF8View, MediaType> {
         // media-type = type "/" subtype parameters (RFC 9110 §8.3.1), and
         // parameters = *( OWS ";" OWS [ parameter ] ) (§5.6.6).
         Parse { (type: String, subtype: String, parameters: [Parameter?]) in
@@ -196,6 +193,8 @@ extension MediaType {
             }
             OptionalWhitespace()
         }
+        // RFC 6838 §4.3 makes a parameter given more than once an error.
+        .filter { (mediaType: MediaType) in mediaType.parameters.hasDistinctNames }
     }
 }
 

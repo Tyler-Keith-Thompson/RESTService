@@ -41,10 +41,10 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 |---|---|---|---|---|
 | RFC 9110 §§2–8 and 10–12 | 134 | 163 | 36 | 2 |
 | RFC 9110 §§9 and 13–15 | 50 | 135 | 25 | 3 |
-| RFC 5789 | 0 | 16 | 1 | 0 |
+| RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
-| Total | 185 | 327 | 62 | 5 |
+| Total | 186 | 327 | 61 | 5 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -1360,7 +1360,7 @@ RFC 5789, PATCH Method for HTTP.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "Accept-Patch SHOULD appear in the OPTIONS response for any resource that supports the use of the PATCH method." | SHOULD | Not applicable | Server-only. |
-| `Accept-Patch = "Accept-Patch" ":" 1#media-type` | ABNF | Missing | No typed value, so a caller handling a 415 to a PATCH can't read the patch formats the server takes. REST-111 |
+| `Accept-Patch = "Accept-Patch" ":" 1#media-type` | ABNF | Implemented | ``AcceptPatch``, each element read as ``MediaType`` reads one, in RFC 9110 §5.6.1.2's recipient list form. `AcceptPatchTests.swift`: "RFC 5789 §3.1's example parses to one media type with its charset parameter"; `AcceptPatchTests.swift`: "A value with no media type throws MalformedMediaType, as 1#media-type needs one (RFC 9110 §5.6.1.2)"; `AcceptPatchTests.swift`: "An element that is not a media type, or two media types with no comma between them, throws MalformedMediaType"; `AcceptPatchTests.swift`: "Building from no media types throws MalformedMediaType, as 1#media-type needs one"; `AcceptPatchTests.swift`: "A 415 to a PATCH carries an Accept-Patch, read from the thrown HTTPClientError (RFC 5789 §2.2)"; `AcceptPatchPropertyTests.swift`: "Any list of media types serializes and parses back to the same media types, in order, part for part" |
 
 ### §5 Security Considerations
 
