@@ -358,6 +358,25 @@ request.headerFields.setValue(try Accept([
 let codings = try error.response?.headerFields.value(AcceptEncoding.self)?.preferences ?? []
 ```
 
+#### Representation metadata
+
+``ContentEncoding``, ``ContentLanguage`` and ``ContentLocation`` are the representation metadata
+fields of RFC 9110 §8. A `Content-Encoding` lists the ``ContentCoding``s applied to the content,
+in the order they were applied. Codings compare ignoring case, and `x-gzip` and `x-compress` equal
+``ContentCoding/gzip`` and ``ContentCoding/compress``, as §8.4.1.1 and §8.4.1.3 ask. A
+`Content-Language` lists the audience's languages, each a well-formed ``LanguageTag``
+(RFC 5646 §2.1), checked against the grammar but not the registry. A `Content-Location` is a URI
+for the content's own resource, without a fragment. A relative one resolves against the URL the
+response came from, so pass ``RESTServiceResponse/url`` as its context. A value that breaks its
+grammar throws ``MalformedRepresentationMetadata``.
+
+```swift
+let output = try await client.put(document, body: payload).execute()
+let codings = try output.response.headerFields.value(ContentEncoding.self)?.codings ?? []
+let languages = try output.response.headerFields.value(ContentLanguage.self)?.tags
+let isCurrent = try output.response.headerFields.value(ContentLocation.self, context: output.url)?.url == output.url
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -659,6 +678,12 @@ Container.RESTServiceLogger.register {
 - ``LanguageRange``
 - ``QualityValue``
 - ``MalformedContentNegotiation``
+- ``ContentEncoding``
+- ``ContentCoding``
+- ``ContentLanguage``
+- ``LanguageTag``
+- ``ContentLocation``
+- ``MalformedRepresentationMetadata``
 - ``CacheControl``
 - ``CacheControl/Directive``
 - ``CacheControl/Extension``

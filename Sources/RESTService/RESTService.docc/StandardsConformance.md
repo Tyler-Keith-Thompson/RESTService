@@ -55,7 +55,7 @@ with the Missing (untested) rows counted as Missing:
 
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
-| RFC 9110 §§2–8 and 10–12 | 148 | 162 | 23 | 2 |
+| RFC 9110 §§2–8 and 10–12 | 159 | 163 | 11 | 2 |
 | RFC 9110 §§9 and 13–15 | 50 | 135 | 25 | 3 |
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 763 | 959 | 122 | 9 |
+| Total | 774 | 960 | 110 | 9 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -146,8 +146,8 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 | `path-abempty = <path-abempty, see [URI], Section 3.3>` | ABNF | Implemented | Read through Foundation's RFC 3986 parser in `URL+URIReference.swift`, behind ``Location`` and ``WebLinks``. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them"; `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it"; `LocationTests.swift`: "Percent-encoded octets and the characters RFC 3986 allows unescaped are kept as written" |
 | `segment = <segment, see [URI], Section 3.3>` | ABNF | Implemented | Read through Foundation's RFC 3986 parser in `URL+URIReference.swift`, behind ``Location`` and ``WebLinks``. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them"; `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it"; `LocationTests.swift`: "Percent-encoded octets and the characters RFC 3986 allows unescaped are kept as written" |
 | `query = <query, see [URI], Section 3.4>` | ABNF | Implemented | Read through Foundation's RFC 3986 parser in `URL+URIReference.swift`, behind ``Location`` and ``WebLinks``. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them"; `LocationTests.swift`: "An IP-literal holding an IPv6 address or an IPvFuture is a host, as RFC 3986 §3.2.2 has it"; `LocationTests.swift`: "Percent-encoded octets and the characters RFC 3986 allows unescaped are kept as written" |
-| `absolute-path = 1*( "/" segment )` | ABNF | Missing | Used only by the partial-URI of Content-Location and Referer, which have no typed values. REST-94 |
-| `partial-URI = relative-part [ "?" query ]` | ABNF | Missing | Used only by Content-Location and Referer, which have no typed values. REST-94 |
+| `absolute-path = 1*( "/" segment )` | ABNF | Not applicable | Defined "for protocol elements that can contain a non-empty path component", and no RFC 9110 grammar uses it; its one use is RFC 9112's origin-form, which the transport's stack writes from the request's URL (N3). partial-URI uses relative-part, not this rule. |
+| `partial-URI = relative-part [ "?" query ]` | ABNF | Implemented | ``ContentLocation``, read as a URI-reference without a fragment through `URL+URIReference.swift` and resolved against the target URI. `ContentLocationTests.swift`: "A partial-URI resolves against the target URI as RFC 3986 §5.2 says (RFC 9110 §8.7)"; `ContentLocationTests.swift`: "A reference with a fragment throws MalformedRepresentationMetadata: neither absolute-URI nor partial-URI has one (RFC 9110 §4.1, §8.7)" |
 | "It is RECOMMENDED that all senders and recipients support, at a minimum, URIs with lengths of 8000 octets in protocol elements." | RECOMMENDED | Implemented | No length limit is set: each transport sends a target URI of 8000 octets and gets its answer, and ``Location`` reads a reference of 8000 octets whole. `URLSessionTransportSpecConformanceTests.swift`: "A request whose target URI is 8000 octets is sent whole and answered (RFC 9110 §4.1)"; `AsyncHTTPClientTransportSpecConformanceTests.swift`: "A request whose target URI is 8000 octets is sent whole and answered (RFC 9110 §4.1)"; `LocationTests.swift`: "An absolute reference of 8000 octets reads whole, as RFC 9110 §4.1 recommends a recipient support" |
 
 ### §4.2.1 http URI Scheme
@@ -522,7 +522,7 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Content-Encoding = #content-coding` | ABNF | Missing | No typed value. REST-94 |
+| `Content-Encoding = #content-coding` | ABNF | Implemented | ``ContentEncoding``, in RFC 9110 §5.6.1.2's recipient list form, the codings kept in the order they were applied. `ContentEncodingTests.swift`: "RFC 9110 §8.4's example parses to its one coding"; `ContentEncodingTests.swift`: "Codings are listed in the order they were applied, each as written, a coding listed twice kept twice"; `ContentEncodingTests.swift`: "An element that isn't a token, or two codings with no comma between them, throws MalformedRepresentationMetadata"; `ContentEncodingPropertyTests.swift`: "Any list of codings serializes and parses back to itself" |
 | "If one or more encodings have been applied to a representation, the sender that applied the encodings MUST generate a Content-Encoding header field that lists the content codings in the order in which they were applied." | MUST | Not applicable | The client applies no content coding to what it sends; a body is the caller's bytes (D7). |
 | "Note that the coding named "identity" is reserved for its special role in Accept-Encoding and thus SHOULD NOT be included." | SHOULD NOT | Not applicable | The client applies no content coding to what it sends; a body is the caller's bytes (D7). |
 | "An origin server MAY respond with a status code of 415 (Unsupported Media Type) if a representation in the request message has a content coding that is not acceptable." | MAY | Not applicable | Origin server only. |
@@ -531,33 +531,33 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `content-coding = token` | ABNF | Missing | No typed value. REST-94 |
+| `content-coding = token` | ABNF | Implemented | ``ContentCoding``, compared case-insensitively. `ContentEncodingTests.swift`: "Any token is a content coding (RFC 9110 §8.4.1), registered or not"; `ContentEncodingTests.swift`: "A coding name that isn't a token throws MalformedRepresentationMetadata"; `ContentEncodingTests.swift`: "Content codings compare case-insensitively (RFC 9110 §8.4.1)" |
 
 ### §8.4.1.1 Compress Coding
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "A recipient SHOULD consider "x-compress" to be equivalent to "compress"." | SHOULD | Missing | No typed `Content-Encoding` value reads content codings. REST-94 |
+| "A recipient SHOULD consider "x-compress" to be equivalent to "compress"." | SHOULD | Implemented | ``ContentCoding`` equality and hashing read `x-compress`, in any case, as ``ContentCoding/compress``. `ContentEncodingTests.swift`: "x-gzip is gzip (RFC 9110 §8.4.1.3) and x-compress is compress (§8.4.1.1), in any case"; `ContentEncodingPropertyTests.swift`: "Two codings are equal exactly when a naive reference says, and equal codings hash alike" |
 
 ### §8.4.1.3 Gzip Coding
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "A recipient SHOULD consider "x-gzip" to be equivalent to "gzip"." | SHOULD | Missing | No typed `Content-Encoding` value reads content codings. REST-94 |
+| "A recipient SHOULD consider "x-gzip" to be equivalent to "gzip"." | SHOULD | Implemented | ``ContentCoding`` equality and hashing read `x-gzip`, in any case, as ``ContentCoding/gzip``. `ContentEncodingTests.swift`: "x-gzip is gzip (RFC 9110 §8.4.1.3) and x-compress is compress (§8.4.1.1), in any case"; `ContentEncodingPropertyTests.swift`: "Two codings are equal exactly when a naive reference says, and equal codings hash alike" |
 
 ### §8.5 Content-Language
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Content-Language = #language-tag` | ABNF | Missing | No typed value. REST-94 |
-| "Multiple languages MAY be listed for content that is intended for multiple audiences." | MAY | Missing | No typed `Content-Language` value. REST-94 |
-| "Content-Language MAY be applied to any media type -- it is not limited to textual documents." | MAY | Missing | No typed `Content-Language` value. REST-94 |
+| `Content-Language = #language-tag` | ABNF | Implemented | ``ContentLanguage``, in RFC 9110 §5.6.1.2's recipient list form. `ContentLanguageTests.swift`: "RFC 9110 §8.5's examples parse to their tags, in order"; `ContentLanguageTests.swift`: "An element that isn't a well-formed language tag, or two tags with no comma between them, throws MalformedRepresentationMetadata"; `ContentLanguagePropertyTests.swift`: "Any list of well-formed tags serializes and parses back to itself, and parses to the same tags through any spelling RFC 9110 allows" |
+| "Multiple languages MAY be listed for content that is intended for multiple audiences." | MAY | Implemented | ``ContentLanguage/tags`` reads and sends any number of tags, in order. `ContentLanguageTests.swift`: "RFC 9110 §8.5's examples parse to their tags, in order"; `ContentLanguageTests.swift`: "A field on two lines reads as one list, in order" |
+| "Content-Language MAY be applied to any media type -- it is not limited to textual documents." | MAY | Implemented | ``ContentLanguage`` is read whatever the `Content-Type`. `ContentLanguageTests.swift`: "Content-Language is read beside any Content-Type, not only text (RFC 9110 §8.5)" |
 
 ### §8.5.1 Language Tags
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `language-tag = <Language-Tag, see [RFC5646], Section 2.1>` | ABNF | Missing | No typed value. REST-94 |
+| `language-tag = <Language-Tag, see [RFC5646], Section 2.1>` | ABNF | Implemented | ``LanguageTag``, well-formed as RFC 5646 §2.2.9 defines it, without the registry. `LanguageTagTests.swift`: "RFC 9110 §8.5.1's example tags are well-formed"; `LanguageTagTests.swift`: "Every grandfathered tag RFC 5646 §2.1 lists is well-formed, in any case"; `LanguageTagTests.swift`: "Subtags that break RFC 5646 §2.1's grammar throw MalformedRepresentationMetadata"; `ContentLanguagePropertyTests.swift`: "Subtags make a LanguageTag exactly when a transliteration of RFC 5646 §2.1's ABNF matches them" |
 
 ### §8.6 Content-Length
 
@@ -579,8 +579,8 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Content-Location = absolute-URI / partial-URI` | ABNF | Missing | No typed value. REST-94 |
-| "If Content-Location is included in a 2xx (Successful) response message and its value refers (after conversion to absolute form) to a URI that is the same as the target URI, then the recipient MAY consider the content to be a current representation of that resource at the time indicated by the message origination date." | MAY | Missing | No typed `Content-Location` value. REST-94 |
+| `Content-Location = absolute-URI / partial-URI` | ABNF | Implemented | ``ContentLocation``, a URI-reference without a fragment, resolved against the target URI. `ContentLocationTests.swift`: "An absolute-URI is its own URL, whatever the target URI"; `ContentLocationTests.swift`: "A partial-URI resolves against the target URI as RFC 3986 §5.2 says (RFC 9110 §8.7)"; `ContentLocationTests.swift`: "A reference with a fragment throws MalformedRepresentationMetadata: neither absolute-URI nor partial-URI has one (RFC 9110 §4.1, §8.7)"; `ContentLocationPropertyTests.swift`: "Any value that parses serializes and parses back to itself" |
+| "If Content-Location is included in a 2xx (Successful) response message and its value refers (after conversion to absolute form) to a URI that is the same as the target URI, then the recipient MAY consider the content to be a current representation of that resource at the time indicated by the message origination date." | MAY | Implemented | The client doesn't take the option itself; ``ContentLocation/url`` gives the value in absolute form, so a caller compares it with ``RESTServiceResponse/url`` to take it. `ContentLocationTests.swift`: "A PUT response's relative Content-Location resolves against the request's URL, and equals it for the resource's current representation (RFC 9110 §8.7)" |
 | "An origin server that receives a Content-Location field in a request message MUST treat the information as transitory request context rather than as metadata to be saved verbatim as part of the representation." | MUST | Not applicable | Origin server only. |
 | "An origin server MAY use that context to guide in processing the request or to save it for other uses, such as within source links or versioning metadata." | MAY | Not applicable | Origin server only. |
 | "However, an origin server MUST NOT use such context information to alter the request semantics." | MUST NOT | Not applicable | Origin server only. |
@@ -2170,12 +2170,13 @@ stubbed `URLSession` never reaches the wire, so a row whose test pins one transp
 ## RFC 3986
 
 RFC 3986, URI Generic Syntax, as the client reads and resolves URI references: a request's URL
-against ``RESTServiceConfiguration/baseURL``, and the targets of ``Location`` and ``WebLinks``
-against the URL a response came from (`Sources/RESTService/Extensions/URL+URIReference.swift`).
-Content-Location has no typed value yet (REST-94). The client also compares URIs, by origin, to
-decide which header fields a request or a redirect keeps (`Sources/RESTService/Client/Origin.swift`),
-and ``Pages`` compares the URLs of the pages it reads to find a cycle. It produces no URI of its
-own: a request is sent to the caller's URL, and a reference is kept as it was written.
+against ``RESTServiceConfiguration/baseURL``, and the targets of ``Location``,
+``ContentLocation`` and ``WebLinks`` against the URL a response came from
+(`Sources/RESTService/Extensions/URL+URIReference.swift`). The client also compares URIs, by
+origin, to decide which header fields a request or a redirect keeps
+(`Sources/RESTService/Client/Origin.swift`), and ``Pages`` compares the URLs of the pages it
+reads to find a cycle. It produces no URI of its own: a request is sent to the caller's URL, and
+a reference is kept as it was written.
 
 RFC 3986 writes its requirements in lowercase and doesn't adopt RFC 2119's key words. Its rows
 quote each sentence in which "must", "should", "may", "required", "shall" or "optional" binds or

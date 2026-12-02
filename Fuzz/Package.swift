@@ -50,6 +50,7 @@ let package = Package(
         target("FuzzMediaType", ["RESTService"]),
         target("FuzzAcceptPatch", ["RESTService"]),
         target("FuzzContentNegotiation", ["RESTService"]),
+        target("FuzzRepresentationMetadata", ["RESTService"]),
         target("FuzzEntityTag", ["RESTService"]),
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzLink", ["RESTService"]),
