@@ -16,9 +16,9 @@
 // as RFC 9110 §5.6.7 has a recipient be robust), and then to the instant the reference counts day
 // by day from 0000-01-01, whichever day name it was written with. delay(after:) never traps, is
 // never negative and never longer than 2^31 seconds, from the receipt date or any other. Every
-// value also parses as a Date field (OriginationDate), which shares the HTTP-date grammar: exactly
-// when it parses as a Retry-After HTTP-date, to the same instant, so a built date's is the
-// reference's, and it serializes and parses back to itself. Nothing may trap.
+// value also parses as a Date field (OriginationDate) and as an Expires field, which share the
+// HTTP-date grammar: exactly when it parses as a Retry-After HTTP-date, to the same instant, so a
+// built date's is the reference's, and each serializes and parses back to itself. Nothing may trap.
 
 import Foundation
 import FuzzSupport
@@ -69,7 +69,7 @@ enum FuzzRetryAfter {
     @discardableResult
     static func checkAnyValue(_ fieldValue: String, receivedAt: Date) -> RetryAfter? {
         let actual = try? RetryAfter(fieldValue, context: receivedAt)
-        checkOriginationDate(fieldValue, receivedAt: receivedAt, retryAfter: actual)
+        checkDateFields(fieldValue, receivedAt: receivedAt, retryAfter: actual)
         let trimmed = String(fieldValue.drop { $0 == " " || $0 == "\t" }.reversed().drop { $0 == " " || $0 == "\t" }.reversed())
         if trimmed.isEmpty {
             check(actual == nil, "\(fieldValue.debugDescription) is only whitespace but parsed as \(String(describing: actual))")
@@ -96,16 +96,26 @@ enum FuzzRetryAfter {
         return actual
     }
 
-    /// Checks that `fieldValue` parses as a `Date` field exactly when it parses as a `Retry-After`
-    /// HTTP-date, to the same instant, and that the parsed value serializes and parses back to
-    /// itself; a built date's `Retry-After` is checked against the reference, so this one is too.
-    static func checkOriginationDate(_ fieldValue: String, receivedAt: Date, retryAfter: RetryAfter?) {
+    /// Checks that `fieldValue` parses as a `Date` field and as an `Expires` field exactly when it
+    /// parses as a `Retry-After` HTTP-date, to the same instant, and that each parsed value
+    /// serializes and parses back to itself; a built date's `Retry-After` is checked against the
+    /// reference, so these are too.
+    static func checkDateFields(_ fieldValue: String, receivedAt: Date, retryAfter: RetryAfter?) {
+        let expectedDate: Date? = if case .httpDate(let date) = retryAfter { date } else { nil }
         let actual = try? OriginationDate(fieldValue, context: receivedAt)
-        let expected: OriginationDate? = if case .httpDate(let date) = retryAfter { OriginationDate(date) } else { nil }
+        let expected = expectedDate.map(OriginationDate.init)
         check(actual == expected, "\(fieldValue.debugDescription) received at \(receivedAt) parsed as the Date field \(String(describing: actual)), expected \(String(describing: expected))")
-        guard let actual else { return }
-        let reparsed = try? OriginationDate(actual.fieldValue, context: receivedAt)
-        check(reparsed == actual, "the Date field \(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
+        let actualExpires = try? Expires(fieldValue, context: receivedAt)
+        let expectedExpires = expectedDate.map(Expires.init)
+        check(actualExpires == expectedExpires, "\(fieldValue.debugDescription) received at \(receivedAt) parsed as the Expires field \(String(describing: actualExpires)), expected \(String(describing: expectedExpires))")
+        if let actual {
+            let reparsed = try? OriginationDate(actual.fieldValue, context: receivedAt)
+            check(reparsed == actual, "the Date field \(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
+        }
+        if let actualExpires {
+            let reparsed = try? Expires(actualExpires.fieldValue, context: receivedAt)
+            check(reparsed == actualExpires, "the Expires field \(fieldValue.debugDescription) parsed as \(actualExpires), whose \(actualExpires.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
+        }
     }
 
     /// An HTTP-date in a form the input picks, from fields that may be out of range, and what the

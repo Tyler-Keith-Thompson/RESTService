@@ -45,9 +45,9 @@ rows counted as Missing:
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
-| RFC 9111 | 16 | 88 | 2 | 0 |
+| RFC 9111 | 19 | 87 | 0 | 0 |
 | RFC 9112 | 20 | 149 | 4 | 1 |
-| Total | 222 | 564 | 67 | 6 |
+| Total | 225 | 563 | 65 | 6 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -1435,7 +1435,7 @@ freshness to the transport's cache (D10). That cache is `URLCache` under the URL
 AsyncHTTPClient has none, and swift-corelibs-foundation's `URLCache` stores nothing, so there a
 caller revalidates with the typed validators and conditional-request fields. A rule on what a
 cache stores, reuses, validates or invalidates is therefore not applicable. The client reads and
-writes ``CacheControl``, and has no typed Age or Expires. §5.4 (Pragma) and §5.5 (Warning) state
+writes ``CacheControl``, ``Age`` and ``Expires``. §5.4 (Pragma) and §5.5 (Warning) state
 no requirement: RFC 9111 deprecates Pragma and obsoletes Warning, and the client sends neither of
 its own.
 
@@ -1449,7 +1449,7 @@ its own.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `HTTP-date = <HTTP-date, see [HTTP], Section 5.6.7>` | ABNF | Implemented | `HeaderFields/Dates/HTTPDate.swift`, behind ``OriginationDate``, ``LastModified``, ``RetryAfter``, ``IfModifiedSince`` and ``IfUnmodifiedSince``. `HTTPDateFieldTests.swift`: "Each of the three HTTP-date forms parses to the same instant"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
+| `HTTP-date = <HTTP-date, see [HTTP], Section 5.6.7>` | ABNF | Implemented | `HeaderFields/Dates/HTTPDate.swift`, behind ``OriginationDate``, ``LastModified``, ``Expires``, ``RetryAfter``, ``IfModifiedSince`` and ``IfUnmodifiedSince``. `HTTPDateFieldTests.swift`: "Each of the three HTTP-date forms parses to the same instant"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
 | `OWS = <OWS, see [HTTP], Section 5.6.3>` | ABNF | Implemented | `HeaderFields/Parsing/OptionalWhitespace.swift`, around each element of ``CacheControl``. `CacheControlTests.swift`: "Optional whitespace around each directive and empty list elements are skipped" |
 | `field-name = <field-name, see [HTTP], Section 5.1>` | ABNF | Implemented | A `no-cache` or `private` argument is read as a list of swift-http-types `HTTPField.Name`, which only a token makes. ``CacheControl/Directive/noCache(fieldNames:)``. `CacheControlTests.swift`: "no-cache and private read a quoted list of field names, in order"; `HTTPFieldNameTests.swift`: "A field name that isn't a token has no HTTPField.Name, so no request can carry it (RFC 9110 §5.1)" |
 | `quoted-string = <quoted-string, see [HTTP], Section 5.6.4>` | ABNF | Implemented | `HeaderFields/Parsing/QuotedString.swift`, behind ``CacheControl``. `CacheControlTests.swift`: "Delta-seconds in the quoted-string form parses as in the token form"; `MediaTypeTests.swift`: "A quoted-string is read without its quotes, each quoted-pair as the character after the backslash" |
@@ -1459,8 +1459,8 @@ its own.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `delta-seconds = 1*DIGIT` | ABNF | Implemented | `HeaderFields/Parsing/DeltaSeconds.swift`, behind ``CacheControl/Directive/maxAge(_:)`` and the other directives that take seconds; an argument that isn't `1*DIGIT` keeps the directive as an ``CacheControl/Directive/extension(_:)``. `CacheControlTests.swift`: "Delta-seconds past 2^31 reads as 2^31, and up to it as written"; `CacheControlTests.swift`: "A defined directive with an argument its definition doesn't allow is kept as an extension, as written" |
-| "If a cache receives a delta-seconds value greater than the greatest integer it can represent, or if any of its subsequent calculations overflows, the cache MUST consider the value to be 2147483648 (2^31) or the greatest positive integer it can conveniently represent." | MUST | Implemented | The client is no cache, but it reads delta-seconds as the clause has a cache read them: `HeaderFields/Parsing/DeltaSeconds.swift` clamps a value past 2^31 to 2^31, for ``CacheControl`` and ``RetryAfter`` alike. `CacheControlTests.swift`: "Delta-seconds past 2^31 reads as 2^31, and up to it as written"; `RetryAfterTests.swift`: "Delay-seconds past 2^31 reads as 2^31, as RFC 9111 §1.2.2 reads delta-seconds too large to represent" |
+| `delta-seconds = 1*DIGIT` | ABNF | Implemented | `HeaderFields/Parsing/DeltaSeconds.swift`, behind ``Age``, ``CacheControl/Directive/maxAge(_:)`` and the other directives that take seconds; an argument that isn't `1*DIGIT` keeps the directive as an ``CacheControl/Directive/extension(_:)``. `CacheControlTests.swift`: "Delta-seconds past 2^31 reads as 2^31, and up to it as written"; `CacheControlTests.swift`: "A defined directive with an argument its definition doesn't allow is kept as an extension, as written" |
+| "If a cache receives a delta-seconds value greater than the greatest integer it can represent, or if any of its subsequent calculations overflows, the cache MUST consider the value to be 2147483648 (2^31) or the greatest positive integer it can conveniently represent." | MUST | Implemented | The client is no cache, but it reads delta-seconds as the clause has a cache read them: `HeaderFields/Parsing/DeltaSeconds.swift` clamps a value past 2^31 to 2^31, for ``Age``, ``CacheControl`` and ``RetryAfter`` alike. `AgeTests.swift`: "Delta-seconds of 2^31 and above reads as 2^31, as RFC 9111 §1.2.2 reads a value too large to represent"; `CacheControlTests.swift`: "Delta-seconds past 2^31 reads as 2^31, and up to it as written"; `RetryAfterTests.swift`: "Delay-seconds past 2^31 reads as 2^31, as RFC 9111 §1.2.2 reads delta-seconds too large to represent" |
 
 ### §2 Overview of Cache Operation
 
@@ -1618,9 +1618,9 @@ its own.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Age = delta-seconds` | ABNF | Missing | No typed value. REST-112 |
-| "Although it is defined as a singleton header field, a cache encountering a message with a list-based Age field value SHOULD use the first member of the field value, discarding subsequent ones." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
-| "If the field value (after discarding additional members, as per above) is invalid (e.g., it contains something other than a non-negative integer), a cache SHOULD ignore the field." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). |
+| `Age = delta-seconds` | ABNF | Implemented | ``Age``, read with `HeaderFields/Parsing/DeltaSeconds.swift` and sent in decimal. `AgeTests.swift`: "A response's Age field reads through the client as its seconds"; `AgeTests.swift`: "Delta-seconds parses as written, leading zeros and surrounding spaces and tabs ignored"; `AgeTests.swift`: "A first member that isn't delta-seconds, or no member at all, throws MalformedAge"; `AgePropertyTests.swift`: "Any age through 2^31 serializes and parses back to itself" |
+| "Although it is defined as a singleton header field, a cache encountering a message with a list-based Age field value SHOULD use the first member of the field value, discarding subsequent ones." | SHOULD | Implemented | The client is no cache, but ``Age`` reads a list as the clause has a cache read one: its first member, whatever follows the first comma, so a field on two lines reads as its first line. `AgeTests.swift`: "A list reads as its first member, the rest discarded unread (RFC 9111 §5.1)"; `AgeTests.swift`: "An Age field on two lines reads as the first line"; `AgePropertyTests.swift`: "A list of members parses as the reference reads its first member" |
+| "If the field value (after discarding additional members, as per above) is invalid (e.g., it contains something other than a non-negative integer), a cache SHOULD ignore the field." | SHOULD | Not applicable | Cache only; caching is left to the transport's cache (D10). ``Age`` throws ``MalformedAge`` for such a value, which its documentation has a caller treat as no `Age`. `AgeTests.swift`: "A first member that isn't delta-seconds, or no member at all, throws MalformedAge"; `AgeTests.swift`: "An Age field on two lines whose first is malformed throws MalformedAge" |
 
 ### §5.2 Cache-Control
 
@@ -1759,9 +1759,9 @@ its own.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Expires = HTTP-date` | ABNF | Missing | No typed value. REST-112 |
-| "A cache recipient MUST interpret invalid date formats, especially the value "0", as representing a time in the past (i.e., "already expired")." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
-| "If a response includes a Cache-Control header field with the max-age directive (Section 5.2.2.1), a recipient MUST ignore the Expires header field." | MUST | Not applicable | The client computes no freshness lifetime, so it reads no Expires; freshness is the transport's cache's (D10). |
+| `Expires = HTTP-date` | ABNF | Implemented | ``Expires``, read with `HeaderFields/Dates/HTTPDate.swift` in any of the three forms and sent as an IMF-fixdate. `ExpiresTests.swift`: "A response's Expires field reads through the client as its date"; `ExpiresTests.swift`: "Each of the three HTTP-date forms parses to the same instant"; `ExpiresTests.swift`: "A value that is no HTTP-date, 0 and -1 among them, throws MalformedHTTPDate"; `ExpiresPropertyTests.swift`: "Any instant in the years 0000 through 9999 serializes and parses back to its whole second" |
+| "A cache recipient MUST interpret invalid date formats, especially the value "0", as representing a time in the past (i.e., "already expired")." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). ``Expires`` throws ``MalformedHTTPDate`` for an invalid date, `0` among them, and its documentation has a caller read the error as already expired. `ExpiresTests.swift`: "A response whose Expires is 0 throws MalformedHTTPDate through the client, which RFC 9111 §5.3 reads as already expired" |
+| "If a response includes a Cache-Control header field with the max-age directive (Section 5.2.2.1), a recipient MUST ignore the Expires header field." | MUST | Not applicable | The client computes no freshness lifetime; freshness is the transport's cache's (D10). ``Expires``'s documentation tells a caller that computes one to read ``CacheControl/maxAge`` first and ignore `Expires` beside it. |
 | "Likewise, if a response includes the s-maxage directive (Section 5.2.2.10), a shared cache recipient MUST ignore the Expires header field." | MUST | Not applicable | Cache only; caching is left to the transport's cache (D10). |
 | "An origin server without a clock (Section 5.6.7 of [HTTP]) MUST NOT generate an Expires header field unless its value represents a fixed time in the past (always expired) or its value has been associated with the resource by a system with a clock." | MUST NOT | Not applicable | Origin server only. |
 

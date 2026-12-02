@@ -254,6 +254,13 @@ let work = client.get(url) {
 }
 ```
 
+``Age`` is the `Age` field of RFC 9111 §5.1: how many seconds ago a cache on the way says the
+response was generated or validated at the origin server. A list reads as its first member, as
+§5.1 has a cache read one, and a first member that isn't a number of seconds throws
+``MalformedAge``, which a caller treats as no `Age` at all. ``Expires`` is the `Expires` field of
+§5.3, an HTTP-date read in any of its three forms. One that isn't a date, such as `0`, throws
+``MalformedHTTPDate``, and §5.3 has a cache read that as already expired.
+
 #### Links to other resources
 
 ``Location`` is the `Location` field of RFC 9110 §10.2.2: the resource a 201 created, or the one a
@@ -608,6 +615,9 @@ Container.RESTServiceLogger.register {
 - ``CacheControl/Directive``
 - ``CacheControl/Extension``
 - ``MalformedCacheControl``
+- ``Age``
+- ``MalformedAge``
+- ``Expires``
 - ``Location``
 - ``MalformedLocation``
 - ``WebLinks``
