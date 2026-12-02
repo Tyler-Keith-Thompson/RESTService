@@ -40,11 +40,11 @@ The article covers RFC 9110 and the status code RFCs it leans on: RFC 5789 (PATC
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
 | RFC 9110 §§2–8 and 10–12 | 134 | 163 | 36 | 2 |
-| RFC 9110 §§9 and 13–15 | 45 | 135 | 29 | 4 |
+| RFC 9110 §§9 and 13–15 | 46 | 135 | 28 | 4 |
 | RFC 5789 | 0 | 16 | 1 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
-| Total | 180 | 327 | 66 | 6 |
+| Total | 181 | 327 | 65 | 6 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -905,7 +905,7 @@ status codes (§15), with the redirect rules of §15.4.
 | "A server generating a successful response to OPTIONS SHOULD send any header that might indicate optional features implemented by the server and applicable to the target resource (e.g., Allow), including potential extensions not defined by this specification." | SHOULD | Not applicable | Server-only. |
 | "A client MAY send a Max-Forwards header field in an OPTIONS request to target a specific recipient in the request chain (see Section 7.6.2)." | MAY | Implemented | The client adds no such field of its own; a request carries only the configured fields and what the request modifier sets, so a caller can send one. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever the fields, the base URL and the URL" |
 | "A proxy MUST NOT generate a Max-Forwards header field while forwarding a request unless that request was received with a Max-Forwards field." | MUST NOT | Not applicable | Proxy or intermediary only. |
-| "A client that generates an OPTIONS request containing content MUST send a valid Content-Type header field describing the representation media type." | MUST | Missing | ``RESTService/options(_:requestModifier:)`` takes no body, but ``RESTService/request(_:method:body:)`` sends an OPTIONS with content whether or not it has a Content-Type that is a valid ``MediaType``. REST-104 |
+| "A client that generates an OPTIONS request containing content MUST send a valid Content-Type header field describing the representation media type." | MUST | Implemented | An OPTIONS with content (a non-empty body, a streamed body not known to be empty, or a background upload's file) whose header fields, after the request modifier ran, have no Content-Type that parses as a ``MediaType`` throws ``RESTServiceError/invalidRequest`` and sends nothing; two Content-Type lines throw too, as the field isn't a list (§5.3). `RESTServiceOptionsTests.swift`: "An OPTIONS with content and no Content-Type throws invalidRequest and reaches no transport", "An OPTIONS with content and a Content-Type that isn't a media type throws invalidRequest and reaches no transport", "An OPTIONS with content and two Content-Type lines throws invalidRequest and reaches no transport, as Content-Type isn't a list", "A request with content that the modifier turns into an OPTIONS without a Content-Type throws invalidRequest and reaches no transport", "An OPTIONS with no body, or an empty one, and no Content-Type is sent, as an empty body is no content", "An OPTIONS with content and a Content-Type the modifier sets to a media type is sent with its body", "A streamed OPTIONS whose body isn't known to be empty and that has no Content-Type throws invalidRequest and reaches no transport"; `RESTServiceBackgroundSessionUploadTests.swift`: "A modifier that makes the upload an OPTIONS without a valid Content-Type throws invalidRequest and sends nothing", "A modifier that makes the upload an OPTIONS with a valid Content-Type sends the file" |
 
 ### §9.3.8 TRACE
 

@@ -113,7 +113,10 @@ public protocol RESTService: Sendable {
     ///     A client MUST NOT send content in a TRACE
     ///     (RFC 9110 §9.3.8), so when the request sent is a TRACE, a non-empty body throws
     ///     ``RESTServiceError/invalidRequest`` and nothing is sent; an empty one is no content
-    ///     (§6.4) and is sent as `nil` is.
+    ///     (§6.4) and is sent as `nil` is. A client that sends content in an OPTIONS MUST send
+    ///     a valid `Content-Type` (§9.3.7), so when the request sent is an OPTIONS, a non-empty
+    ///     body without a `Content-Type` that is a valid ``MediaType`` throws
+    ///     ``RESTServiceError/invalidRequest`` too.
     ///   - requestModifier: Runs on every execution, before the request is sent, given the
     ///     request built from `url`, `method` and the configuration's header fields. It may change
     ///     any of them; the method, target and header fields it returns are the ones sent.
@@ -126,7 +129,8 @@ public protocol RESTService: Sendable {
     ///     doesn't name (RFC 9110 §15 has a client treat one as its class's x00);
     ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
     ///     base URL, when the request `requestModifier` returns is a CONNECT (RFC 9110 §9.3.6),
-    ///     extended or not, or a TRACE with a non-empty `body` (RFC 9110 §9.3.8), or when the
+    ///     extended or not, a TRACE with a non-empty `body` (RFC 9110 §9.3.8), or an OPTIONS
+    ///     with a non-empty `body` and no valid `Content-Type` (§9.3.7), or when the
     ///     transport can't send it, such as one with no host (so the modifier may supply a host
     ///     `url` lacks);
     ///   - whatever `requestModifier` throws, unchanged;
@@ -187,7 +191,8 @@ public protocol RESTService: Sendable {
     ///   - body: The request's body, sent as it is read; `nil` for none. A body whose length is
     ///     known to be zero is no content (RFC 9110 §6.4), sent as `nil` is. A TRACE can't carry
     ///     content (RFC 9110 §9.3.8), so a TRACE with any other body throws
-    ///     ``RESTServiceError/invalidRequest`` and sends nothing.
+    ///     ``RESTServiceError/invalidRequest`` and sends nothing, as does an OPTIONS with any
+    ///     other body and no `Content-Type` that is a valid ``MediaType`` (§9.3.7).
     ///   - requestModifier: Runs on every execution, before the request is sent, as it does for
     ///     ``request(_:method:body:requestModifier:)``.
     ///   - consumingResponse: Runs on every execution that gets a 1xx, 2xx or 3xx status, with the

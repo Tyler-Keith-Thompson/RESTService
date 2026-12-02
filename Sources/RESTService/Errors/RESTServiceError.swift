@@ -21,9 +21,10 @@ public enum RESTServiceError: Error, Hashable, Sendable {
     case transportFailed(TransportFailure, request: HTTPRequest? = nil)
     /// The answer was not an HTTP response, so it has no status.
     case notHTTPResponse
-    /// The request can't be sent: its URL has no scheme, it is a CONNECT or a TRACE with a
-    /// non-empty body (RFC 9110 §9.3.8), or the transport can't send the request the request
-    /// modifier returns, such as one with no host.
+    /// The request can't be sent: its URL has no scheme, it is a CONNECT, a TRACE with a
+    /// non-empty body (RFC 9110 §9.3.8), or an OPTIONS with a non-empty body and no
+    /// `Content-Type` that is a valid ``MediaType`` (§9.3.7), or the transport can't send the
+    /// request the request modifier returns, such as one with no host.
     ///
     /// A CONNECT, extended or not, is never sent: RFC 9110 §9.3.6 gives it a request-target
     /// "consisting of only the host and port number of the tunnel destination", and the tunnel it

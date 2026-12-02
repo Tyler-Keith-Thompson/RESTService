@@ -380,6 +380,86 @@ struct RESTServiceBackgroundSessionUploadTests {
         }
     }
 
+    @Test("A modifier that makes the upload an OPTIONS without a valid Content-Type throws invalidRequest and sends nothing", arguments: [String?.none, "not a media type", "text/"])
+    func optionsWithoutValidContentTypeThrows(contentType: String?) async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/uploads")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("recording.bin")
+            try Data("recording".utf8).write(to: file)
+            let expected = RESTServiceError.invalidRequest
+            let expectedRequests: [HTTPRequest] = []
+            let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
+            Container.RESTServiceBackgroundSession.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceBackgroundURLSession.register { _, delegate in
+                let session = URLSession.stubbed([], delegate: delegate)
+                making.yield(session)
+                return session
+            }
+            let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
+            var made = sessions.makeAsyncIterator()
+            let session = try #require(await made.next())
+            defer { session.finishTasksAndInvalidate() }
+
+            let actual = await #expect(throws: RESTServiceError.self) {
+                try await sut.upload(url, method: .post, fromFile: file) { request in
+                    var request = request
+                    request.method = .options
+                    request.headerFields[.contentType] = contentType
+                    return request
+                }.execute()
+            }
+
+            #expect(actual == expected)
+            #expect(session.receivedRequests == expectedRequests)
+        }
+    }
+
+    @Test("A modifier that makes the upload an OPTIONS with a valid Content-Type sends the file")
+    func optionsWithContentTypeIsSent() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/uploads")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("recording.bin")
+            let contents = Data("recording".utf8)
+            try contents.write(to: file)
+            let expectedBodies: [Data] = [contents]
+            let expectedMethods: [HTTPRequest.Method] = [.options]
+            let expectedContentTypes: [String?] = ["application/octet-stream"]
+            let expectedStatus: HTTPResponse.Status = .noContent
+            let stubs = [NetworkStub(url, method: .options, respond: StubbedResponse(status: .noContent))]
+            let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
+            Container.RESTServiceBackgroundSession.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceBackgroundURLSession.register { _, delegate in
+                let session = URLSession.stubbed(stubs, delegate: delegate)
+                making.yield(session)
+                return session
+            }
+            let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
+            var made = sessions.makeAsyncIterator()
+            let session = try #require(await made.next())
+            defer { session.finishTasksAndInvalidate() }
+
+            let actual = try await sut.upload(url, method: .post, fromFile: file) { request in
+                var request = request
+                request.method = .options
+                request.headerFields[.contentType] = "application/octet-stream"
+                return request
+            }.execute()
+
+            #expect(session.receivedBodies == expectedBodies)
+            #expect(session.receivedRequests.map(\.method) == expectedMethods)
+            #expect(session.receivedRequests.map { $0.headerFields[.contentType] } == expectedContentTypes)
+            #expect(actual.response.status == expectedStatus)
+        }
+    }
+
     @Test("An error the request modifier throws arrives unchanged")
     func modifierErrorArrivesUnchanged() async throws {
         struct TokenExpired: Error, Equatable {}

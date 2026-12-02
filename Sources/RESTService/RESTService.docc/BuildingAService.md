@@ -211,7 +211,9 @@ A TRACE never gets the default header fields, because its response echoes the re
 RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored
 credentials, in one. When a request modifier turns another method into TRACE, the defaults it
 still returns unchanged are removed, and the fields it set itself are sent. A TRACE can't carry a
-body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing.
+body either: a non-empty one throws ``RESTServiceError/invalidRequest`` and sends nothing. An
+OPTIONS can carry a body only with a `Content-Type` that is a valid ``MediaType``, as RFC 9110
+§9.3.7 requires; without one, a non-empty body throws the same error.
 
 ### Testing the service
 

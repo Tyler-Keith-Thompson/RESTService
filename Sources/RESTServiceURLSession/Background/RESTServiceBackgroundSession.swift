@@ -54,7 +54,8 @@ public protocol RESTServiceBackgroundSession: Sendable {
     ///     `fileURL`, and ``/RESTService/FileTransferError/fileReadUnknown`` when it isn't a regular
     ///     file or can't be read, before anything is sent;
     ///   - ``/RESTService/RESTServiceError/invalidRequest`` when `url` has no scheme, or the request
-    ///     `requestModifier` returns is a CONNECT or a TRACE (RFC 9110 §9.3.6, §9.3.8), or has no
+    ///     `requestModifier` returns is a CONNECT or a TRACE (RFC 9110 §9.3.6, §9.3.8), an OPTIONS
+    ///     without a `Content-Type` that is a valid ``/RESTService/MediaType`` (§9.3.7), or has no
     ///     host;
     ///   - whatever `requestModifier` throws, unchanged;
     ///   - ``/RESTService/HTTPClientError`` for a 4xx and ``/RESTService/HTTPServerError`` for a 5xx;

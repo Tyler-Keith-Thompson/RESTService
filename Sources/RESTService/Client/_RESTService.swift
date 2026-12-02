@@ -206,9 +206,7 @@ extension HTTPRequest {
         // built as a GET with its method put back, was rejected: RFC 9112 §3.2.3 says a client
         // "MUST send only the host and port".
         guard method != .connect else { throw .invalidRequest }
-        // RFC 9110 §9.3.8: a client MUST NOT send content in a TRACE. Content is the body's octets
-        // (§6.4), so an empty body is no content, and is sent as `nil` is.
-        guard method != .trace || !carriesContent else { throw .invalidRequest }
+        try checkContent(carryingContent: carriesContent)
         return self
     }
 

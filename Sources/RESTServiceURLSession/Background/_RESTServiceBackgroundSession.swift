@@ -91,9 +91,9 @@ extension URLRequest {
         _ requestModifier: RESTService.RequestModifier
     ) async throws {
         let request = try await requestModifier(try HTTPRequest(method: method, checking: url, headerFields: [:]))
-        // RFC 9110 §9.3.8: a client MUST NOT send content in a TRACE, and an upload's file is its
-        // content.
-        guard request.method != .trace || !carriesContent else { throw RESTServiceError.invalidRequest }
+        // An upload's file is its content, so a TRACE throws, and an OPTIONS needs a valid
+        // Content-Type (RFC 9110 §9.3.7, §9.3.8).
+        try request.checkContent(carryingContent: carriesContent)
         try self.init(sending: request, body: nil)
     }
 }

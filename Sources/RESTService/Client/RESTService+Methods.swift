@@ -23,8 +23,10 @@ extension RESTService {
     /// - Parameters:
     ///   - url: The URL to send the request to.
     ///   - method: The request's method.
-    ///   - body: The request's body; none by default. A TRACE can't carry one (RFC 9110 §9.3.8):
-    ///     a non-empty body makes the work throw ``RESTServiceError/invalidRequest``.
+    ///   - body: The request's body; none by default. A TRACE can't carry one (RFC 9110 §9.3.8),
+    ///     and an OPTIONS carries one only with a `Content-Type` that is a valid ``MediaType``
+    ///     (§9.3.7): otherwise a non-empty body makes the work throw
+    ///     ``RESTServiceError/invalidRequest``.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives the response, whatever its status. It throws as
     ///   ``request(_:method:body:requestModifier:)`` does, including
