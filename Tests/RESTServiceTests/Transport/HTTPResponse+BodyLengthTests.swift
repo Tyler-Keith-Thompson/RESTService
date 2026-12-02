@@ -151,4 +151,47 @@ struct HTTPResponseBodyLengthTests {
 
         #expect(actual == expected)
     }
+
+    // MARK: Precedence
+
+    @Test(
+        "A response to HEAD, a 1xx, a 204 or a 304 announces no content, whatever its Content-Length says (RFC 9112 §6.3, rule 1)",
+        arguments: [
+            (HTTPRequest.Method.head, HTTPResponse.Status.ok),
+            (HTTPRequest.Method.get, HTTPResponse.Status.earlyHints),
+            (HTTPRequest.Method.get, HTTPResponse.Status.noContent),
+            (HTTPRequest.Method.get, HTTPResponse.Status.notModified),
+        ]
+    )
+    func noContentResponsesAnnounceZero(method: HTTPRequest.Method, status: HTTPResponse.Status) {
+        let expected: HTTPBody.Length = .known(0)
+        let sut = HTTPResponse(status: status, headerFields: [.contentLength: "42"])
+
+        let actual = sut.announcedBodyLength(answering: method, decodingContent: false)
+
+        #expect(actual == expected)
+    }
+
+    @Test("Transfer-Encoding overrides Content-Length: a response with both announces no length (RFC 9112 §6.3, rule 3)")
+    func transferEncodingOverridesContentLength() {
+        let expected: HTTPBody.Length = .unknown
+        let sut = HTTPResponse(status: .ok, headerFields: [.transferEncoding: "chunked", .contentLength: "42"])
+
+        let actual = sut.announcedBodyLength(answering: .get, decodingContent: false)
+
+        #expect(actual == expected)
+    }
+
+    @Test("A Content-Encoding announces no length to a transport that decodes the content, and the encoded length to one that doesn't")
+    func contentEncodingHidesLengthWhenDecoded() {
+        let expectedDecoded: HTTPBody.Length = .unknown
+        let expectedUndecoded: HTTPBody.Length = .known(42)
+        let sut = HTTPResponse(status: .ok, headerFields: [.contentEncoding: "gzip", .contentLength: "42"])
+
+        let actualDecoded = sut.announcedBodyLength(answering: .get, decodingContent: true)
+        let actualUndecoded = sut.announcedBodyLength(answering: .get, decodingContent: false)
+
+        #expect(actualDecoded == expectedDecoded)
+        #expect(actualUndecoded == expectedUndecoded)
+    }
 }
