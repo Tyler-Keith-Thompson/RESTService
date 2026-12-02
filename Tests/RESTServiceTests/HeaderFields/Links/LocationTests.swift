@@ -130,6 +130,19 @@ struct LocationTests {
         #expect(actual.url == expected)
     }
 
+    @Test("An absolute reference of 8000 octets reads whole, as RFC 9110 §4.1 recommends a recipient support")
+    func eightThousandOctetReferenceReads() throws {
+        let base = #URL("https://example.com/")
+        let prefix: String = "https://example.com/"
+        let expectedLength: Int = 8000
+        let expected = prefix + String(repeating: "a", count: expectedLength - prefix.utf8.count)
+
+        let actual = try Location(expected, context: base)
+
+        #expect(actual.url.absoluteString == expected)
+        #expect(actual.reference == expected)
+    }
+
     @Test("Spaces and tabs around the value are ignored, and the reference is kept without them")
     func surroundingWhitespaceIgnored() throws {
         let base = #URL("https://example.com/a/")
