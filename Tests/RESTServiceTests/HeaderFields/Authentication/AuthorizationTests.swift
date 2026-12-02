@@ -299,6 +299,60 @@ struct AuthorizationTests {
         #expect(actual == expected)
     }
 
+    // RFC 7616 §3.4: "For historical reasons, a sender MUST only generate the quoted string syntax
+    // for the following parameters: username, realm, nonce, uri, response, cnonce, and opaque."
+    @Test("Digest credentials serialize as RFC 7616 §3.9.1's example does: username, realm, uri, nonce, cnonce, response and opaque quoted, algorithm, nc and qop bare")
+    func digestSerializesAsRFC7616Example() throws {
+        let credentials = try Credentials(scheme: "Digest", parameters: [
+            AuthenticationParameter(name: "username", value: "Mufasa"),
+            AuthenticationParameter(name: "realm", value: "http-auth@example.org"),
+            AuthenticationParameter(name: "uri", value: "/dir/index.html"),
+            AuthenticationParameter(name: "algorithm", value: "MD5"),
+            AuthenticationParameter(name: "nonce", value: "7ypf/xlj9XXwfDPEoM4URrv/xwf94BcCAzFZH4GiTo0v"),
+            AuthenticationParameter(name: "nc", value: "00000001"),
+            AuthenticationParameter(name: "cnonce", value: "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ"),
+            AuthenticationParameter(name: "qop", value: "auth"),
+            AuthenticationParameter(name: "response", value: "8ca523f5e9506fed4657c9700eebdbec"),
+            AuthenticationParameter(name: "opaque", value: "FQhe/qaU925kfnzjCev0ciny7QMkPqMAFRtzCUYo5tdS"),
+        ])
+        let expected: String = #"Digest username="Mufasa", realm="http-auth@example.org", uri="/dir/index.html", algorithm=MD5, nonce="7ypf/xlj9XXwfDPEoM4URrv/xwf94BcCAzFZH4GiTo0v", nc=00000001, cnonce="f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ", qop=auth, response="8ca523f5e9506fed4657c9700eebdbec", opaque="FQhe/qaU925kfnzjCev0ciny7QMkPqMAFRtzCUYo5tdS""#
+
+        let actual = Authorization(credentials).fieldValue
+
+        #expect(actual == expected)
+    }
+
+    @Test("Digest's username, realm, nonce, uri, response, cnonce and opaque are quoted even when their values are tokens, in any case of the scheme and name (RFC 7616 §3.4)")
+    func digestQuotesListedParametersWhoseValuesAreTokens() throws {
+        let credentials = try Credentials(scheme: "DIGEST", parameters: [
+            AuthenticationParameter(name: "Username", value: "Mufasa"),
+            AuthenticationParameter(name: "nonce", value: "abc"),
+            AuthenticationParameter(name: "URI", value: "x"),
+            AuthenticationParameter(name: "response", value: "8ca523f5"),
+            AuthenticationParameter(name: "cnonce", value: "def"),
+            AuthenticationParameter(name: "opaque", value: "ghi"),
+        ])
+        let expected: String = #"DIGEST Username="Mufasa", nonce="abc", URI="x", response="8ca523f5", cnonce="def", opaque="ghi""#
+
+        let actual = Authorization(credentials).fieldValue
+
+        #expect(actual == expected)
+    }
+
+    @Test("Another scheme's parameters named as Digest's quoted ones are sent bare when their values are tokens (RFC 7616 §3.4 binds Digest alone)")
+    func otherSchemesKeepTokensBare() throws {
+        let credentials = try Credentials(scheme: "Example", parameters: [
+            AuthenticationParameter(name: "username", value: "Mufasa"),
+            AuthenticationParameter(name: "nonce", value: "abc"),
+            AuthenticationParameter(name: "response", value: "8ca523f5"),
+        ])
+        let expected: String = "Example username=Mufasa, nonce=abc, response=8ca523f5"
+
+        let actual = Authorization(credentials).fieldValue
+
+        #expect(actual == expected)
+    }
+
     // MARK: Redaction
 
     @Test("Printing credentials, or a field holding them, names the scheme and never the token")

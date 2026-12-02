@@ -43,12 +43,13 @@ enum Token68OrParameters: Hashable, Sendable {
 
     /// `scheme` followed by the token68 or parameters as they are sent: a space and the token68,
     /// or a space and the parameters separated by a comma and a space (RFC 9110 §5.6.1.1), or the
-    /// scheme alone when there are none.
-    func fieldValue(scheme: String) -> String {
+    /// scheme alone when there are none. A parameter whose name, lowercased, is one of
+    /// `alwaysQuoted` is sent as a quoted-string even when its value is a token.
+    func fieldValue(scheme: String, alwaysQuoted: Set<String> = []) -> String {
         switch self {
         case .token68(let token68): "\(scheme) \(token68)"
         case .parameters(let parameters) where parameters.isEmpty: scheme
-        case .parameters(let parameters): "\(scheme) \(parameters.listFieldValue)"
+        case .parameters(let parameters): "\(scheme) \(parameters.listFieldValue(alwaysQuoted: alwaysQuoted))"
         }
     }
 }

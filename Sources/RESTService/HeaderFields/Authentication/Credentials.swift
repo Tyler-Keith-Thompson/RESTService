@@ -152,9 +152,23 @@ extension Credentials {
     }
 
     /// The credentials as they are sent: the scheme, then a space and the token68 or the
-    /// parameters separated by a comma and a space.
+    /// parameters separated by a comma and a space. Digest's username, realm, nonce, uri,
+    /// response, cnonce and opaque are always quoted, as RFC 7616 §3.4 has a sender do.
     var fieldValue: String {
-        token68OrParameters.fieldValue(scheme: scheme)
+        token68OrParameters.fieldValue(scheme: scheme, alwaysQuoted: alwaysQuotedParameterNames)
+    }
+}
+
+extension Credentials {
+    /// The parameter names this scheme's credentials always send as quoted-strings.
+    fileprivate var alwaysQuotedParameterNames: Set<String> {
+        // RFC 7616 §3.4: "For historical reasons, a sender MUST only generate the quoted string
+        // syntax for the following parameters: username, realm, nonce, uri, response, cnonce,
+        // and opaque." Its twin, "MUST NOT generate the quoted string syntax for the following
+        // parameters: algorithm, qop, and nc", holds already: a token value is sent bare.
+        scheme.asciiLowercased == "digest"
+            ? ["username", "realm", "nonce", "uri", "response", "cnonce", "opaque"]
+            : []
     }
 }
 

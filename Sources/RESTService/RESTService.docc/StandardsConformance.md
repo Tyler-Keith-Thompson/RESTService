@@ -63,11 +63,11 @@ Missing:
 | RFC 7405 | 4 | 5 | 0 | 0 |
 | RFC 7617 | 12 | 7 | 0 | 0 |
 | RFC 6750 | 8 | 45 | 5 | 0 |
-| RFC 7616 | 1 | 25 | 0 | 1 |
+| RFC 7616 | 2 | 25 | 0 | 0 |
 | RFC 8187 | 14 | 1 | 1 | 1 |
 | RFC 4648 | 7 | 2 | 2 | 0 |
 | RFC 5646 | 1 | 3 | 17 | 0 |
-| Total | 394 | 741 | 86 | 10 |
+| Total | 395 | 741 | 86 | 9 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -2891,7 +2891,7 @@ credentials; those that bind only servers, proxies and the hash algorithm regist
 | "This parameter MUST be used by all implementations." | MUST | Not applicable | Said of `cnonce`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
 | "This parameter MUST be used by all implementations." | MUST | Not applicable | Said of `nc`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
 | "This OPTIONAL parameter is used by the client to indicate that the username has been hashed." | OPTIONAL | Not applicable | Said of `userhash`. Building Digest credentials is an auth flow, outside the charter (N8, D9). |
-| "For historical reasons, a sender MUST only generate the quoted string syntax for the following parameters: username, realm, nonce, uri, response, cnonce, and opaque." | MUST | Deviates | ``Credentials/init(scheme:parameters:)`` serializes every parameter but `realm` as a token when its value is one, so a hexadecimal `nonce`, `cnonce` or `response`, or a `username` such as `Mufasa`, goes out unquoted. `AuthorizationTests.swift`: "Parameters serialize as tokens when they are, quoted otherwise, and a realm always quoted". REST-122 |
+| "For historical reasons, a sender MUST only generate the quoted string syntax for the following parameters: username, realm, nonce, uri, response, cnonce, and opaque." | MUST | Implemented | Digest ``Credentials/init(scheme:parameters:)`` sends username, realm, nonce, uri, response, cnonce and opaque as quoted-strings whatever their values. `AuthorizationTests.swift`: "Digest credentials serialize as RFC 7616 §3.9.1's example does: username, realm, uri, nonce, cnonce, response and opaque quoted, algorithm, nc and qop bare" and "Digest's username, realm, nonce, uri, response, cnonce and opaque are quoted even when their values are tokens, in any case of the scheme and name (RFC 7616 §3.4)" |
 | "For historical reasons, a sender MUST NOT generate the quoted string syntax for the following parameters: algorithm, qop, and nc." | MUST NOT | Implemented | Their values are tokens, and a parameter whose value is a token is serialized as one. ``AuthenticationParameter``. `AuthorizationTests.swift`: "Parameters serialize as tokens when they are, quoted otherwise, and a realm always quoted" |
 
 ### §3.4.4 Username Hashing

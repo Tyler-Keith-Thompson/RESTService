@@ -64,7 +64,7 @@ extension ProxyAuthenticationInfo {
     ///
     /// - Complexity: O(*n*), where *n* is the length of the result.
     public var fieldValue: String {
-        parameters.listFieldValue
+        parameters.listFieldValue()
     }
 
     /// `Proxy-Authentication-Info`.

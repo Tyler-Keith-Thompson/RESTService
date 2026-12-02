@@ -15,7 +15,9 @@ public struct AuthenticationParameter: Hashable, Sendable {
     /// A parameter named `name` with `value`.
     ///
     /// Any value can be sent: one that is not a token is quoted when the parameter is serialized,
-    /// its `"` and `\` escaped. A `realm` is always quoted, as RFC 9110 §11.5 has a sender do.
+    /// its `"` and `\` escaped. A `realm` is always quoted, as RFC 9110 §11.5 has a sender do, and
+    /// so are Digest credentials' username, nonce, uri, response, cnonce and opaque, as RFC 7616
+    /// §3.4 does.
     ///
     /// - Parameters:
     ///   - name: The name, a token (RFC 9110 §5.6.2).
@@ -48,10 +50,13 @@ public struct AuthenticationParameter: Hashable, Sendable {
 }
 
 extension AuthenticationParameter {
-    /// The parameter as it is sent: `name=value`, the value quoted when it is not a token or the
-    /// name is `realm`, whose value RFC 9110 §11.5 has a sender send only as a quoted-string.
-    var fieldValue: String {
-        "\(name)=\(name.asciiLowercased == "realm" ? value.quotedString : value.tokenOrQuotedString)"
+    /// The parameter as it is sent: `name=value`, the value quoted when it is not a token, when the
+    /// name is `realm`, whose value RFC 9110 §11.5 has a sender send only as a quoted-string, or
+    /// when the name, lowercased, is one of `alwaysQuoted`.
+    func fieldValue(alwaysQuoted: Set<String>) -> String {
+        let lowercasedName = name.asciiLowercased
+        let isQuoted = lowercasedName == "realm" || alwaysQuoted.contains(lowercasedName)
+        return "\(name)=\(isQuoted ? value.quotedString : value.tokenOrQuotedString)"
     }
 }
 
@@ -70,9 +75,10 @@ extension [AuthenticationParameter] {
     }
 
     /// The parameters as a list field value, separated by a comma and a space, the form RFC 9110
-    /// §5.6.1.1 has a sender generate; empty for none.
-    var listFieldValue: String {
-        map(\.fieldValue).joined(separator: ", ")
+    /// §5.6.1.1 has a sender generate; empty for none. A parameter whose name, lowercased, is one
+    /// of `alwaysQuoted` is sent as a quoted-string even when its value is a token.
+    func listFieldValue(alwaysQuoted: Set<String> = []) -> String {
+        map { $0.fieldValue(alwaysQuoted: alwaysQuoted) }.joined(separator: ", ")
     }
 }
 
