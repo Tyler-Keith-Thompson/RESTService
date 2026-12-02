@@ -26,8 +26,10 @@ let client = Container.RESTService(configuration)
 
 ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:httpClient:)`` resolves its
 transport from ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` for the
-`HTTPClient`. A service that keeps a transport of its own resolves it from that factory and passes
-it as the configuration's `transport`.
+`HTTPClient`. It resolves the transport on its first request, in the container that was current
+when the configuration was made, and keeps it for every later request. A service that keeps a
+transport of its own resolves it from that factory and passes it as the configuration's
+`transport`.
 
 The `HTTPClient` belongs to the caller. Its configuration decides timeouts, TLS, proxies and
 redirects, so each service can set up its own, and the caller shuts it down when its requests are

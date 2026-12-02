@@ -134,14 +134,15 @@ response answers it. Setting `urlCache` to `nil` turns caching off as well.
 ### Testing over a stubbed session
 
 ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)`` resolves
-``DependencyInjection/Container/RESTServiceURLSessionTransport`` when the configuration is made,
-so inside `withTestContainer` a test either registers a `MockRESTServiceTransport` on that
-factory with `register { _ in transport }`, or opts it into production with `useProduction()` and
-passes a session whose `URLProtocol` answers from stubs. The second runs the real transport,
+``DependencyInjection/Container/RESTServiceURLSessionTransport`` on its first request, in the
+container that was current when the configuration was made, and keeps that transport for every
+later request. So inside `withTestContainer` a test that sends either registers a
+`MockRESTServiceTransport` on that factory with `register { _ in transport }`, or opts it into
+production with `useProduction()` and passes a session whose `URLProtocol` answers from stubs. The second runs the real transport,
 redirects and failures included, without a network. Opting it into production with
 `URLSession.shared` sends real requests, so give it a stubbed session.
 
-A test that registers a mock on `Container.RESTService` still registers a transport, because
-making the configuration resolves one. For the same reason, make the configuration where the
-client is resolved (in an initializer, a computed property or the injection's argument), never in
-a stored `static let`, which resolves the transport once, in whichever container reads it first.
+Making the configuration resolves nothing, so a test that registers a mock on
+`Container.RESTService` registers no transport: the mock client never sends through one. A
+registration made after the configuration, in the container it was made in and before its first
+request, is the one its requests go through.

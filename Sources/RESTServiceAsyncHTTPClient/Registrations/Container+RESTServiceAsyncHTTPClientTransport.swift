@@ -15,8 +15,11 @@ extension Container {
     /// let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
     /// ```
     ///
+    /// A configuration made with
     /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:httpClient:)`` resolves it
-    /// for the `HTTPClient` it is given.
+    /// for the `HTTPClient` it is given. It resolves on its first request, in the container that
+    /// was current when the configuration was made, and keeps that transport for every later
+    /// request.
     ///
     /// The `HTTPClient` is the caller's: the transport never shuts it down, so shut it down when
     /// the services sending over it are done, or use `HTTPClient.shared`, which needs none. Its

@@ -438,10 +438,11 @@ of its own that RESTService doesn't depend on, so only code that imports it buil
 
 The configuration is evaluated as a stored property's initial value is, when the service is made,
 so it can be a literal or read static properties and other factories, but not the service's own
-properties. RESTServiceURLSession's initializer resolves the transport when the configuration is
-made, so a test that mocks the client still registers a transport. <doc:BuildingAService> builds
-one, and
-<doc:TestingCodeThatUsesTheClient> tests it with a mock client or over a mock transport.
+properties. A configuration made with RESTServiceURLSession's initializer resolves its transport
+on its first request, in the container that was current when the service was made, and keeps it.
+Making it resolves nothing, so a test that mocks the client registers no transport.
+<doc:BuildingAService> builds one, and <doc:TestingCodeThatUsesTheClient> tests it with a mock
+client or over a mock transport.
 
 ### Logging
 

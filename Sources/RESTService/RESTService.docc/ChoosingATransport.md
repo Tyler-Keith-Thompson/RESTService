@@ -107,10 +107,12 @@ has a function that does this over any client.
 
 ### Replacing the transport in tests
 
-A configuration made with `session:` or `httpClient:` resolves its transport when it is made, from
-`Container.RESTServiceURLSessionTransport` or `Container.RESTServiceAsyncHTTPClientTransport`.
-Each takes the session or HTTP client as its parameter. Inside `withTestContainer`, register a
-`MockRESTServiceTransport` on that factory and the real client sends through it:
+A configuration made with `session:` or `httpClient:` gets its transport from
+`Container.RESTServiceURLSessionTransport` or `Container.RESTServiceAsyncHTTPClientTransport`,
+each of which takes the session or HTTP client as its parameter. It resolves the transport on its
+first request, in the container that was current when the configuration was made, and keeps it
+for every later request. Inside `withTestContainer`, register a `MockRESTServiceTransport` on that
+factory before the first request and the real client sends through it:
 
 ```swift
 @Test("The weather client sends to the weather API")
@@ -142,7 +144,8 @@ transport rather than a session or client is handed the mock in
 ``RESTServiceConfiguration/init(baseURL:headerFields:transport:)``, with nothing to register.
 
 To mock the client itself, register a `MockRESTService` on
-``DependencyInjection/Container/RESTService`` with `register { _ in mock }`. Making a configuration
-with `session:` or `httpClient:` still resolves a transport, so register one on the transport
-factory too. <doc:TestingCodeThatUsesTheClient> covers both mocks, and each transport's article
-covers running its real transport with no network.
+``DependencyInjection/Container/RESTService`` with `register { _ in mock }`. A configuration made
+with `session:` or `httpClient:` resolves no transport until its first request, and a mock client
+sends none, so there is nothing to register on the transport factory.
+<doc:TestingCodeThatUsesTheClient> covers both mocks, and each transport's article covers running
+its real transport with no network.

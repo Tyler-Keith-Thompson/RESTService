@@ -17,8 +17,11 @@ extension Container {
     /// let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
     /// ```
     ///
+    /// A configuration made with
     /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)`` resolves it
-    /// for the session it is given, `URLSession.shared` by default.
+    /// for the session it is given, `URLSession.shared` by default. It resolves on its first
+    /// request, in the container that was current when the configuration was made, and keeps
+    /// that transport for every later request.
     ///
     /// The session's configuration decides what a `URLSession` decides, such as timeouts and
     /// caching (its `urlCache` and `requestCachePolicy`; see <doc:SendingOverURLSession>). Each

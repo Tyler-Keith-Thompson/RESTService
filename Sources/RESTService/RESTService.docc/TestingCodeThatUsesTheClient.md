@@ -28,8 +28,10 @@ Register the mock on ``DependencyInjection/Container/RESTService`` for every con
 alone: ``RESTService/get(_:requestModifier:)``, ``RESTService/post(_:body:requestModifier:)`` and the other named methods call it.
 `willProduce` builds new work for each call, so a call that is cancelled leaves the next one
 working. The mock's response carries the `Content-Type` a real one would, as the service's `decode`
-reads it. The service still builds its configuration, so the test registers a transport too,
-which the mock client never calls.
+reads it. The service still builds its configuration, which resolves `gitHubTransport`, so the
+test registers a transport there too, which the mock client never calls. A service whose
+configuration is made with `session:` or `httpClient:` needs no such registration: that
+configuration resolves its transport only on its first request, and a mock client sends none.
 
 ```swift
 @Test("A repository decodes from GitHub's JSON")
@@ -205,10 +207,12 @@ func listFollowsPages() async throws {
 after the registrations, and so is every object that resolves a dependency when it is made.
 
 To run the real URLSession transport instead, register `gitHubTransport` as a transport over a
-stubbed session, and also call `Container.RESTServiceURLSessionTransport.useProduction()`:
-`gitHubTransport` builds its transport from that factory, and the test stops as unregistered
-without it. A stubbed session's configuration lists a `URLProtocol` subclass that answers
-requests, as
+stubbed session, and call `Container.RESTServiceURLSessionTransport.useProduction()`, since
+`gitHubTransport` builds its transport from that factory. A configuration made with `session:`
+resolves that factory on its first request, in the container that was current when it was made,
+and keeps the transport, so a test of a service built that way makes the same call in that
+container before the first request. A stubbed session's configuration lists a `URLProtocol`
+subclass that answers requests, as
 [Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
 describes.
 

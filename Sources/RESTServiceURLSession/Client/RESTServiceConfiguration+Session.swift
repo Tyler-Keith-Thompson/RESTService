@@ -8,9 +8,11 @@ import RESTService
 
 extension RESTServiceConfiguration {
     // The transport is resolved from its factory rather than built here, so a test that registers
-    // a transport on the factory replaces it, and one that forgets stops as unregistered rather
-    // than reaching the network. Every argument has a default, so `RESTServiceConfiguration()`
-    // means this initializer: the core's requires a transport.
+    // a transport on the factory replaces it, and one that sends without registering stops as
+    // unregistered rather than reaching the network. It is resolved on the first request, not
+    // here, so a test that mocks the client builds a configuration with nothing registered for
+    // the transport. Every argument has a default, so `RESTServiceConfiguration()` means this
+    // initializer: the core's requires a transport.
     /// A configuration with `baseURL` and `headerFields` that sends its requests over `session`.
     ///
     /// ```swift
@@ -22,16 +24,15 @@ extension RESTServiceConfiguration {
     /// let client = Container.RESTService(configuration)
     /// ```
     ///
-    /// The transport is the one ``DependencyInjection/Container/RESTServiceURLSessionTransport``
-    /// resolves for `session`, resolved when the configuration is made. So inside
-    /// `withTestContainer`, a test registers a transport on that factory, or opts it into
-    /// production with `useProduction()` and passes a session whose `URLProtocol` stubs the
-    /// network. A test that registers a mock on `Container.RESTService` still registers a
-    /// transport, because making the configuration resolves one.
-    ///
-    /// Make the configuration where the client is resolved: in an initializer, a computed
-    /// property or the injection's argument. A stored `static let` resolves the transport once,
-    /// in whichever container reads it first.
+    /// Requests go through the transport
+    /// ``DependencyInjection/Container/RESTServiceURLSessionTransport`` resolves for `session`.
+    /// It is resolved on the first request, in the container that was current when the
+    /// configuration was made, and that one transport serves every later request, from wherever
+    /// it is sent. Making the configuration resolves nothing. So inside `withTestContainer`, a
+    /// test that sends registers a transport on that factory before the first request, or opts it
+    /// into production with `useProduction()` and passes a session whose `URLProtocol` stubs the
+    /// network. A test that registers a mock on `Container.RESTService` sends nothing through the
+    /// transport, so it registers none.
     ///
     /// - Parameters:
     ///   - baseURL: The URL relative URLs resolve against; none by default, so a URL without a
@@ -44,6 +45,6 @@ extension RESTServiceConfiguration {
         headerFields: HTTPFields = [:],
         session: URLSession = .shared
     ) {
-        self.init(baseURL: baseURL, headerFields: headerFields, transport: Container.RESTServiceURLSessionTransport(session))
+        self.init(baseURL: baseURL, headerFields: headerFields, transport: ResolvingURLSessionTransport(session: session))
     }
 }
