@@ -1,4 +1,5 @@
 import Foundation
+internal import Parsing
 internal import RawStructuredFieldValues
 
 // Structured Fields (RFC 9651) are read and written by Apple's swift-http-structured-headers, its
@@ -13,19 +14,28 @@ extension [Item] {
     /// fields are (draft-ietf-httpapi-ratelimit-headers-12 §2 and §3).
     ///
     /// - Throws: ``MalformedRateLimit`` when `fieldValue` is not a List (RFC 9651 §4.2), a
-    ///   parameter holds a Byte Sequence whose base64 doesn't decode, or a member is an Inner List
+    ///   Byte Sequence anywhere in it doesn't decode, or a member is an Inner List
     ///   or an Item of another type.
     init(rateLimitList fieldValue: String) throws(MalformedRateLimit) {
         let members: [ItemOrInnerList]
         do {
             var parser = StructuredFieldValueParser([UInt8](fieldValue.utf8))
             members = try parser.parseListFieldValue()
+            // The package checks a Byte Sequence's characters and leaves the base64 undecoded,
+            // but RFC 9651 §4.2.7 fails the parse "If base64 decoding fails", and §4.2 then
+            // ignores "the entire field value". A parameter's earlier value that a later value of
+            // the same key overrides (§4.2.3.2) is gone from what the package returns, yet §4.2.7
+            // has parsed it, so every Byte Sequence is read from the field's text instead, in an
+            // unknown parameter or an overridden value as much as in `pk`.
+            let base64s = try ByteSequences().parse(fieldValue)
+            guard base64s.allSatisfy({ RFC9651BareItem.undecodedByteSequence($0).byteSequence != nil }) else {
+                throw MalformedRateLimit()
+            }
         } catch {
             throw MalformedRateLimit()
         }
         self = try members.map { member throws(MalformedRateLimit) in
-            guard case .item(let item) = member, item.policyIdentifier != nil,
-                  item.byteSequencesDecode else { throw MalformedRateLimit() }
+            guard case .item(let item) = member, item.policyIdentifier != nil else { throw MalformedRateLimit() }
             return item
         }
     }
@@ -63,20 +73,6 @@ extension Item {
             QuotaPolicy.Identifier(uncheckedName: name)
         default:
             nil
-        }
-    }
-
-    // The package checks a Byte Sequence's characters and leaves the base64 undecoded, but RFC
-    // 9651 §4.2.7 fails the parse "If base64 decoding fails", and §4.2 then ignores "the entire
-    // field value". So an unknown parameter's Byte Sequence is decoded too, and discarded. One a
-    // later value of the same key replaced (§4.2.3.2) is gone before this runs, so its base64
-    // isn't checked, where RFC 9651 would fail the field; catching it would mean scanning the
-    // field's text again by hand, for a value a server has no reason to send.
-    /// Whether every Byte Sequence among the item's parameters decodes.
-    var byteSequencesDecode: Bool {
-        rfc9651Parameters.allSatisfy { _, value in
-            guard case .undecodedByteSequence = value else { return true }
-            return value.byteSequence != nil
         }
     }
 

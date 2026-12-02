@@ -82,6 +82,36 @@ struct RateLimitPolicyTests {
         #expect(actual.policies.first?.partitionKey == expected)
     }
 
+    @Test("A Byte Sequence that decodes, overridden by a later value of the same key, parses to the later value (RFC 9651 §4.2.3.2)")
+    func overriddenByteSequenceDecodes() throws {
+        let expected = RateLimitPolicy([try QuotaPolicy(QuotaPolicy.Identifier("day"), quota: 1)])
+
+        let actual = try RateLimitPolicy("\"day\";q=:YQ==:;q=1")
+
+        #expect(actual == expected)
+    }
+
+    @Test("A colon inside a String, a Display String or a Token doesn't begin a Byte Sequence, so the value parses", arguments: [
+        "\"day\";q=1;b=\"x:y:\"", "\"day\";q=1;b=\"x\\\":y\\\\:\"", "\"day\";q=1;b=%\"a:b\"", "\"day\";q=1;b=x:y", "\"day\";q=1;b=*:/:",
+        "day:x;q=1", "\"d:a:y\";q=1",
+    ])
+    func colonOutsideByteSequence(fieldValue: String) throws {
+        let expectedQuota: UInt64 = 1
+
+        let actual = try RateLimitPolicy(fieldValue)
+
+        #expect(actual.policies.map(\.quota) == [expectedQuota])
+    }
+
+    @Test("A Byte Sequence that decodes in an unknown parameter is read and ignored")
+    func unknownByteSequenceDecodes() throws {
+        let expected = RateLimitPolicy([try QuotaPolicy(QuotaPolicy.Identifier("day"), quota: 1)])
+
+        let actual = try RateLimitPolicy("day;q=1;acme=:YWI=:")
+
+        #expect(actual == expected)
+    }
+
     // MARK: Recipient rules
 
     @Test("Only q is required: qu defaults to requests, and w and pk are optional")
@@ -182,7 +212,7 @@ struct RateLimitPolicyTests {
     // MARK: Errors
 
     @Test("A member that is neither a Token nor a String, a Byte Sequence that doesn't decode, or a value that isn't a List, throws", arguments: [
-        "a;q=1;pk=:Y:", "a;q=1;pk=:YQ=a:", "a;q=1, b;q=1;acme=:YQ===:", "5;q=1", ":YQ==:;q=1", "?1;q=1", "(a b);q=1", "a;q=1,", "a;q=1 b;q=1", "\"a;q=1", "a;q=1000000000000000", "a;Q=1", "\ta;q=1", "é;q=1",
+        "a;q=1;pk=:Y:", "a;q=1;pk=:YQ=a:", "a;q=1, b;q=1;acme=:YQ===:", "\"day\";q=:YQ=a:;q=1", "a;q=1;pk=:Y:;pk=:YQ==:", "a;q=1;b=\"x:\";acme=:Y:", "a;q=1;b=?1;c=@1;d=-1.5;acme=:Y:", "a;q=1;b=%\"x\\\";acme=:Y:", "5;q=1", ":YQ==:;q=1", "?1;q=1", "(a b);q=1", "a;q=1,", "a;q=1 b;q=1", "\"a;q=1", "a;q=1000000000000000", "a;Q=1", "\ta;q=1", "é;q=1",
     ])
     func malformedValue(fieldValue: String) {
         #expect(throws: MalformedRateLimit()) { try RateLimitPolicy(fieldValue) }

@@ -179,11 +179,32 @@ struct RateLimitTests {
         #expect(actual.serviceLimits.first?.partitionKey == expected)
     }
 
-    @Test("A Byte Sequence that a later value of the same key replaced isn't decoded, as the last value is all that is read")
-    func replacedByteSequenceUnchecked() throws {
+    @Test("A Byte Sequence that decodes, overridden by a later value of the same key, parses to the later value (RFC 9651 §4.2.3.2)")
+    func overriddenByteSequenceDecodes() throws {
         let expected = RateLimit([try ServiceLimit(policy: QuotaPolicy.Identifier("day"), availableQuota: 1)])
 
-        let actual = try RateLimit("\"day\";  a=:YQ=a:;a=1")
+        let actual = try RateLimit("\"day\";a=:YQ==:;a=1")
+
+        #expect(actual == expected)
+    }
+
+    @Test("A colon inside a String, a Display String or a Token doesn't begin a Byte Sequence, so the value parses", arguments: [
+        "\"day\";a=1;b=\"x:y:\"", "\"day\";a=1;b=\"x\\\":y\\\\:\"", "\"day\";a=1;b=%\"a:b\"", "\"day\";a=1;b=x:y", "\"day\";a=1;b=*:/:",
+        "day:x;a=1", "\"d:a:y\";a=1", "\"day\";a=1;b=%\"x\\\"",
+    ])
+    func colonOutsideByteSequence(fieldValue: String) throws {
+        let expectedAvailableQuota: UInt64 = 1
+
+        let actual = try RateLimit(fieldValue)
+
+        #expect(actual.serviceLimits.map(\.availableQuota) == [expectedAvailableQuota])
+    }
+
+    @Test("A Byte Sequence that decodes in an unknown parameter is read and ignored")
+    func unknownByteSequenceDecodes() throws {
+        let expected = RateLimit([try ServiceLimit(policy: QuotaPolicy.Identifier("day"), availableQuota: 1)])
+
+        let actual = try RateLimit("day;a=1;acme=:YWI=:")
 
         #expect(actual == expected)
     }
@@ -199,6 +220,13 @@ struct RateLimitTests {
         "default;a=1;pk=abc", "default;a=1;pk=\"abc\"", "default;a=1;pk=:YQ=a:", "default;a=1;pk=:Y:", "default;a=1;pk=:YQ===:",
         // A Byte Sequence that doesn't decode fails the parse even in an unknown parameter (RFC 9651 §4.2.7).
         "default;a=1;acme=:YQ=a:",
+        // Or in a value a later value of the same key overrides, as §4.2.3.2 parses every value.
+        "\"day\";a=:YQ=a:;a=1", "day;a=1;pk=:Y:;pk=:YQ==:", "day;a=1;acme=:YQ===:;acme=x",
+        // Or after a String, Display String or Token holding a colon.
+        "day;a=1;b=\"x:\";acme=:YQ=a:", "day;a=1;b=%\"x:\";acme=:Y:", "day;a=1;b=x:y;acme=:Y:",
+        // Or after a Boolean, a Date and a Decimal, or a Display String ending in a backslash,
+        // which a Display String, having no escapes, may.
+        "day;a=1;b=?1;c=@1;d=-1.5;acme=:Y:", "day;a=1;b=%\"x\\\";acme=:Y:",
         // One bad item among good ones.
         "good;a=1, bad;a=-1", "bad;w=5, good;a=1",
     ])

@@ -12,9 +12,8 @@
 // a regular expression transliterated from Appendix C's ABNF (the Byte Sequence's alphabet taken
 // from §4.2.7's step 6); a String is unescaped, a Display String's bytes must be UTF-8, and a Byte
 // Sequence is base64-decoded by hand, at most two `=` at its end, padding synthesized, pad bits
-// ignored; and a parameter given twice keeps its last value, whose Byte Sequence must decode (an
-// earlier one it replaced isn't checked, as the library never sees it). Then draft-ietf-httpapi-ratelimit-
-// headers-12's rules: every member a Token or a String; for RateLimit (§3.1) `a` a non-negative
+// ignored, failing the field when it doesn't decode, in any parameter value; and a parameter given
+// twice keeps its last value. Then draft-ietf-httpapi-ratelimit-headers-12's rules: every member a Token or a String; for RateLimit (§3.1) `a` a non-negative
 // Integer, `w` and `c` too when present and `pk` a Byte Sequence, else the whole field is
 // malformed (§7); for RateLimit-Policy (§2.1) `q` a non-negative Integer, `qu` a String, `w` a
 // positive Integer and `pk` a Byte Sequence, else that item alone is dropped.
@@ -192,13 +191,11 @@ enum Reference {
                 if name.count == piece.count {
                     parameters[String(name)] = .boolean(true)
                 } else {
-                    guard let value = bare(piece.dropFirst(name.count + 1)) else { return nil }
+                    // Every value's Byte Sequence must decode, an overridden one's too.
+                    guard let value = bare(piece.dropFirst(name.count + 1)), value != .byteSequence(nil) else { return nil }
                     parameters[String(name)] = value
                 }
             }
-            // Checked once a key given twice keeps its last value: the package hands over only
-            // that one, so a replaced Byte Sequence's base64 goes unchecked (see Item+RateLimit).
-            guard !parameters.values.contains(.byteSequence(nil)) else { return nil }
             items.append(NaiveItem(bare: item, parameters: parameters))
         }
         return items
