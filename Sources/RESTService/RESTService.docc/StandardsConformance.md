@@ -80,10 +80,10 @@ with the Missing (untested) rows counted as Missing:
 | RFC 5322 | 7 | 17 | 0 | 0 |
 | RFC 8288 | 37 | 14 | 2 | 0 |
 | RFC 9457 | 15 | 15 | 0 | 0 |
-| RFC 8259 | 31 | 0 | 12 | 0 |
+| RFC 8259 | 37 | 0 | 6 | 0 |
 | RFC 9651 | 174 | 39 | 48 | 2 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 734 | 960 | 148 | 11 |
+| Total | 740 | 960 | 142 | 11 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -3812,24 +3812,24 @@ test pins the bytes the client sends.
 | `number = [ minus ] int [ frac ] [ exp ]` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written"; `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
 | `decimal-point = %x2E` | ABNF | Implemented | `404.0`. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
 | `digit1-9 = %x31-39` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
-| `e = %x65 / %x45` | ABNF | Missing (untested) | Only a lowercase `e` is parsed by a test (`4.04e2`, `1e400`); no test reads an exponent written with `E`. REST-130 |
-| `exp = e [ minus / plus ] 1*DIGIT` | ABNF | Missing (untested) | Only an unsigned exponent is parsed by a test; none reads `e+2` or `e-2`. REST-130 |
+| `e = %x65 / %x45` | ABNF | Implemented | Both cases are read: `4.04e2` and `4.04E2` give 404. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
+| `exp = e [ minus / plus ] 1*DIGIT` | ABNF | Implemented | Unsigned, `+` and `-` exponents are read: `4.04e2`, `4.04e+2` and `40400e-2` give 404. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
 | `frac = decimal-point 1*DIGIT` | ABNF | Implemented | `404.0` and `404.5`. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written"; `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
 | `int = zero / ( digit1-9 *DIGIT )` | ABNF | Implemented | `0` and `404`. `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
 | `minus = %x2D` | ABNF | Implemented | `-404`. `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
-| `plus = %x2B` | ABNF | Missing (untested) | A `+` appears only in an exponent, and no test reads one. REST-130 |
+| `plus = %x2B` | ABNF | Implemented | A `+` in an exponent is read: `4.04e+2` and `4.04E+2` give 404. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written" |
 | `zero = %x30` | ABNF | Implemented | `0`. `ProblemDetailsTests.swift`: "A status outside 100 through 599, or not a whole number, is ignored" |
 
 ### §7 Strings
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "All Unicode characters may be placed within the quotation marks, except for the characters that MUST be escaped: quotation mark, reverse solidus, and the control characters (U+0000 through U+001F)." | MUST | Missing (untested) | Escaped quotation marks, reverse solidi and line feeds are read, but no test pins that the client's `JSONEncoder` escapes them in a body it sends. `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included". REST-131 |
-| `string = quotation-mark *char quotation-mark` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says"; `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included" |
-| `char = unescaped / escape ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / %x75 4HEXDIG )` | ABNF | Missing (untested) | Tests read `\"`, `\\`, `\/` and `\n`; none reads `\b`, `\f`, `\r`, `\t` or a `\u` escape. The test named for a surrogate pair writes its emoji unescaped, as UTF-8, not as `😀`. REST-130 |
-| `escape = %x5C` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included" |
-| `quotation-mark = %x22` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included" |
-| `unescaped = %x20-21 / %x23-5B / %x5D-10FFFF` | ABNF | Implemented | Characters beyond ASCII, a supplementary-plane one included, are read unescaped. `ProblemDetailsTests.swift`: "Escapes in strings decode, a surrogate pair included"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
+| "All Unicode characters may be placed within the quotation marks, except for the characters that MUST be escaped: quotation mark, reverse solidus, and the control characters (U+0000 through U+001F)." | MUST | Missing (untested) | Escaped quotation marks, reverse solidi and line feeds are read, but no test pins that the client's `JSONEncoder` escapes them in a body it sends. `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included". REST-131 |
+| `string = quotation-mark *char quotation-mark` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says"; `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included" |
+| `char = unescaped / escape ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / %x75 4HEXDIG )` | ABNF | Implemented | Every escape is read: `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, and `\u` with upper- or lowercase hexadecimal digits, a surrogate pair among them; unescaped UTF-8 is read as written. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included"; `ProblemDetailsTests.swift`: "Unescaped UTF-8 beyond ASCII decodes as written" |
+| `escape = %x5C` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included" |
+| `quotation-mark = %x22` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included" |
+| `unescaped = %x20-21 / %x23-5B / %x5D-10FFFF` | ABNF | Implemented | Characters beyond ASCII, a supplementary-plane one included, are read unescaped. `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
 
 ### §8.1 Character Encoding
 
@@ -3837,13 +3837,13 @@ test pins the bytes the client sends.
 |---|---|---|---|
 | "JSON text exchanged between systems that are not part of a closed ecosystem MUST be encoded using UTF-8 [RFC3629]." | MUST | Missing (untested) | `JSONEncoder` writes UTF-8, but no test pins the bytes of a body holding a character beyond ASCII; the body tests compare the bytes sent with the encoder's own output. REST-131 |
 | "Implementations MUST NOT add a byte order mark (U+FEFF) to the beginning of a networked-transmitted JSON text." | MUST NOT | Missing (untested) | No test pins that an encoded body starts with its value rather than a byte order mark; the body tests compare the bytes sent with the encoder's own output. REST-131 |
-| "In the interests of interoperability, implementations that parse JSON texts MAY ignore the presence of a byte order mark rather than treating it as an error." | MAY | Missing (untested) | Either way is within the clause, but no test pins which way Foundation's `JSONDecoder` goes for a body starting with one. REST-130 |
+| "In the interests of interoperability, implementations that parse JSON texts MAY ignore the presence of a byte order mark rather than treating it as an error." | MAY | Implemented | Foundation's decoder ignores a leading byte order mark, on macOS and Linux alike, so a body led by `EF BB BF` decodes as the body without it. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "A body led by a UTF-8 byte order mark decodes as the body without it (RFC 8259 §8.1)" |
 
 ### §9 Parsers
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "A JSON parser MUST accept all texts that conform to the JSON grammar." | MUST | Missing (untested) | Foundation's `JSONDecoder` reads every construction the tests send, but the `e`, `exp`, `plus` and `char` rows list the ones no test sends. `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says". REST-130 |
+| "A JSON parser MUST accept all texts that conform to the JSON grammar." | MUST | Implemented | Every number form and escape of the grammar is read, a leading byte order mark too, on macOS and Linux. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "A status that is a whole JSON number from 100 through 599 is read, however it is written"; `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included"; `ProblemDetailsTests.swift`: "A body led by a UTF-8 byte order mark decodes as the body without it (RFC 8259 §8.1)" |
 | "A JSON parser MAY accept non-JSON forms or extensions." | MAY | Implemented | The non-JSON texts the tests send throw: a bare word, an unterminated object and text after the value. `ProblemDetailsTests.swift`: "A problem+json body that isn't a JSON object throws MalformedProblemDetails"; `DecodeTests.swift`: "A body that isn't JSON throws decodingFailed with DecodingError.dataCorrupted" |
 
 ### §10 Generators

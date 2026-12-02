@@ -222,6 +222,8 @@ struct ProblemDetailsTests {
 
     @Test("A status that is a whole JSON number from 100 through 599 is read, however it is written", arguments: [
         ("100", 100), ("404", 404), ("599", 599), ("404.0", 404), ("4.04e2", 404),
+        // RFC 8259 §6: exp = e [ minus / plus ] 1*DIGIT, e = %x65 / %x45.
+        ("4.04E2", 404), ("4.04e+2", 404), ("4.04E+2", 404), ("40400e-2", 404), ("4040E-1", 404),
     ])
     func statusRead(json: String, expectedCode: Int) throws {
         let url = #URL("https://api.example.com/x")
@@ -330,16 +332,49 @@ struct ProblemDetailsTests {
         #expect(actual.status == nil)
     }
 
-    @Test("Escapes in strings decode, a surrogate pair included")
+    // RFC 8259 §7: char = unescaped / escape ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 /
+    // %x74 / %x75 4HEXDIG ), and a character outside the Basic Multilingual Plane is "a 12-character
+    // sequence, encoding the UTF-16 surrogate pair".
+    @Test("Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included")
     func escapedStrings() throws {
         let url = #URL("https://api.example.com/x")
         let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
-        let data = Data(#"{"title":"\"Café\" 😀\n","detail":"a\/b\\c"}"#.utf8)
+        let data = Data(#"{"title":"\"Café\" 😀\n","detail":"a\/b\\c\b\f\r\tA"}"#.utf8)
+        let expectedTitle: String = "\"Café\" 😀\n"
+        let expectedDetail: String = "a/b\\c\u{08}\u{0C}\r\tA"
 
         let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
 
-        #expect(actual.title == "\"Café\" 😀\n")
-        #expect(actual.detail == #"a/b\c"#)
+        #expect(actual.title == expectedTitle)
+        #expect(actual.detail == expectedDetail)
+    }
+
+    @Test("Unescaped UTF-8 beyond ASCII decodes as written")
+    func unescapedNonASCII() throws {
+        let url = #URL("https://api.example.com/x")
+        let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
+        let data = Data(#"{"title":"Café 😀"}"#.utf8)
+        let expected: String = "Café 😀"
+
+        let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
+
+        #expect(actual.title == expected)
+    }
+
+    // RFC 8259 §8.1: "implementations that parse JSON texts MAY ignore the presence of a byte order
+    // mark rather than treating it as an error." Foundation's decoder ignores one on macOS and Linux.
+    @Test("A body led by a UTF-8 byte order mark decodes as the body without it (RFC 8259 §8.1)")
+    func byteOrderMarkIsIgnored() throws {
+        let url = #URL("https://api.example.com/x")
+        let response = HTTPResponse(status: .badRequest, headerFields: [.contentType: "application/problem+json"])
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data(#"{"title":"Out of credit","status":400}"#.utf8)
+        let expectedTitle: String = "Out of credit"
+        let expectedStatus = HTTPResponse.Status.badRequest
+
+        let actual = try #require(try ProblemDetails(data: data, response: response, context: url))
+
+        #expect(actual.title == expectedTitle)
+        #expect(actual.status == expectedStatus)
     }
 
     // MARK: Content-Type
