@@ -93,11 +93,13 @@ struct ContentNegotiationLinearTimeTests {
         #expect(actual < maximumRatio, "Ratio \(actual): 16 KB took \(fastest), 256 KB took \(largerFastest)")
     }
 
-    @Test("Accept-Encoding of 256 KB of weighted codings parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Accept-Encoding of 256 KB of weighted codings parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func weightedCodingsDuration() throws {
-        // About 40 ms in release and 400 ms in debug, where swift-parsing's generics aren't
-        // specialized; a thrown failure per element takes seconds on Linux. The fastest of several
-        // runs keeps a busy machine from failing it.
+        // About 40 ms in release; a thrown failure per element takes seconds on Linux. The fastest
+        // of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18
         let element: String = "gzip;q=0.5, "
         let runs: Int = 5
@@ -118,7 +120,10 @@ struct ContentNegotiationLinearTimeTests {
 
     // Each `;` is an empty parameter, so every one runs the parameter loop's lookahead for OWS
     // and `;`; a loop that ended each item on a thrown failure would pay a throw per byte.
-    @Test("Accept of */* and 256 KB of empty parameters parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Accept of */* and 256 KB of empty parameters parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func emptyParametersDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18
@@ -142,7 +147,10 @@ struct ContentNegotiationLinearTimeTests {
 
     // Every parameter value is a token and every weight starts with `1`, the cases a quoted-string
     // or a `0` tried first would fail on, once per parameter.
-    @Test("Accept of 256 KB of media ranges with token-valued parameters parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Accept of 256 KB of media ranges with token-valued parameters parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func tokenParametersDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18
@@ -167,7 +175,10 @@ struct ContentNegotiationLinearTimeTests {
 
     // One media range with tens of thousands of distinct token-valued parameters, so the loop
     // and the check for repeated names both run once per parameter.
-    @Test("Accept of one media range with 256 KB of token-valued parameters parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Accept of one media range with 256 KB of token-valued parameters parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func manyParametersDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18
@@ -192,7 +203,10 @@ struct ContentNegotiationLinearTimeTests {
 
     // Two-letter ranges with no subtags and no weight: every element ends where neither `-` nor
     // `;` follows, which a `Many` or an `Optionally` would find by a thrown failure.
-    @Test("Accept-Language of 256 KB of two-letter language ranges parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Accept-Language of 256 KB of two-letter language ranges parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func languageRangesDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let runs: Int = 5
@@ -215,7 +229,10 @@ struct ContentNegotiationLinearTimeTests {
 
     // A subtag is read up to eight characters, so a ninth is left unread and fails the field
     // where it stands, rather than the subtag being retried at other lengths.
-    @Test("Accept-Language of 256 KB of language ranges ending in a nine-character subtag throws in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Accept-Language of 256 KB of language ranges ending in a nine-character subtag throws in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func nineCharacterSubtagDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18

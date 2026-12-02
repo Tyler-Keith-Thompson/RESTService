@@ -119,7 +119,10 @@ struct RepresentationMetadataLinearTimeTests {
         #expect(actual < maximumRatio, "Ratio \(actual): 16 KB took \(fastest), 256 KB took \(largerFastest)")
     }
 
-    @Test("Content-Encoding of 256 KB of codings parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Content-Encoding of 256 KB of codings parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func codingsDuration() throws {
         // A thrown failure per element would take seconds on Linux. The fastest of several runs
         // keeps a busy machine from failing it.
@@ -145,7 +148,10 @@ struct RepresentationMetadataLinearTimeTests {
 
     // Two-letter tags with no other subtag: every tag ends where no `-` follows, which a `Many`
     // would find by a thrown failure.
-    @Test("Content-Language of 256 KB of two-letter tags parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Content-Language of 256 KB of two-letter tags parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func languageTagsDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let runs: Int = 5
@@ -168,7 +174,10 @@ struct RepresentationMetadataLinearTimeTests {
 
     // A subtag is read up to eight characters, so a ninth is left unread and fails the field
     // where it stands, rather than the subtag being retried at other lengths.
-    @Test("Content-Language of 256 KB of tags ending in a nine-character subtag throws in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Content-Language of 256 KB of tags ending in a nine-character subtag throws in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func nineCharacterSubtagDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18
@@ -189,7 +198,10 @@ struct RepresentationMetadataLinearTimeTests {
         #expect(actual < maximumDuration, "256 KB took \(actual)")
     }
 
-    @Test("Content-Location of a 256 KB absolute-URI parses in under two seconds")
+    // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics,
+    // so on Linux it takes seconds however the parser is written, while what this bound catches,
+    // a parser that throws per element, shows only in release (`just test-release`).
+    @Test("Content-Location of a 256 KB absolute-URI parses in under two seconds", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func longReferenceDuration() throws {
         // The fastest of several runs keeps a busy machine from failing it.
         let length: Int = 1 << 18
