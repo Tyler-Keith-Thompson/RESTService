@@ -334,6 +334,30 @@ that isn't a media type.
 let formats = try error.response?.headerFields.value(AcceptPatch.self)?.mediaTypes ?? []
 ```
 
+#### Content negotiation
+
+``Accept``, ``AcceptCharset``, ``AcceptEncoding`` and ``AcceptLanguage`` are the preference
+fields of RFC 9110 §12.5. Each holds its preferences in the order they were listed, and each
+preference pairs what it is for with a ``QualityValue``, its weight from 0 (not acceptable) to 1,
+held in thousandths so no weight rounds. An `Accept` preference is for a ``MediaRange``, such as
+`text/*` or `*/*` with its parameters. An `Accept-Language` preference is for a
+``LanguageRange`` such as `en-GB` (RFC 4647 §2.1). The other two are for a charset or a content
+coding, and `*` stands for any other one. A preference with no `q` weighs 1, and its `q` is left
+out when it is sent. An empty `Accept-Encoding` asks for no content coding at all (§12.5.3).
+A value that breaks the grammar, such as `q=1.5` or `q=.5`, throws
+``MalformedContentNegotiation``. Choosing a representation from the preferences is up to the
+caller.
+
+```swift
+let json = try MediaRange(type: "application", subtype: "json")
+let anything = try MediaRange(type: "*", subtype: "*")
+request.headerFields.setValue(try Accept([
+    Accept.Preference(mediaRange: json, quality: QualityValue(thousandths: 1000)),
+    Accept.Preference(mediaRange: anything, quality: QualityValue(thousandths: 100)),
+]))
+let codings = try error.response?.headerFields.value(AcceptEncoding.self)?.preferences ?? []
+```
+
 #### Conditional requests
 
 A response's validators identify the representation it carries. A conditional request sends them
@@ -622,6 +646,18 @@ Container.RESTServiceLogger.register {
 - ``MediaType/Parameter``
 - ``MalformedMediaType``
 - ``AcceptPatch``
+- ``Accept``
+- ``Accept/Preference``
+- ``MediaRange``
+- ``AcceptCharset``
+- ``AcceptCharset/Preference``
+- ``AcceptEncoding``
+- ``AcceptEncoding/Preference``
+- ``AcceptLanguage``
+- ``AcceptLanguage/Preference``
+- ``LanguageRange``
+- ``QualityValue``
+- ``MalformedContentNegotiation``
 - ``CacheControl``
 - ``CacheControl/Directive``
 - ``CacheControl/Extension``

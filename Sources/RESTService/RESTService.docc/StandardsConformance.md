@@ -55,7 +55,7 @@ with the Missing (untested) rows counted as Missing:
 
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
-| RFC 9110 §§2–8 and 10–12 | 134 | 163 | 36 | 2 |
+| RFC 9110 §§2–8 and 10–12 | 148 | 162 | 23 | 2 |
 | RFC 9110 §§9 and 13–15 | 50 | 135 | 25 | 3 |
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 749 | 960 | 135 | 9 |
+| Total | 763 | 959 | 122 | 9 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -807,33 +807,33 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `weight = OWS ";" OWS "q=" qvalue` | ABNF | Missing | No typed value. REST-93 |
-| `qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )` | ABNF | Missing | No typed value. REST-93 |
-| "A sender of qvalue MUST NOT generate more than three digits after the decimal point." | MUST NOT | Missing | No typed qvalue is generated. REST-93 |
+| `weight = OWS ";" OWS "q=" qvalue` | ABNF | Implemented | `HeaderFields/ContentNegotiation/OptionalWeight.swift`, after each element of ``AcceptCharset``, ``AcceptEncoding`` and ``AcceptLanguage``; ``Accept`` reads it among a media range's parameters. `QualityValueTests.swift`: "Optional whitespace around the semicolon is skipped (RFC 9110 §12.4.2's weight)"; `QualityValueTests.swift`: "The q is read in either case (RFC 9110 §12.4.2)"; `QualityValueTests.swift`: "An element with no weight weighs 1000 thousandths (RFC 9110 §12.4.2)"; `QualityValueTests.swift`: "A weight that isn't `;q=` exactly throws MalformedContentNegotiation (RFC 9110 §12.4.2)" |
+| `qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] )` | ABNF | Implemented | ``QualityValue``, held in thousandths. `QualityValueTests.swift`: "A qvalue reads as its weight in thousandths, with up to three decimals and trailing zeros (RFC 9110 §12.4.2)"; `QualityValueTests.swift`: "A q outside the qvalue grammar throws MalformedContentNegotiation (RFC 9110 §12.4.2)"; `QualityValuePropertyTests.swift`: "Any string of qvalue pieces parses exactly when a naive reading of the ABNF accepts it, to the same thousandths" |
+| "A sender of qvalue MUST NOT generate more than three digits after the decimal point." | MUST NOT | Implemented | ``QualityValue`` holds whole thousandths, and is written with at most three decimals. `QualityValueTests.swift`: "A weight is sent with at most three decimals and no trailing zero, and left out at 1 (RFC 9110 §12.4.2)"; `QualityValuePropertyTests.swift`: "Any weight from 0 through 1000 thousandths serializes and parses back to itself" |
 
 ### §12.5.1 Accept
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Accept = #( media-range [ weight ] )` | ABNF | Missing | No typed value. REST-93 |
-| `media-range = ( "*/*" / ( type "/" "*" ) / ( type "/" subtype ) ) parameters` | ABNF | Missing | No typed value. REST-93 |
-| "Senders using weights SHOULD send "q" last (after all media-range parameters)." | SHOULD | Missing | No typed Accept value is generated. REST-93 |
-| "Recipients SHOULD process any parameter named "q" as weight, regardless of parameter ordering." | SHOULD | Not applicable | Origin server only. |
+| `Accept = #( media-range [ weight ] )` | ABNF | Implemented | ``Accept``, in RFC 9110 §5.6.1.2's recipient list form. Beyond the bare ABNF, it refuses a `q` that isn't a qvalue (`text/html;q=high`) or is given twice, as §12.5.1 has a recipient "process any parameter named "q" as weight", and a repeated parameter name, an error under RFC 6838 §4.3. `AcceptTests.swift`: "RFC 9110 §12.5.1's examples parse to their media ranges and weights, in order"; `AcceptTests.swift`: "An empty value, or one of empty elements, is no preferences (RFC 9110 §5.6.1)"; `AcceptTests.swift`: "A value that isn't a list of media ranges throws MalformedContentNegotiation"; `AcceptPropertyTests.swift`: "Any list of media ranges and weights serializes and parses back to itself, part for part" |
+| `media-range = ( "*/*" / ( type "/" "*" ) / ( type "/" subtype ) ) parameters` | ABNF | Implemented | ``MediaRange``. The bare ABNF's `parameters` accepts `text/html;q=high` and a name given twice; both are refused, as RFC 9110 §12.5.1 reads any `q` as the weight, which is a qvalue, and RFC 6838 §4.3 makes a repeated parameter an error. `AcceptTests.swift`: "Every `*` form reads as a type or subtype of `*` (RFC 9110 §12.5.1)"; `AcceptTests.swift`: "A parameter given twice throws MalformedContentNegotiation (RFC 6838 §4.3)"; `AcceptTests.swift`: "A q whose value isn't a qvalue throws MalformedContentNegotiation rather than reading as a parameter, as RFC 9110 §12.5.1 has any q read as the weight"; `AcceptTests.swift`: "A q given twice, in any case, throws MalformedContentNegotiation"; `AcceptPropertyTests.swift`: "Any list of media ranges and weights, spelled any way RFC 9110 allows, parses to the same preferences" |
+| "Senders using weights SHOULD send "q" last (after all media-range parameters)." | SHOULD | Implemented | ``Accept/fieldValue`` writes the weight after the parameters, and a ``MediaRange`` can't hold a parameter named `q`. `AcceptTests.swift`: "The value is sent with each q after its media range's parameters and left out at 1 (RFC 9110 §12.5.1)"; `AcceptTests.swift`: "Building a media range with a parameter named q, in any case, throws MalformedContentNegotiation" |
+| "Recipients SHOULD process any parameter named "q" as weight, regardless of parameter ordering." | SHOULD | Implemented | The client reads an `Accept` a server sends in a response with ``Accept``, which takes a `q` in any case and position as the weight. `AcceptTests.swift`: "Media type parameters are kept, the q among them read as the weight wherever it sits (RFC 9110 §12.5.1)"; `AcceptTests.swift`: "A q given twice, in any case, throws MalformedContentNegotiation" |
 
 ### §12.5.2 Accept-Charset
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Accept-Charset = #( ( token / "*" ) [ weight ] )` | ABNF | Missing | No typed value. REST-93 |
-| "A user agent MAY associate a quality value with each charset to indicate the user's relative preference for that charset, as defined in Section 12.4.2." | MAY | Missing | No typed Accept-Charset value. REST-93 |
+| `Accept-Charset = #( ( token / "*" ) [ weight ] )` | ABNF | Implemented | ``AcceptCharset``, in RFC 9110 §5.6.1.2's recipient list form. `AcceptCharsetTests.swift`: "RFC 9110 §12.5.2's example parses to its charsets and weights, in order"; `AcceptCharsetTests.swift`: "`*`, alone or beside named charsets, is a charset like any other (RFC 9110 §12.5.2)"; `AcceptCharsetTests.swift`: "An element that isn't a token, or a malformed weight, throws MalformedContentNegotiation"; `AcceptCharsetPropertyTests.swift`: "Any list of charsets and weights serializes and parses back to itself" |
+| "A user agent MAY associate a quality value with each charset to indicate the user's relative preference for that charset, as defined in Section 12.4.2." | MAY | Implemented | The client sends no Accept-Charset of its own; a caller sends one with a ``QualityValue`` on each ``AcceptCharset/Preference``. `AcceptCharsetTests.swift`: "The value is sent as its preferences in order, joined by a comma and a space, q left out at 1; empty for none" |
 
 ### §12.5.3 Accept-Encoding
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Accept-Encoding = #( codings [ weight ] )` | ABNF | Missing | No typed value. REST-93 |
-| `codings = content-coding / "identity" / "*"` | ABNF | Missing | No typed value. REST-93 |
-| "Each codings value MAY be given an associated quality value (weight) representing the preference for that encoding, as defined in Section 12.4.2." | MAY | Missing | No typed Accept-Encoding value. REST-93 |
+| `Accept-Encoding = #( codings [ weight ] )` | ABNF | Implemented | ``AcceptEncoding``, in RFC 9110 §5.6.1.2's recipient list form, an empty value read as no preferences. `AcceptEncodingTests.swift`: "RFC 9110 §12.5.3's examples parse to their codings and weights, in order"; `AcceptEncodingTests.swift`: "An empty value, RFC 9110 §12.5.3's `Accept-Encoding:` example, is no preferences: no content coding wanted"; `AcceptEncodingTests.swift`: "An element that isn't a token, or two codings with no comma between them, throws MalformedContentNegotiation"; `AcceptEncodingPropertyTests.swift`: "Any list of codings and weights serializes and parses back to itself" |
+| `codings = content-coding / "identity" / "*"` | ABNF | Implemented | ``AcceptEncoding/Preference/coding``. `AcceptEncodingTests.swift`: "`*` and `identity` are codings like any other (RFC 9110 §12.5.3)"; `AcceptEncodingTests.swift`: "Codings compare case-insensitively (RFC 9110 §8.4.1), weights exactly, and order matters" |
+| "Each codings value MAY be given an associated quality value (weight) representing the preference for that encoding, as defined in Section 12.4.2." | MAY | Implemented | Each ``AcceptEncoding/Preference`` carries a ``QualityValue``, read and sent. `AcceptEncodingTests.swift`: "The value is sent as its preferences in order, joined by a comma and a space, q left out at 1" |
 | "If a non-empty Accept-Encoding header field is present in a request and none of the available representations for the response have a content coding that is listed as acceptable, the origin server SHOULD send a response without any content coding unless the identity coding is indicated as unacceptable." | SHOULD | Not applicable | Origin server only. |
 | "In order to avoid confusion with issues related to media types, servers that fail a request with a 415 status for reasons unrelated to content codings MUST NOT include the Accept-Encoding header field." | MUST NOT | Not applicable | Server-only. |
 
@@ -841,8 +841,8 @@ negotiation (§12). Methods (§9), conditional requests (§13), range requests (
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Accept-Language = #( language-range [ weight ] )` | ABNF | Missing | No typed value. REST-93 |
-| `language-range = <language-range, see [RFC4647], Section 2.1>` | ABNF | Missing | No typed value. REST-93 |
+| `Accept-Language = #( language-range [ weight ] )` | ABNF | Implemented | ``AcceptLanguage``, in RFC 9110 §5.6.1.2's recipient list form. `AcceptLanguageTests.swift`: "RFC 9110 §12.5.4's example parses to its language ranges and weights, in order"; `AcceptLanguageTests.swift`: "An empty value, or one of empty elements, is no preferences (RFC 9110 §5.6.1)"; `AcceptLanguagePropertyTests.swift`: "Any list of language ranges and weights serializes and parses back to itself" |
+| `language-range = <language-range, see [RFC4647], Section 2.1>` | ABNF | Implemented | ``LanguageRange``, a basic language range. `AcceptLanguageTests.swift`: "A basic language range reads as its subtags, as written (RFC 4647 §2.1)"; `AcceptLanguageTests.swift`: "An element that isn't a basic language range throws MalformedContentNegotiation (RFC 4647 §2.1)"; `AcceptLanguageTests.swift`: "Building a language range from subtags RFC 4647 §2.1 doesn't allow throws MalformedContentNegotiation" |
 | "A user agent that does not provide such control to the user MUST NOT send an Accept-Language header field." | MUST NOT | Implemented | The client adds no Accept-Language of its own. URLSession adds one from the system's language settings, which the user controls (N3). ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
 
 ### §12.5.5 Vary

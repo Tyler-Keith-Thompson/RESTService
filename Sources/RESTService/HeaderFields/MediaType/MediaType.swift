@@ -167,7 +167,7 @@ extension MediaType {
 
 extension [MediaType.Parameter] {
     /// Whether no two parameters have the same name, compared case-insensitively.
-    fileprivate var hasDistinctNames: Bool {
+    var hasDistinctNames: Bool {
         Set(map(\.name.asciiLowercased)).count == count
     }
 }
