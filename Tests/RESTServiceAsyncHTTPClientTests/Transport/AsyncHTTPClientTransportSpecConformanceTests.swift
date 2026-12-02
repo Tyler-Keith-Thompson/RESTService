@@ -1,7 +1,8 @@
 // RFC 9110 rules the client leaves to swift-http-types and AsyncHTTPClient, pinned over the
 // AsyncHTTPClient transport against an HTTP1TestServer: a field value never goes out holding CR,
 // LF or NUL, nor reaches the caller holding one (§5.5), interim 1xx responses before the final
-// one are read and passed over (§15.2), a request URL's userinfo is never sent (§4.2.4), and a
+// one are read and passed over (§15.2), a redirect cycle ends in a transport failure after a
+// bounded number of requests (§15.4), a request URL's userinfo is never sent (§4.2.4), and a
 // target URI of 8000 octets is sent and answered (§4.1).
 //
 // The server reads each request head with NIO's HTTP/1.1 parser, so a test sees the request line's
@@ -182,6 +183,104 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                     #expect(actual.response.headerFields[link] == nil)
                     #expect(actual.response.headerFields[interim] == nil)
                     #expect(actual.body == expectedBody)
+                }
+            }
+        }
+    }
+
+    // RFC 9110 §15.4: "A client SHOULD detect and intervene in cyclical redirections (i.e.,
+    // "infinite" redirection loops)." AsyncHTTPClient's default redirect configuration follows at
+    // most 5 redirects and refuses a cycle: it keeps every URL the request visited and throws
+    // `redirectCycleDetected` before it sends a request to one of them again (RedirectState.swift
+    // in AsyncHTTPClient 1.37.1), so a cycle of n URLs ends after n requests. A client configured
+    // to allow cycles still stops at its limit with `redirectLimitReached`. The transport reads
+    // either as TransportFailure.other. Each redirect carries `Connection: close`, so the next
+    // request comes on a connection the test accepts; were one more request sent, nothing would
+    // answer it, and the test would fail on its time limit.
+    @Test("A redirect cycle is detected: the request at each URL of the cycle is sent once, then transportFailed(.other) (RFC 9110 §15.4)", arguments: [
+        ["/a", "/b"],
+        ["/a", "/b", "/c"],
+    ], [false, true])
+    func redirectCycleDetected(cycle: [String], streamed: Bool) async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                    let requested = try #require(cycle.first)
+                    let url = try #require(server.url(requested))
+                    let expected = TransportFailure.other
+                    let expectedTargets = cycle
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    Container.RESTService.useProduction()
+                    Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                    let sut = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+
+                    let sending = Task {
+                        if streamed {
+                            _ = try await sut.streamRequest(url) { $0.response.status }.execute()
+                        } else {
+                            _ = try await sut.get(url).execute()
+                        }
+                    }
+                    var actualTargets: [String] = []
+                    for index in cycle.indices {
+                        let connection = try await server.accept()
+                        actualTargets.append(try await connection.receiveRequest().head.uri)
+                        let location = cycle[(index + 1) % cycle.count]
+                        try await connection.respond(status: .found, headers: ["Location": location, "Connection": "close"])
+                    }
+
+                    func awaitAnswer() async throws {
+                        try await sending.value
+                    }
+                    let actual = await #expect(throws: RESTServiceError.self) { try await awaitAnswer() }
+
+                    let actualFailure: TransportFailure? = if case .transportFailed(let failure, _) = actual { failure } else { nil }
+                    #expect(actualFailure == expected)
+                    #expect(actualTargets == expectedTargets)
+                }
+            }
+        }
+    }
+
+    @Test("A client configured to allow redirect cycles still stops at its redirect limit, with transportFailed(.other) (RFC 9110 §15.4)", arguments: [false, true])
+    func redirectCycleStopsAtLimit(streamed: Bool) async throws {
+        var configuration = HTTPClient.Configuration()
+        configuration.redirectConfiguration = .follow(max: 3, allowCycles: true)
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: configuration) { httpClient in
+                    let url = try #require(server.url("/a"))
+                    let expected = TransportFailure.other
+                    let expectedTargets: [String] = ["/a", "/b", "/a", "/b"]
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    Container.RESTService.useProduction()
+                    Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                    let sut = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+
+                    let sending = Task {
+                        if streamed {
+                            _ = try await sut.streamRequest(url) { $0.response.status }.execute()
+                        } else {
+                            _ = try await sut.get(url).execute()
+                        }
+                    }
+                    var actualTargets: [String] = []
+                    for _ in expectedTargets {
+                        let connection = try await server.accept()
+                        let target = try await connection.receiveRequest().head.uri
+                        actualTargets.append(target)
+                        let location = target == "/a" ? "/b" : "/a"
+                        try await connection.respond(status: .found, headers: ["Location": location, "Connection": "close"])
+                    }
+
+                    func awaitAnswer() async throws {
+                        try await sending.value
+                    }
+                    let actual = await #expect(throws: RESTServiceError.self) { try await awaitAnswer() }
+
+                    let actualFailure: TransportFailure? = if case .transportFailed(let failure, _) = actual { failure } else { nil }
+                    #expect(actualFailure == expected)
+                    #expect(actualTargets == expectedTargets)
                 }
             }
         }

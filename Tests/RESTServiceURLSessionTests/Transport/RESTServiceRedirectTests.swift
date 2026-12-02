@@ -544,6 +544,47 @@ struct RESTServiceRedirectTests {
         }
     }
 
+    // RFC 9110 §15.4: "A client SHOULD detect and intervene in cyclical redirections (i.e.,
+    // "infinite" redirection loops)." URLSession does it by a limit, not by spotting a URL seen
+    // before: Apple's URLSession, given the redirects a protocol reports (observed on macOS 27),
+    // and swift-corelibs-foundation 6.4.3's HTTP protocol (HTTPURLProtocol.swift:458-470, a limit
+    // that "mirrors Darwin", which the stub follows on Linux) both fail a task that would follow
+    // its 21st redirect with URLError(.httpTooManyRedirects), so a cycle of any length ends after
+    // 21 requests. The limit holds with the client's RedirectDelegate deciding each redirect, as
+    // it does for the streamed path too. The transport reads the error as
+    // TransportFailure.other.
+    @Test("A redirect cycle ends after 21 requests with transportFailed(.other), buffered or streamed (RFC 9110 §15.4)", arguments: [
+        [#URL("https://api.example.com/a"), #URL("https://api.example.com/b")],
+        [#URL("https://api.example.com/a"), #URL("https://api.example.com/b"), #URL("https://api.example.com/c")],
+    ], [false, true])
+    func redirectCycleEnds(cycle: [URL], streamed: Bool) async throws {
+        try await withTestContainer {
+            let expected = TransportFailure.other
+            let expectedRequestCount: Int = 21
+            let session = URLSession.stubbed(cycle.indices.map { index in
+                NetworkStub(cycle[index], redirect: .found, to: cycle[(index + 1) % cycle.count])
+            })
+            Container.RESTServiceURLSessionTransport.useProduction()
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+            let requested = try #require(cycle.first)
+
+            func send() async throws {
+                if streamed {
+                    _ = try await sut.streamRequest(requested) { $0.response.status }.execute()
+                } else {
+                    _ = try await sut.get(requested).execute()
+                }
+            }
+            let actual = await #expect(throws: RESTServiceError.self) { try await send() }
+
+            let actualFailure: TransportFailure? = if case .transportFailed(let failure, _) = actual { failure } else { nil }
+            #expect(actualFailure == expected)
+            #expect(session.receivedRequests.count == expectedRequestCount)
+        }
+    }
+
     @Test("A session delegate's redirect policy still decides, on the request with the fields removed")
     func sessionDelegateDecidesRedirect() async throws {
         try await withTestContainer {

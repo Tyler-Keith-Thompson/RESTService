@@ -93,7 +93,9 @@ public struct NetworkStub: Sendable {
     /// redirected request answers it, and a session delegate that refuses the redirect gets the
     /// redirect as the answer. So does a task delegate that asks the session's delegate, as the
     /// client's does; on Apple platforms, a task delegate that refuses without asking it gets no
-    /// answer.
+    /// answer. A chain that would follow its 21st redirect fails with
+    /// `URLError(.httpTooManyRedirects)` after 21 requests, as URLSession's own redirect limit
+    /// ends one on Apple platforms and Linux alike.
     ///
     /// - Parameters:
     ///   - url: The URL a request must have to match, compared exactly.

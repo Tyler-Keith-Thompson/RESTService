@@ -27,6 +27,14 @@ final class StubURLProtocol<Key>: URLProtocol {
     // and stopLoading synchronously, and may call them from different threads.
     private let held = Mutex<Task<Void, Never>?>(nil)
 
+    #if !canImport(Darwin)
+    // How many redirects this instance has followed. On Linux one instance loads a task's whole
+    // redirect chain, as `redirect` notes, so this counts the task's, as
+    // swift-corelibs-foundation's HTTP protocol counts its own. Behind a Mutex because the
+    // delegate answers on any thread.
+    fileprivate let redirectCount = Mutex(0)
+    #endif
+
     override func startLoading() {
         guard let client else { return }
         load(request, client: client)
@@ -203,7 +211,20 @@ extension StubURLProtocol {
     // does (HTTPURLProtocol.swift:472-501, 704-714): it asks `task.delegate` (the task's own,
     // else the session's), and loads the request the delegate returns as it is, or the request
     // unchanged when there is no delegate; a refused redirect is the answer.
+    //
+    // That protocol also ends a chain that would follow its 21st redirect with
+    // NSURLErrorHTTPTooManyRedirects, before asking the delegate (HTTPURLProtocol.swift:458-470:
+    // "This value mirrors Darwin"), so this one does too, and a redirect cycle ends as it would
+    // over the network.
     fileprivate func redirect(_ client: any URLProtocolClient, with response: HTTPURLResponse, to redirected: URLRequest) {
+        let redirects = redirectCount.withLock { count in
+            count += 1
+            return count
+        }
+        guard redirects <= 20 else {
+            client.urlProtocol(self, didFailWithError: URLError(.httpTooManyRedirects))
+            return
+        }
         guard let task, let delegate = task.delegate, let session = StubRegistry.session(ObjectIdentifier(Self.self)) else {
             load(redirected, client: client)
             return
