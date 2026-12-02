@@ -80,10 +80,10 @@ with the Missing (untested) rows counted as Missing:
 | RFC 5322 | 7 | 17 | 0 | 0 |
 | RFC 8288 | 37 | 14 | 2 | 0 |
 | RFC 9457 | 15 | 15 | 0 | 0 |
-| RFC 8259 | 37 | 0 | 6 | 0 |
+| RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 174 | 39 | 48 | 2 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 740 | 960 | 142 | 11 |
+| Total | 746 | 960 | 136 | 11 |
 
 ## RFC 9110 §§2–8 and 10–12
 
@@ -3784,7 +3784,7 @@ test pins the bytes the client sends.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "A JSON value MUST be an object, array, number, or string, or one of the following three literal names:" `false`, `null`, `true` | MUST | Implemented | A body holding anything else throws, and the client's encoded bodies decode back as JSON. `ProblemDetailsTests.swift`: "A problem+json body that isn't a JSON object throws MalformedProblemDetails"; `DecodeTests.swift`: "A body that isn't JSON throws decodingFailed with DecodingError.dataCorrupted"; `DecodingAndEncodingContentExamplesTests.swift`: "create posts the user as JSON, labeled application/json, and decodes the server's answer" |
-| "The literal names MUST be lowercase." | MUST | Missing (untested) | Lowercase literals are read, but no test pins that the client's `JSONEncoder` writes `true`, `false` and `null` in lowercase; whether `True` is read is Foundation's choice, which §9 allows either way. `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read". REST-131 |
+| "The literal names MUST be lowercase." | MUST | Implemented | A body the client sends writes `true`, `false` and `null` in lowercase; a body it reads takes lowercase literals. RESTServiceContent's `JSONEncoder` conformance to `ContentEncoder`. `EncodedBodyTests.swift`: "A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)"; `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read" |
 | `value = false / null / true / object / array / number / string` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
 | `false = %x66.61.6c.73.65` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
 | `null = %x6e.75.6c.6c` | ABNF | Implemented | `ProblemDetailsTests.swift`: "A member whose JSON value has the wrong type is ignored, the rest read" |
@@ -3794,7 +3794,7 @@ test pins the bytes the client sends.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "The names within an object SHOULD be unique." | SHOULD | Missing (untested) | A name given twice in a body the client reads is read from its first member, but no test pins that the client's `JSONEncoder` writes each name once. `ProblemDetailsTests.swift`: "A name given twice is read from its first member". REST-131 |
+| "The names within an object SHOULD be unique." | SHOULD | Implemented | A body the client sends names each member once, as a keyed container writes it; a body it reads with a name given twice takes the first member. RESTServiceContent's `JSONEncoder` conformance to `ContentEncoder`. `EncodedBodyTests.swift`: "A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)"; `ProblemDetailsTests.swift`: "A name given twice is read from its first member" |
 | `object = begin-object [ member *( value-separator member ) ] end-object` | ABNF | Implemented | `ProblemDetailsTests.swift`: "An empty object has the type about:blank and no other member"; `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
 | `member = string name-separator value` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says" |
 
@@ -3824,7 +3824,7 @@ test pins the bytes the client sends.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "All Unicode characters may be placed within the quotation marks, except for the characters that MUST be escaped: quotation mark, reverse solidus, and the control characters (U+0000 through U+001F)." | MUST | Missing (untested) | Escaped quotation marks, reverse solidi and line feeds are read, but no test pins that the client's `JSONEncoder` escapes them in a body it sends. `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included". REST-131 |
+| "All Unicode characters may be placed within the quotation marks, except for the characters that MUST be escaped: quotation mark, reverse solidus, and the control characters (U+0000 through U+001F)." | MUST | Implemented | Every escape is read, and a body the client sends escapes the quotation mark, the reverse solidus and each control character, as `\u0001` and `\u001f` or as `\n` and `\t`. `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included". `EncodedBodyTests.swift`: "A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)" |
 | `string = quotation-mark *char quotation-mark` | ABNF | Implemented | `ProblemDetailsPropertyTests.swift`: "Any set of members, of the right type or not, reads as the naive reference says"; `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included" |
 | `char = unescaped / escape ( %x22 / %x5C / %x2F / %x62 / %x66 / %x6E / %x72 / %x74 / %x75 4HEXDIG )` | ABNF | Implemented | Every escape is read: `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, and `\u` with upper- or lowercase hexadecimal digits, a surrogate pair among them; unescaped UTF-8 is read as written. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included"; `ProblemDetailsTests.swift`: "Unescaped UTF-8 beyond ASCII decodes as written" |
 | `escape = %x5C` | ABNF | Implemented | `ProblemDetailsTests.swift`: "Every RFC 8259 §7 escape decodes, \\u in either case and a surrogate pair included" |
@@ -3835,8 +3835,8 @@ test pins the bytes the client sends.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "JSON text exchanged between systems that are not part of a closed ecosystem MUST be encoded using UTF-8 [RFC3629]." | MUST | Missing (untested) | `JSONEncoder` writes UTF-8, but no test pins the bytes of a body holding a character beyond ASCII; the body tests compare the bytes sent with the encoder's own output. REST-131 |
-| "Implementations MUST NOT add a byte order mark (U+FEFF) to the beginning of a networked-transmitted JSON text." | MUST NOT | Missing (untested) | No test pins that an encoded body starts with its value rather than a byte order mark; the body tests compare the bytes sent with the encoder's own output. REST-131 |
+| "JSON text exchanged between systems that are not part of a closed ecosystem MUST be encoded using UTF-8 [RFC3629]." | MUST | Implemented | A body the client sends is UTF-8, `é` and `😀` among its bytes as their UTF-8 encodings. RESTServiceContent's `JSONEncoder` conformance to `ContentEncoder`. `EncodedBodyTests.swift`: "A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)" |
+| "Implementations MUST NOT add a byte order mark (U+FEFF) to the beginning of a networked-transmitted JSON text." | MUST NOT | Implemented | A body the client sends starts with its value, never `EF BB BF`. RESTServiceContent's `JSONEncoder` conformance to `ContentEncoder`. `EncodedBodyTests.swift`: "A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)" |
 | "In the interests of interoperability, implementations that parse JSON texts MAY ignore the presence of a byte order mark rather than treating it as an error." | MAY | Implemented | Foundation's decoder ignores a leading byte order mark, on macOS and Linux alike, so a body led by `EF BB BF` decodes as the body without it. ``ProblemDetails/init(data:response:context:)``. `ProblemDetailsTests.swift`: "A body led by a UTF-8 byte order mark decodes as the body without it (RFC 8259 §8.1)" |
 
 ### §9 Parsers
@@ -3850,7 +3850,7 @@ test pins the bytes the client sends.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "The resulting text MUST strictly conform to the JSON grammar." | MUST | Missing (untested) | A NaN throws rather than being written, and an encoded body decodes back with `JSONDecoder`, but that parser is lenient (§9), so no test pins that the bytes the client sends are strict JSON. `EncodedBodyTests.swift`: "A body that doesn't encode throws the encoder's EncodingError and sends nothing"; `DecodingAndEncodingContentExamplesTests.swift`: "create posts the user as JSON, labeled application/json, and decodes the server's answer". REST-131 |
+| "The resulting text MUST strictly conform to the JSON grammar." | MUST | Implemented | A NaN throws rather than being written, and an encoded body decodes back with `JSONDecoder`; a body the client sends is pinned byte for byte as strict JSON. `EncodedBodyTests.swift`: "A body that doesn't encode throws the encoder's EncodingError and sends nothing"; `DecodingAndEncodingContentExamplesTests.swift`: "create posts the user as JSON, labeled application/json, and decodes the server's answer". `EncodedBodyTests.swift`: "A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)" |
 
 ### §11 IANA Considerations
 

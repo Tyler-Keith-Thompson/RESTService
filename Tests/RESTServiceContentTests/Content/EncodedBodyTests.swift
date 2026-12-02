@@ -64,6 +64,49 @@ struct EncodedBodyTests {
         }
     }
 
+    /// A value holding every JSON literal, a null, and the characters RFC 8259 §7 has a generator
+    /// escape, with others it may send as they are.
+    struct Literals: Encodable {
+        enum CodingKeys: String, CodingKey { case enabled, disabled, missing, note, count }
+
+        let note: String
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(true, forKey: .enabled)
+            try container.encode(false, forKey: .disabled)
+            try container.encodeNil(forKey: .missing)
+            try container.encode(note, forKey: .note)
+            try container.encode(-3, forKey: .count)
+        }
+    }
+
+    // RFC 8259 §3: "The literal names MUST be lowercase." §7: "the characters that MUST be escaped:
+    // quotation mark, reverse solidus, and the control characters (U+0000 through U+001F)." §8.1:
+    // UTF-8, and "Implementations MUST NOT add a byte order mark (U+FEFF) to the beginning of a
+    // networked-transmitted JSON text."
+    @Test("A JSON body is sent as exactly these bytes: lowercase literals, unique sorted names, quote, backslash and control characters escaped, other text as UTF-8, and no byte order mark (RFC 8259)")
+    func jsonBodyBytes() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/accounts")
+            let body = Literals(note: "q\"b\\s/\u{01}\u{1F}\n\t\u{7F}é😀")
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let expectedText: String = #"{"count":-3,"disabled":false,"enabled":true,"missing":null,"note":"q\"b\\s\/\u0001\u001f\n\t"# + "\u{7F}é😀\"}"
+            let expectedBodies: [Data] = [Data(expectedText.utf8)]
+            let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created)))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            _ = try await sut.post(url, body: body, encoder: encoder).execute()
+
+            #expect(session.receivedBodies == expectedBodies)
+            #expect(session.receivedBodies.first?.starts(with: [0xEF, 0xBB, 0xBF]) == false)
+        }
+    }
+
     @Test("put, patch and request send the method asked for, with the encoded body and its Content-Type")
     func otherMethodsSendJSON() async throws {
         try await withTestContainer {
