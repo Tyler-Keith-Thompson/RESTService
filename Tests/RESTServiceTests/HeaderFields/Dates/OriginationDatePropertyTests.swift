@@ -28,8 +28,11 @@ struct OriginationDatePropertyTests {
             // 0000-01-01 00:00:00 through 9999-12-31 23:59:59 UTC.
             let seconds = generator.integer(in: -62_167_219_200 ... 253_402_300_799)
             let fraction = generator.bernoulli(0.5) ? generator.uniform(in: 0 ..< 1) : 0
-            let expected = Date(timeIntervalSince1970: TimeInterval(seconds))
-            let sut = OriginationDate(Date(timeIntervalSince1970: TimeInterval(seconds) + fraction))
+            // Far from 1970 a Double's spacing passes 10^-5 s, so a fraction near 1 can round the
+            // sum up to the next second: the expected second is the instant's own, rounded down.
+            let instant = TimeInterval(seconds) + fraction
+            let expected = Date(timeIntervalSince1970: instant.rounded(.down))
+            let sut = OriginationDate(Date(timeIntervalSince1970: instant))
 
             let actual = try? OriginationDate(sut.fieldValue, context: receivedAt)
 
