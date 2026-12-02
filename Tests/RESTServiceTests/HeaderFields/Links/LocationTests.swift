@@ -99,7 +99,8 @@ struct LocationTests {
         ("./../g", "http://a/b/g"), ("./g/.", "http://a/b/c/g/"), ("g/./h", "http://a/b/c/g/h"), ("g/../h", "http://a/b/c/h"),
         ("g;x=1/./y", "http://a/b/c/g;x=1/y"), ("g;x=1/../y", "http://a/b/c/y"), ("g?y/./x", "http://a/b/c/g?y/./x"),
         ("g?y/../x", "http://a/b/c/g?y/../x"), ("g#s/./x", "http://a/b/c/g#s/./x"), ("g#s/../x", "http://a/b/c/g#s/../x"),
-        ("http:g", "http:g"),
+        // §5.4.2's last example, `http:g`, is an http URI with no authority, which RFC 9110 §4.2.1
+        // has a recipient reject; the empty-host test below reads it.
     ])
     func abnormalExamples(reference: String, expected: String) throws {
         let base = #URL("http://a/b/c/d;p?q")
@@ -234,6 +235,38 @@ struct LocationTests {
         let base = try #require(URL(string: baseURL))
 
         #expect(throws: MalformedLocation.self) { try Location(reference, context: base) }
+    }
+
+    @Test("An http or https reference with an empty host throws MalformedLocation, as RFC 9110 §4.2.1 and §4.2.2 say a recipient must reject it", arguments: [
+        ("http:///a", "https://example.com/"),
+        ("https://", "https://example.com/"),
+        ("https:///path", "https://example.com/"),
+        ("HTTPS://:443/a", "https://example.com/"),
+        ("//", "https://example.com/"),
+        ("///a", "http://example.com/"),
+        ("https:a", "https://example.com/"),
+        // RFC 3986 §5.4.2's `http:g`, against its examples' base.
+        ("http:g", "http://a/b/c/d;p?q"),
+    ])
+    func emptyHostThrows(reference: String, baseURL: String) throws {
+        let base = try #require(URL(string: baseURL))
+
+        #expect(throws: MalformedLocation.self) { try Location(reference, context: base) }
+    }
+
+    @Test("A relative reference against an http or https base, and a URI of another scheme without a host, still read", arguments: [
+        ("b", "https://example.com/a/", "https://example.com/a/b"),
+        ("/b?c", "http://example.com/a", "http://example.com/b?c"),
+        ("urn:isbn:0451450523", "https://example.com/", "urn:isbn:0451450523"),
+        ("mailto:someone@example.com", "https://example.com/", "mailto:someone@example.com"),
+        ("file:///etc/hosts", "https://example.com/", "file:///etc/hosts"),
+    ])
+    func hostlessElsewhereReads(reference: String, baseURL: String, expected: String) throws {
+        let base = try #require(URL(string: baseURL))
+
+        let actual = try Location(reference, context: base)
+
+        #expect(actual.url.absoluteString == expected)
     }
 
     @Test("A userinfo is kept in another scheme's URL, and a relative reference keeps the base URL's")

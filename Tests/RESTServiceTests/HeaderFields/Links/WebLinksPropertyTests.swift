@@ -19,8 +19,9 @@ import URLMacro
 @Suite("WebLinks: properties")
 struct WebLinksPropertyTests {
     /// Pieces of a target reference, commas and semicolons included, that join to a relative
-    /// reference however they are strung together.
-    static let referencePieces = ["a", "/", "..", "?p=1", ",", ";", "=", "%2C", "//h", "~"]
+    /// reference however they are strung together. No piece ends in `/`, so only `//h` starts an
+    /// authority, and it names a host: an empty one is an error (RFC 9110 §4.2.2).
+    static let referencePieces = ["a", "/a", "..", "?p=1", ",", ";", "=", "%2C", "//h", "~"]
     /// Relation types, registered and extension, in assorted case.
     static let relationTypes = ["next", "Last", "PREV", "first", "a.b-c", "https://e.com/rel", "urn:x:y"]
     /// Target attribute names, defined and extension.

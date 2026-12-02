@@ -370,6 +370,26 @@ struct WebLinksTests {
         #expect(throws: MalformedWebLink.self) { try WebLinks("<c>; rel=next", context: base) }
     }
 
+    @Test("An http or https target with an empty host throws MalformedWebLink, as RFC 9110 §4.2.1 and §4.2.2 say a recipient must reject it", arguments: [
+        "<http:///a>; rel=next", "<https://>; rel=next", "<https:///path>; rel=next", "<//>; rel=next",
+        "<https://example.com/a>; rel=next, <https:///b>; rel=prev",
+    ])
+    func emptyHostThrows(fieldValue: String) throws {
+        let base = #URL("https://example.com/")
+
+        #expect(throws: MalformedWebLink.self) { try WebLinks(fieldValue, context: base) }
+    }
+
+    @Test("A relative target against an https base, and a target of another scheme without a host, still read")
+    func hostlessElsewhereReads() throws {
+        let base = #URL("https://example.com/a/")
+        let expected = ["https://example.com/a/b", "urn:isbn:0451450523", "mailto:someone@example.com"]
+
+        let actual = try WebLinks("<b>; rel=next, <urn:isbn:0451450523>; rel=related, <mailto:someone@example.com>; rel=author", context: base)
+
+        #expect(actual.links.map(\.target.absoluteString) == expected)
+    }
+
     // MARK: Serialization
 
     @Test("A value serializes with rel, anchor and title quoted, other values quoted only when they must be, and parses back to itself")

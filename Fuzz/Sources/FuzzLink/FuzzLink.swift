@@ -17,7 +17,8 @@
 // Appendix B splits it, each component against its ABNF, and resolved by a transliteration of
 // §5.2, except that a reference with a scheme or an authority keeps its path as written, which
 // the library documents; one giving an http or https URL a userinfo is an error (RFC 9110
-// §4.2.4), and a userinfo with two colons is refused as Foundation refuses it. A parsed value
+// §4.2.4), as is an http or https URL with an empty host (§4.2.1, §4.2.2), and a userinfo with
+// two colons is refused as Foundation refuses it. A parsed value
 // serializes and parses back to itself, and serializes the same way again; a copy taken before
 // that is still equal. `url(for:)` is the first target with that relation type and no anchor.
 // Every pair of relation types read is equal exactly when their lowercase names are, and equal
@@ -386,11 +387,27 @@ enum Reference {
     /// A reference with a scheme is kept as written, and one with an authority takes the base's
     /// scheme and keeps the rest as written, as the library documents of Foundation's resolution.
     /// One whose authority has a userinfo is `nil` when the URL is `http` or `https`, as RFC 9110
-    /// §4.2.4 makes that an error.
+    /// §4.2.4 makes that an error, and so is an `http` or `https` URL with an empty host
+    /// (§4.2.1, §4.2.2).
+    /// The host of an `authority`, without its userinfo and port (RFC 3986 §3.2).
+    static func host(of authority: String) -> Substring {
+        let afterUserinfo = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority[...]
+        if afterUserinfo.hasPrefix("[") {
+            return afterUserinfo.firstIndex(of: "]").map { afterUserinfo[...$0] } ?? afterUserinfo
+        }
+        return afterUserinfo.firstIndex(of: ":").map { afterUserinfo[..<$0] } ?? afterUserinfo
+    }
+
     static func resolve(_ reference: String, base: String) -> String? {
         guard let r = Components(reference), let b = Components(base) else { return nil }
         let scheme = (r.scheme ?? b.scheme)?.lowercased()
         if r.authority?.contains("@") == true, scheme == "http" || scheme == "https" { return nil }
+        // RFC 9110 §4.2.1, §4.2.2: an http or https URI with an empty host is rejected, whichever
+        // of the reference and the base gives the authority, and so is one with none.
+        if scheme == "http" || scheme == "https" {
+            let authority = r.scheme != nil || r.authority != nil ? r.authority : b.authority
+            guard let authority, !host(of: authority).isEmpty else { return nil }
+        }
         if r.scheme != nil { return reference }
         if r.authority != nil { return (b.scheme ?? "") + ":" + reference }
         var t = Components(path: "")

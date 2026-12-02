@@ -10,7 +10,8 @@ import Foundation
 extension URL {
     /// The URL a URI-reference (RFC 3986 §4.1) written in `text` refers to, resolved against
     /// `base` as RFC 3986 §5.2 says, or `nil` when `text` is not a URI-reference, the result has
-    /// no scheme, or `text` gives an `http` or `https` URL a userinfo (RFC 9110 §4.2.4).
+    /// no scheme, `text` gives an `http` or `https` URL a userinfo (RFC 9110 §4.2.4), or the
+    /// result is an `http` or `https` URL with an empty host (RFC 9110 §4.2.1, §4.2.2).
     ///
     /// `Location` and `Link` read their references with this, and the client resolves a request's
     /// URL with ``resolved(against:)``, so the two agree on what a reference means.
@@ -39,6 +40,10 @@ extension URL {
         // (`https://bank.example@evil.example/`). Only the reference's own counts: one the base
         // URL carries is the caller's.
         guard !(text.utf8.hasUserinfo && (scheme == "http" || scheme == "https")) else { return nil }
+        // RFC 9110 §4.2.1 and §4.2.2: "A sender MUST NOT generate an "http" [or "https"] URI with
+        // an empty host identifier. A recipient that processes such a URI reference MUST reject
+        // it as invalid." Foundation reads `http:///a` and `https://` with no host.
+        guard !((scheme == "http" || scheme == "https") && (resolved.host(percentEncoded: true) ?? "").isEmpty) else { return nil }
         self = resolved
     }
 
