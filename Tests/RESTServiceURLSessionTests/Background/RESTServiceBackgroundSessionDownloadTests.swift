@@ -175,6 +175,47 @@ struct RESTServiceBackgroundSessionDownloadTests {
         }
     }
 
+    @Test("A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15) carrying the body and the status sent, and leaves the destination as it was", arguments: [600, 999])
+    func invalidStatusThrowsAsServerError(code: Int) async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/export")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let destination = directory.appendingPathComponent("export.csv")
+            let expectedContents = Data("kept".utf8)
+            try expectedContents.write(to: destination)
+            let expected = HTTPServerError.internalServerError
+            let expectedCode = code
+            let expectedData = Data("library failure".utf8)
+            let stubs = [NetworkStub(url, respond: StubbedResponse(status: HTTPResponse.Status(code: code), body: expectedData))]
+            let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
+            Container.RESTServiceBackgroundSession.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
+            }
+            let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
+            var made = sessions.makeAsyncIterator()
+            let session = try #require(await made.next())
+            defer { session.finishTasksAndInvalidate() }
+
+            let actual = await #expect(throws: HTTPServerError.self) {
+                try await sut.download(url, to: destination).execute()
+            }
+
+            #expect(actual == expected)
+            #expect(actual?.response?.status.code == expectedCode)
+            #expect(actual?.data == expectedData)
+            #expect(actual?.url == url)
+            #expect(FileManager.default.contents(atPath: destination.path) == expectedContents)
+        }
+    }
+
     @Test("A 304 gives no file and leaves the destination as it was, as it carries no representation")
     func notModifiedKeepsDestination() async throws {
         try await withTestContainer {

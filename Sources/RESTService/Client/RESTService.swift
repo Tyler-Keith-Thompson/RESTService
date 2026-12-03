@@ -48,7 +48,8 @@ import Mockable
 /// A 1xx, 2xx or 3xx status arrives as a ``RESTServiceResponse``: the response's body, its
 /// `HTTPResponse` and the URL it came from after any redirects. A 4xx throws ``HTTPClientError``
 /// and a 5xx ``HTTPServerError``, each carrying the request sent, the response, its body and that
-/// URL. Otherwise the work throws only when no response
+/// URL. A status outside 100 through 599 throws ``HTTPServerError`` too, as a 500 (RFC 9110 §15).
+/// Otherwise the work throws only when no response
 /// arrives: a ``RESTServiceError`` (a transport failure, an answer that isn't an HTTP response, or
 /// a request that can't be sent), `CancellationError` when it is cancelled, or an error the
 /// request modifier throws.
@@ -122,11 +123,13 @@ public protocol RESTService: Sendable {
     ///     any of them; the method, target and header fields it returns are the ones sent.
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives a ``RESTServiceResponse`` (the response's body, its `HTTPResponse` and the URL it
-    ///   came from) when its status is 1xx, 2xx or 3xx (or outside 100 through 599, which has no
-    ///   class). It throws:
+    ///   came from) when its status is 1xx, 2xx or 3xx. It throws:
     ///   - ``HTTPClientError`` for a 4xx, and ``HTTPServerError`` for a 5xx, carrying the request
     ///     sent, the response, its body and the URL it came from, including codes HTTPTypes
     ///     doesn't name (RFC 9110 §15 has a client treat one as its class's x00);
+    ///   - ``HTTPServerError`` with status 500 for a status outside 100 through 599, which
+    ///     RFC 9110 §15 says to handle as a 5xx, carrying the same, its response keeping the status
+    ///     sent;
     ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
     ///     base URL, when the request `requestModifier` returns is a CONNECT (RFC 9110 §9.3.6),
     ///     extended or not, a TRACE with a non-empty `body` (RFC 9110 §9.3.8), or an OPTIONS

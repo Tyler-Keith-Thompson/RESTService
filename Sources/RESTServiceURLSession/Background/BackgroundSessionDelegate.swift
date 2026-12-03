@@ -213,7 +213,8 @@ private enum WrittenDownload {
 
 extension URLSessionTask {
     // As the client classifies a response: a 4xx or 5xx throws, carrying the request, the response,
-    // its body and the URL; a HEAD response's body is empty (RFC 9110 §9.3.2); a URLError is a
+    // its body and the URL, and a code outside 100 through 599 throws as a 500 (RFC 9110 §15); a
+    // HEAD response's body is empty (RFC 9110 §9.3.2); a URLError is a
     // TransportFailure stated with the request. Built here rather than through the client, since the
     // system, not a transport, sent the request, and the work that would have read the answer may
     // be gone.
@@ -240,7 +241,8 @@ extension URLSessionTask {
             // The initializers throw only for a status outside their class, which this switch rules out.
             case .clientError: throw try HTTPClientError(request: request, response: response, data: body, url: url)
             case .serverError: throw try HTTPServerError(request: request, response: response, data: body, url: url)
-            case .informational, .successful, .redirection, .invalid: break
+            case .invalid: throw HTTPServerError(request: request, invalidStatusResponse: response, data: body, url: url)
+            case .informational, .successful, .redirection: break
             }
         }
         guard self is URLSessionDownloadTask else {
@@ -284,9 +286,11 @@ extension URLSessionDownloadTask {
                 destination.replace(with: location)
             else { return .notMoved }
             return .moved
-        case .clientError, .serverError:
+        // A code outside 100 through 599 is handled as a 5xx (RFC 9110 §15), so its body is the
+        // error's too.
+        case .clientError, .serverError, .invalid:
             return .errorBody(location.prefix(Self.errorBodyLimit))
-        case .informational, .redirection, .invalid:
+        case .informational, .redirection:
             return .discarded
         }
     }

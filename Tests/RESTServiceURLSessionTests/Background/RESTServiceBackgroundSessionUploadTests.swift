@@ -196,6 +196,47 @@ struct RESTServiceBackgroundSessionUploadTests {
         }
     }
 
+    @Test("A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15) carrying the body and the status sent", arguments: [600, 999])
+    func invalidStatusThrowsAsServerError(code: Int) async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/uploads")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("recording.bin")
+            try Data("recording".utf8).write(to: file)
+            let expected = HTTPServerError.internalServerError
+            let expectedCode = code
+            let expectedData = Data("library failure".utf8)
+            let expectedMethod: HTTPRequest.Method = .post
+            let stubs = [NetworkStub(url, method: .post, respond: StubbedResponse(status: HTTPResponse.Status(code: code), body: expectedData))]
+            let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
+            Container.RESTServiceBackgroundSession.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed(stubs, delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
+            }
+            let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
+            var made = sessions.makeAsyncIterator()
+            let session = try #require(await made.next())
+            defer { session.finishTasksAndInvalidate() }
+
+            let actual = await #expect(throws: HTTPServerError.self) {
+                try await sut.upload(url, fromFile: file).execute()
+            }
+
+            #expect(actual == expected)
+            #expect(actual?.response?.status.code == expectedCode)
+            #expect(actual?.data == expectedData)
+            #expect(actual?.request?.method == expectedMethod)
+            #expect(actual?.url == url)
+        }
+    }
+
     @Test("A transfer that times out throws transportFailed(timedOut) with the request sent")
     func transportFailureThrows() async throws {
         try await withTestContainer {

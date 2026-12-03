@@ -56,7 +56,7 @@ with the Missing (untested) rows counted as Missing:
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
 | RFC 9110 §§2–8 and 10–12 | 177 | 158 | 0 | 0 |
-| RFC 9110 §§9 and 13–15 | 65 | 135 | 10 | 3 |
+| RFC 9110 §§9 and 13–15 | 66 | 135 | 10 | 2 |
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 807 | 955 | 84 | 7 |
+| Total | 808 | 955 | 84 | 6 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -1127,7 +1127,7 @@ status codes (§15), with the redirect rules of §15.4.
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | "However, a client MUST understand the class of any status code, as indicated by the first digit, and treat an unrecognized status code as being equivalent to the x00 status code of that class." | MUST | Implemented | The client classifies a status by its first digit, so a 4xx it has no name for throws ``HTTPClientError`` and a 5xx ``HTTPServerError``, as a 400 and a 500 do. `HTTPErrorStatusTests.swift`: "A code at each class boundary, named by HTTPTypes or not, is a response below 400 and its class's error from 400"; `ResponseStatusTests.swift`: "A status's kind is its class, by the code's first digit, at each class's boundaries" |
-| "A client that receives a response with an invalid status code SHOULD process the response as if it had a 5xx (Server Error) status code." | SHOULD | Deviates | A code outside 100 through 599 has the `invalid` kind, and the client returns it as a response rather than throwing ``HTTPServerError`` (`Sources/RESTService/Client/_RESTService.swift`). `ResponseStatusTests.swift`: "A code outside 100 through 599 is an invalid status". REST-107 |
+| "A client that receives a response with an invalid status code SHOULD process the response as if it had a 5xx (Server Error) status code." | SHOULD | Implemented | A code outside 100 through 599 throws ``HTTPServerError`` with status 500, as §15 has a client treat an unrecognized code as its class's x00, carrying the request, the response with the code sent, its body (empty for a HEAD) and the URL, on the buffered and the streamed path and from the background session. `RESTServiceTransportTests.swift`: "A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15), its response keeping the status, with the request, body and URL", "A HEAD answered with a status outside 100 through 599 throws HTTPServerError with an empty body"; `RESTServiceStreamRequestTests.swift`: "A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15), its response keeping the status, carrying the streamed body, and the consumer never runs", "A HEAD answered with a status outside 100 through 599 throws HTTPServerError with an empty body", "The codes at the edges of 100 through 599 keep their class: 100 reaches the consumer, and 599 throws HTTPServerError with status 599"; `HTTPErrorStatusPropertyTests.swift`: "Any code from 0 through 999 arrives as a response below 400, throws its class's error from 400 through 599, and throws HTTPServerError as a 500 outside 100 through 599"; `RESTServiceBackgroundSessionDownloadTests.swift`: "A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15) carrying the body and the status sent, and leaves the destination as it was"; `RESTServiceBackgroundSessionUploadTests.swift`: "A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15) carrying the body and the status sent" |
 
 ### §15.2 Informational 1xx
 

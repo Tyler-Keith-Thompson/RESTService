@@ -199,6 +199,109 @@ struct RESTServiceStreamRequestTests {
         }
     }
 
+    @Test("A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15), its response keeping the status, carrying the streamed body, and the consumer never runs", arguments: [600, 999])
+    func invalidStatusThrowsAsServerError(code: Int) async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/export")
+            let answered = #URL("https://cdn.example.com/export")
+            let expected = HTTPServerError.internalServerError
+            let expectedStatus: HTTPResponse.Status = .internalServerError
+            let expectedCode = code
+            let expectedData = Data("library failure".utf8)
+            let expectedRequest = HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/export", headerFields: [.userAgent: "RESTService"])
+            let expectedConsumerRuns: Int = 0
+            let consumerRuns = Mutex(0)
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .stream(.any, body: .any)
+                .willReturn(RESTServiceStreamedResponse(
+                    response: HTTPResponse(status: HTTPResponse.Status(code: code)),
+                    body: HTTPBody(AsyncStream { feed in
+                        feed.yield(ArraySlice("library ".utf8))
+                        feed.yield(ArraySlice("failure".utf8))
+                        feed.finish()
+                    }, length: .unknown),
+                    url: answered
+                ))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: transport))
+
+            func execute() async throws {
+                _ = try await sut.streamRequest(url) { _ in consumerRuns.withLock { $0 += 1 } }.execute()
+            }
+            let actual = await #expect(throws: HTTPServerError.self) { try await execute() }
+
+            #expect(actual == expected)
+            #expect(actual?.status == expectedStatus)
+            #expect(actual?.response?.status.code == expectedCode)
+            #expect(actual?.request == expectedRequest)
+            #expect(actual?.data == expectedData)
+            #expect(actual?.url == answered)
+            #expect(consumerRuns.withLock { $0 } == expectedConsumerRuns)
+        }
+    }
+
+    @Test("A HEAD answered with a status outside 100 through 599 throws HTTPServerError with an empty body", arguments: [600, 999])
+    func invalidStatusHeadHasNoBody(code: Int) async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/export")
+            let expected = HTTPServerError.internalServerError
+            let expectedCode = code
+            let expectedData = Data()
+            let expectedMethod: HTTPRequest.Method = .head
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .stream(.any, body: .any)
+                .willReturn(RESTServiceStreamedResponse(response: HTTPResponse(status: HTTPResponse.Status(code: code)), body: HTTPBody("stray bytes"), url: url))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: transport))
+
+            func execute() async throws {
+                _ = try await sut.streamRequest(url, method: .head) { _ in () }.execute()
+            }
+            let actual = await #expect(throws: HTTPServerError.self) { try await execute() }
+
+            #expect(actual == expected)
+            #expect(actual?.response?.status.code == expectedCode)
+            #expect(actual?.request?.method == expectedMethod)
+            #expect(actual?.data == expectedData)
+        }
+    }
+
+    @Test("The codes at the edges of 100 through 599 keep their class: 100 reaches the consumer, and 599 throws HTTPServerError with status 599", arguments: [
+        (100, "consumer"), (599, "server error"),
+    ])
+    func validRangeEdgesKeepTheirClass(code: Int, expectedOutcome: String) async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/export")
+            let expectedStatus = HTTPResponse.Status(code: code)
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .stream(.any, body: .any)
+                .willReturn(RESTServiceStreamedResponse(response: HTTPResponse(status: expectedStatus), body: HTTPBody(), url: url))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: transport))
+
+            func outcome() async -> (String, HTTPResponse.Status?) {
+                do {
+                    let status = try await sut.streamRequest(url) { streamed in streamed.response.status }.execute()
+                    return ("consumer", status)
+                } catch let error as HTTPServerError where error.response?.status == error.status {
+                    return ("server error", error.status)
+                } catch {
+                    return ("\(error)", nil)
+                }
+            }
+            let actual = await outcome()
+
+            #expect(actual.0 == expectedOutcome)
+            #expect(actual.1 == expectedStatus)
+        }
+    }
+
     @Test("A HEAD response's body is empty, whatever the transport delivers")
     func headHasNoBody() async throws {
         try await withTestContainer {

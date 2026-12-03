@@ -18,7 +18,8 @@ the rest of the methods RFC 9110 names. For any other method, extension methods 
 until it is executed. A 1xx, 2xx or 3xx status comes back as a ``RESTServiceResponse``: the
 body, its `HTTPResponse` and the URL it came from, which after a redirect is the URL the redirect
 ended at. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError`` carrying the request sent,
-the response, its body and that URL. When no response arrives, a ``RESTServiceError`` says why, and
+the response, its body and that URL, and a code outside 100 through 599 throws
+``HTTPServerError`` as a 500. When no response arrives, a ``RESTServiceError`` says why, and
 cancelled work throws `CancellationError`.
 The configuration holds a base URL that relative URLs resolve against, header fields requests
 start with, and the ``RESTServiceTransport`` that sends them. Each client keeps the configuration
@@ -121,6 +122,8 @@ server error classes of RFC 9110 §15.5 and §15.6. Each carries the `HTTPReques
 `HTTPResponse` and its body, so the caller still has the header fields and any problem
 description. A code HTTPTypes doesn't name, such as 499 or 590, throws
 its class's error, as RFC 9110 §15 has a client treat an unrecognized code as its class's x00.
+A code outside 100 through 599, such as 600 or 999, is invalid, and RFC 9110 §15 says to handle it
+as a 5xx: it throws ``HTTPServerError`` with status 500, whose `response` keeps the code sent.
 Equality compares the status alone, so a constant such as ``HTTPClientError/notFound`` names a
 status to catch, and `any` ``HTTPError`` catches both classes.
 

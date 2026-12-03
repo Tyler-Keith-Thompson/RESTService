@@ -9,8 +9,11 @@ import HTTPTypes
 /// failed to fulfill a request that may be valid.
 ///
 /// A ``RESTService/RESTService`` request throws one for every 5xx, carrying the request sent, the
-/// response, its body and the URL it came from, a code HTTPTypes doesn't name included. Match a
-/// status with its constant:
+/// response, its body and the URL it came from, a code HTTPTypes doesn't name included. It throws
+/// one for a status outside 100 through 599 too, which RFC 9110 §15 says a client should handle as
+/// a 5xx: that error's ``HTTPServerError/status`` is 500
+/// (``HTTPServerError/internalServerError``), and its ``HTTPServerError/response`` carries the
+/// status the server sent. Match a status with its constant:
 ///
 /// ```swift
 /// do {
@@ -20,11 +23,15 @@ import HTTPTypes
 /// }
 /// ```
 public struct HTTPServerError: HTTPError {
-    /// The error's status, 500 through 599.
+    /// The error's status, 500 through 599: the response's, or 500 for a response whose status is
+    /// outside 100 through 599.
     public let status: HTTPResponse.Status
     /// The request that was answered, as it was sent; `nil` for a constant.
     public let request: HTTPRequest?
     /// The response that carried the status; `nil` for a constant.
+    ///
+    /// Its status is ``status``, except for a response whose status is outside 100 through 599,
+    /// which keeps that status while ``status`` is 500 (RFC 9110 §15).
     public let response: HTTPResponse?
     /// The response's body; `nil` for a constant.
     public let data: Data?
@@ -60,6 +67,27 @@ public struct HTTPServerError: HTTPError {
     public init(request: HTTPRequest, response: HTTPResponse, data: Data, url: URL) throws(NotServerErrorStatus) {
         guard response.status.kind == .serverError else { throw NotServerErrorStatus() }
         status = response.status
+        self.request = request
+        self.response = response
+        self.data = data
+        self.url = url
+    }
+
+    // RFC 9110 §15: "A client that receives a response with an invalid status code SHOULD process
+    // the response as if it had a 5xx (Server Error) status code", and a client treats a code of a
+    // class it doesn't recognize as the class's x00, so the status is 500. The response keeps the
+    // code the server sent. Package rather than public: the public initializer refuses a status
+    // that isn't 5xx, so a mock can't make an error no real answer gives; the URLSession module's
+    // background session needs it to classify as the client does.
+    /// The error for `response` to `request`, whose status is outside 100 through 599, as a 500.
+    ///
+    /// - Parameters:
+    ///   - request: The request that was answered, as it was sent.
+    ///   - response: The response, whose status is outside 100 through 599.
+    ///   - data: The response's body.
+    ///   - url: The URL the response came from.
+    package init(request: HTTPRequest, invalidStatusResponse response: HTTPResponse, data: Data, url: URL) {
+        status = .internalServerError
         self.request = request
         self.response = response
         self.data = data

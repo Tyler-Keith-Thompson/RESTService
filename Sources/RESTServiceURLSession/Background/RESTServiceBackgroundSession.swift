@@ -58,7 +58,8 @@ public protocol RESTServiceBackgroundSession: Sendable {
     ///     without a `Content-Type` that is a valid ``/RESTService/MediaType`` (§9.3.7), or has no
     ///     host;
     ///   - whatever `requestModifier` throws, unchanged;
-    ///   - ``/RESTService/HTTPClientError`` for a 4xx and ``/RESTService/HTTPServerError`` for a 5xx;
+    ///   - ``/RESTService/HTTPClientError`` for a 4xx and ``/RESTService/HTTPServerError`` for a 5xx,
+    ///     or as a 500 for a status outside 100 through 599 (RFC 9110 §15);
     ///   - ``/RESTService/RESTServiceError/transportFailed(_:request:)`` when the transfer fails,
     ///     and ``/RESTService/RESTServiceError/notHTTPResponse`` when the answer isn't an HTTP
     ///     response;
@@ -103,7 +104,8 @@ public protocol RESTServiceBackgroundSession: Sendable {
     ///     `requestModifier` returns is a CONNECT (RFC 9110 §9.3.6) or has no host;
     ///   - whatever `requestModifier` throws, unchanged;
     ///   - ``/RESTService/HTTPClientError`` for a 4xx and ``/RESTService/HTTPServerError`` for a 5xx,
-    ///     carrying up to 1 MiB of the body;
+    ///     or as a 500 for a status outside 100 through 599 (RFC 9110 §15), carrying up to 1 MiB of
+    ///     the body;
     ///   - ``/RESTService/RESTServiceError/transportFailed(_:request:)`` when the transfer fails,
     ///     and ``/RESTService/RESTServiceError/notHTTPResponse`` when the answer isn't an HTTP
     ///     response;

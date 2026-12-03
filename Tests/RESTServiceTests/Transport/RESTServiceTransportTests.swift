@@ -122,6 +122,67 @@ struct RESTServiceTransportTests {
         }
     }
 
+    @Test("A status outside 100 through 599 throws HTTPServerError as a 500 (RFC 9110 §15), its response keeping the status, with the request, body and URL", arguments: [0, 99, 600, 999])
+    func invalidStatusThrowsAsServerError(code: Int) async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
+            let answered = #URL("https://cdn.example.com/users")
+            let expected = HTTPServerError.internalServerError
+            let expectedStatus: HTTPResponse.Status = .internalServerError
+            let expectedCode = code
+            let expectedBody = Data("library failure".utf8)
+            let expectedRequest = HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users", headerFields: [.userAgent: "RESTService"])
+            let answer = RESTServiceResponse(data: expectedBody, response: HTTPResponse(status: HTTPResponse.Status(code: code)), url: answered)
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .send(.any, body: .any)
+                .willReturn(answer)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: transport))
+
+            func get() async throws {
+                _ = try await sut.get(url).execute()
+            }
+            let actual = await #expect(throws: HTTPServerError.self) { try await get() }
+
+            #expect(actual == expected)
+            #expect(actual?.status == expectedStatus)
+            #expect(actual?.response?.status.code == expectedCode)
+            #expect(actual?.request == expectedRequest)
+            #expect(actual?.data == expectedBody)
+            #expect(actual?.url == answered)
+        }
+    }
+
+    @Test("A HEAD answered with a status outside 100 through 599 throws HTTPServerError with an empty body", arguments: [600, 999])
+    func invalidStatusHeadHasNoBody(code: Int) async throws {
+        await withTestContainer {
+            let url = #URL("https://example.com/users")
+            let expected = HTTPServerError.internalServerError
+            let expectedCode = code
+            let expectedBody = Data()
+            let expectedMethod: HTTPRequest.Method = .head
+            let transport = MockRESTServiceTransport()
+            given(transport)
+                .send(.any, body: .any)
+                .willReturn(RESTServiceResponse(data: Data("not content".utf8), response: HTTPResponse(status: HTTPResponse.Status(code: code)), url: url))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(RESTServiceConfiguration(transport: transport))
+
+            func head() async throws {
+                _ = try await sut.head(url).execute()
+            }
+            let actual = await #expect(throws: HTTPServerError.self) { try await head() }
+
+            #expect(actual == expected)
+            #expect(actual?.response?.status.code == expectedCode)
+            #expect(actual?.request?.method == expectedMethod)
+            #expect(actual?.data == expectedBody)
+        }
+    }
+
     @Test("A TransportFailure from the transport arrives as transportFailed, carrying the request sent", arguments: [
         TransportFailure.notSent, .timedOut, .connectionLost, .other,
     ])

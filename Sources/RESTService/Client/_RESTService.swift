@@ -116,7 +116,10 @@ struct _RESTService: RESTService {
                     // An error status is the server's answer, which callers often expect (a 404
                     // for a lookup) or wait out (a 429), so it is a degraded result, not a failure.
                     if let answered = error as? any HTTPError {
-                        logger.notice("Request answered with an error status", metadata: requested.merging(["status": "\(answered.status.code)"]) { $1 })
+                        // The code the server sent, which for one outside 100 through 599 isn't
+                        // the error's status (500), so the record shows what actually arrived.
+                        let code = (answered.response?.status ?? answered.status).code
+                        logger.notice("Request answered with an error status", metadata: requested.merging(["status": "\(code)"]) { $1 })
                     }
                     // An error the request modifier throws is the caller's own, so the caller
                     // decides whether it is worth logging.
@@ -242,15 +245,17 @@ extension RESTServiceResponse {
     // A 4xx or 5xx says the request failed (RFC 9110 §15.5, §15.6), so it is thrown, carrying
     // the request and the response; 1xx, 2xx and 3xx are answers. Classified by the code's first
     // digit, so a code HTTPTypes doesn't name throws its class's error, as RFC 9110 §15 has a
-    // client treat an unrecognized code as the class's x00. A code outside 100 through 599 has no
-    // class, and stays an answer.
+    // client treat an unrecognized code as the class's x00. A code outside 100 through 599 is
+    // invalid, and §15 says a client "SHOULD process the response as if it had a 5xx (Server
+    // Error) status code", so it throws as a 500 whose response keeps the code sent.
     fileprivate func answering(_ request: HTTPRequest) throws -> RESTServiceResponse {
         let body = request.method == .head ? Data() : data
         switch response.status.kind {
         // The initializers throw only for a status outside their class, which this switch rules out.
         case .clientError: throw try HTTPClientError(request: request, response: response, data: body, url: url)
         case .serverError: throw try HTTPServerError(request: request, response: response, data: body, url: url)
-        case .informational, .successful, .redirection, .invalid: return RESTServiceResponse(data: body, response: response, url: url)
+        case .invalid: throw HTTPServerError(request: request, invalidStatusResponse: response, data: body, url: url)
+        case .informational, .successful, .redirection: return RESTServiceResponse(data: body, response: response, url: url)
         }
     }
 }
@@ -266,22 +271,29 @@ extension RESTServiceStreamedResponse {
         )
     }
 
-    // As RESTServiceResponse's `answering`: a HEAD response has no content (RFC 9110 §9.3.2), and
-    // a 4xx or 5xx is thrown, classified by the code's first digit. An error carries its body as
-    // data, read here, before the consumer would have run, up to `errorBodyLimit`: a problem
-    // description is a few hundred bytes, and an error status on a download can stream for as
-    // long as a success would, which the error's data can't hold.
+    // As RESTServiceResponse's `answering`: a HEAD response has no content (RFC 9110 §9.3.2), a
+    // 4xx or 5xx is thrown, classified by the code's first digit, and a code outside 100 through
+    // 599 is thrown as a 500 (RFC 9110 §15). An error carries its body as data, read here, before
+    // the consumer would have run, up to `errorBodyLimit`: a problem description is a few hundred
+    // bytes, and an error status on a download can stream for as long as a success would, which
+    // the error's data can't hold.
     fileprivate func answering(_ request: HTTPRequest) async throws -> RESTServiceStreamedResponse {
-        let kind = response.status.kind
-        guard kind == .clientError || kind == .serverError else {
+        switch response.status.kind {
+        case .informational, .successful, .redirection:
             return request.method == .head ? RESTServiceStreamedResponse(response: response, body: HTTPBody(), url: url) : self
+        // The initializers throw only for a status outside their class, which this switch rules out.
+        case .clientError:
+            throw try HTTPClientError(request: request, response: response, data: try await errorData(answering: request), url: url)
+        case .serverError:
+            throw try HTTPServerError(request: request, response: response, data: try await errorData(answering: request), url: url)
+        case .invalid:
+            throw HTTPServerError(request: request, invalidStatusResponse: response, data: try await errorData(answering: request), url: url)
         }
-        let data = request.method == .head ? Data() : try await body.collectedPrefix(Self.errorBodyLimit)
-        // The initializers throw only for a status outside their class, which the guard rules out.
-        if kind == .clientError {
-            throw try HTTPClientError(request: request, response: response, data: data, url: url)
-        }
-        throw try HTTPServerError(request: request, response: response, data: data, url: url)
+    }
+
+    // The body an error carries: none for a HEAD, else the first `errorBodyLimit` bytes.
+    private func errorData(answering request: HTTPRequest) async throws -> Data {
+        request.method == .head ? Data() : try await body.collectedPrefix(Self.errorBodyLimit)
     }
 
     // 1 MiB: far more than an error explanation needs, and little enough to hold in memory for
