@@ -45,7 +45,15 @@ internal import Parsing
 ///
 /// Each element is a ``MediaType``, compared as RFC 9110 §8.3.1 has media types compared.
 /// Equality compares the media types in order.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct AcceptPatch: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The media types, at least one, in the order they were written, a media type listed twice
     /// kept twice.
     public let mediaTypes: [MediaType]
@@ -111,3 +119,5 @@ extension AcceptPatch {
         HTTPField.Name("Accept-Patch")!
     }
 }
+
+extension AcceptPatch: ISOLatin1FlaggedFieldValue {}

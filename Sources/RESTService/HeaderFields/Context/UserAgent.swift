@@ -25,7 +25,15 @@ internal import Parsing
 /// ```
 ///
 /// Equality compares the elements in order, products exactly and comments by their text.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct UserAgent: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The first product, which identifies the user agent.
     public let product: Product
     /// What follows ``product``, in order: the comments on it, then its subproducts, each followed
@@ -97,3 +105,5 @@ extension UserAgent {
     /// `User-Agent`.
     public static var fieldName: HTTPField.Name { .userAgent }
 }
+
+extension UserAgent: ISOLatin1FlaggedFieldValue {}

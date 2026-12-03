@@ -33,7 +33,13 @@ let package = Package(
     targets: [
         // libFuzzer's driver, declared in a C header (it is defined by the runtime -sanitize=fuzzer links).
         .systemLibrary(name: "CLibFuzzer", path: "Sources/CLibFuzzer"),
-        .target(name: "FuzzSupport", dependencies: ["CLibFuzzer"]),
+        // RESTService and HTTPTypes: the check of a field read from bytes through HTTPFields,
+        // which every field value target runs.
+        .target(name: "FuzzSupport", dependencies: [
+            "CLibFuzzer",
+            .product(name: "RESTService", package: library),
+            .product(name: "HTTPTypes", package: "swift-http-types"),
+        ]),
         // One target per fuzzed module: target("Fuzz<Module>", ["<Module>"]).
         // URLMacro: `#URL` for the targets' literal URLs. RESTServiceURLSession: the requests go
         // over a session whose URLProtocol answers them.

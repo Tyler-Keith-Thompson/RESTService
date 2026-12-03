@@ -18,7 +18,15 @@ import HTTPTypes
 /// what it accepts. Getting new credentials and trying again is for the caller to compose.
 ///
 /// Its description, like that of its ``Credentials``, names the scheme alone.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct Authorization: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The credentials the field sends.
     public let credentials: Credentials
 
@@ -77,3 +85,5 @@ extension Authorization {
     /// `Authorization`.
     public static var fieldName: HTTPField.Name { .authorization }
 }
+
+extension Authorization: ISOLatin1FlaggedFieldValue {}

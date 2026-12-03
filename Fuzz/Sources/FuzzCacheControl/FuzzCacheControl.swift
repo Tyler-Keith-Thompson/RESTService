@@ -77,6 +77,10 @@ enum FuzzCacheControl {
     /// Checks every property of `fieldValue` against the reference, and returns what parsing read.
     @discardableResult
     static func checkAnyValue(_ fieldValue: String) -> CacheControl? {
+        // The same value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(CacheControl.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(CacheControl.self, isoLatin1Spelling(fieldValue), context: ())
         let actual = try? CacheControl(fieldValue)
         let expected = Reference.directives(fieldValue)
         check(actual?.directives.map(Reference.Part.init) == expected?.map(\.part), "CacheControl(\(fieldValue.debugDescription)) is \(String(describing: actual)), the reference read \(String(describing: expected))")

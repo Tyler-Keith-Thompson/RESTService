@@ -109,6 +109,12 @@ enum FuzzContext {
     }
 
     static func checkProducts(_ fieldValue: String, _ field: Field, model: Model) {
+        // The same value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(UserAgent.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(UserAgent.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(Server.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(Server.self, isoLatin1Spelling(fieldValue), context: ())
         let userAgent = try? UserAgent(fieldValue)
         let server = try? Server(fieldValue)
         let actual = field == .userAgent ? userAgent?.elements : server?.elements

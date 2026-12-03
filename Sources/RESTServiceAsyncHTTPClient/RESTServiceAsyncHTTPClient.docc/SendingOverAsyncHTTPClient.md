@@ -74,6 +74,16 @@ short is ``/RESTService/TransportFailure/connectionLost``, and a read or write t
 ``/RESTService/TransportFailure/timedOut``. ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport``
 lists every error and its category.
 
+### Field values that aren't UTF-8
+
+A response field value can hold bytes from 0x80 up, which RFC 9110 §5.5 calls obs-text and has a
+recipient treat as opaque data. SwiftNIO's HTTP/1.1 parser reads each field value as UTF-8 text
+and replaces every byte that isn't part of UTF-8 with U+FFFD. So a value holding a byte such as
+0xE9 alone reaches the response's fields as U+FFFD, and the byte the server sent is lost before
+the transport sees it. A typed value reads that U+FFFD as text, so it never reads the field as
+ISO-8859-1, as ``/RESTService/HTTPFieldValue`` describes for transports that keep the bytes.
+Values that are UTF-8 arrive intact.
+
 ### Two errors named HTTPClientError
 
 AsyncHTTPClient's errors are `HTTPClientError`, and RESTService's 4xx error is

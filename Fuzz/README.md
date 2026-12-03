@@ -24,6 +24,17 @@ module, in their own package so the library never links the fuzzer runtime.
 | `FuzzContent` | A model of `decode(type:decoder:)`: a response with any 1xx to 3xx status, a `Content-Type` absent or built from pieces of the media type grammar, and a body that is a JSON account built from a model (members in any order, missing, of the wrong type or beside extra ones, with any whitespace and escapes), such a body with a byte changed, any bytes or none, read with `JSONDecoder` or a counting `text/plain` decoder, gives the reference's outcome: `noContent` for 1xx, 204, 205, 304 or zero-length content, then `malformedContentType`, then `unsupportedMediaType` with the media type (`application/octet-stream` when absent) unless the decoder's rule accepts it, then the model's value or `decodingFailed` carrying the decoder's error; the counting decoder is handed a body exactly when every earlier check passes |
 | `FuzzServerSentEvents` | A naive transcription of WHATWG HTML §9.2.6 that reads a whole event stream at once (decoded to scalars, one leading U+FEFF dropped, split at CRLF, LF or CR, each line processed in turn, the last event ID buffer starting at the ID the stream resumed after): a stream strung from pieces of the format (byte order marks, the four field names and others, comments, blank lines, values with spaces, colons, digits, signs, NULL, two-byte and invalid UTF-8, every line ending, a last line cut off), with a few bytes inserted, replaced or removed, cut into chunks anywhere and read through `ServerSentEventSequence`, gives the reference's events, last event ID and reconnection time, and the same again when read twice; an ID strung from pieces parses as a `LastEventID` exactly when it is non-empty with no control character and no space or tab at either end, and its field value parses back to it |
 
+The targets for field types that carry obs-text (`FuzzMediaType`, `FuzzAcceptPatch`,
+`FuzzContentNegotiation` for `Accept`, `FuzzAuthentication`, `FuzzCacheControl`, `FuzzLink`,
+`FuzzContext` for `User-Agent` and `Server`, `FuzzEntityTag` and `FuzzServerSentEvents` for
+`Last-Event-ID`) also read every value they check as the bytes of an `HTTPField`, through
+`HTTPFields`: once as its UTF-8, and once with each character from U+0080 through U+00FF as the
+one byte of the same number, so it isn't UTF-8. Against a model of RFC 9110 §5.5's opaque
+obs-text (`FuzzSupport/FieldBytes.swift`): a field whose bytes are UTF-8 reads as the type reads
+that text, and any other as it reads the bytes as ISO-8859-1 text, to the same field value but
+unequal; `setValue` sends a value read as UTF-8 as its field value's UTF-8 and one read as
+ISO-8859-1 as its field value's ISO-8859-1 bytes, which read back to the same value.
+
 Each target reads its input as a sequence of small choices (`FuzzInput`): an operation and its
 arguments. Every byte string decodes, and a mutation of one byte changes one choice, so libFuzzer
 explores operation sequences rather than parse errors.

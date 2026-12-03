@@ -96,6 +96,10 @@ enum FuzzServerSentEvents {
             && !isSpaceOrTab(bytes[0])
             && !isSpaceOrTab(bytes[bytes.count - 1])
         let actual = try? LastEventID(id)
+        // The same ID as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(LastEventID.self, bytes, context: ())
+        checkFieldBytes(LastEventID.self, isoLatin1Spelling(id), context: ())
         check((actual != nil) == expected, "\(id.debugDescription) parsed as \(String(describing: actual)), the reference says \(expected)")
         if let actual {
             check(actual.id == id, "\(id.debugDescription) parsed to the ID \(actual.id.debugDescription)")

@@ -127,6 +127,76 @@ struct URLSessionTransportSpecConformanceTests {
         }
     }
 
+    // RFC 9110 §5.5: "A recipient SHOULD treat other allowed octets in field content (i.e.,
+    // obs-text) as opaque data." The transport reads a response's fields through
+    // HTTPTypesFoundation's `httpResponse`, which takes each value's text as ISO-8859-1: each
+    // scalar up to U+00FF becomes the one byte of that value, and any other becomes SP
+    // (`HTTPField(name:isoLatin1Value:)`, HTTPTypes+ISOLatin1.swift in swift-http-types 1.8.0).
+    // HTTPField keeps those bytes, and its `value` decodes them as UTF-8, reading each byte that
+    // isn't part of UTF-8 as U+FFFD; `withUnsafeBytesOfValue` has the bytes themselves.
+    //
+    // So what reaches HTTPFields depends on the text URLSession makes of the bytes on the wire,
+    // which a stub can't show: the stub hands URLSession that text. A loopback check (a server
+    // writing raw field bytes to a data task) showed what each stack makes of them:
+    // - Apple's URLSession (macOS 27.0.1) reads every value as ISO-8859-1, so `caf` E9 reports
+    //   as `caf\u{E9}`, `caf` C3 A9 as `caf\u{C3}\u{A9}`, and F0 9F 98 80 as four scalars
+    //   U+00F0 to U+0080. Read back, each value holds the bytes the server sent: obs-text that
+    //   isn't UTF-8 arrives intact, and UTF-8 arrives as the text it spells. Two lines of one
+    //   field reach the transport joined with a comma and a space.
+    // - swift-corelibs-foundation 6.4.3 (Linux) reads each field line as UTF-8
+    //   (`String(data:encoding: .utf8)` in Message.swift's `byAppending(headerLine:)`) and abandons
+    //   the transfer when one isn't, so a response holding `caf` E9 fails as URLError code -1,
+    //   which the caller gets as TransportFailure.other, and no value reaches the transport. A
+    //   value that is UTF-8 reports as its text, `caf` C3 A9 as `caf\u{E9}`, which reads back as
+    //   the byte E9 and so as `caf\u{FFFD}`, and a scalar past U+00FF reads back as SP.
+    // The stub's text below is what each stack reports for the wire bytes in its comment.
+    #if canImport(Darwin)
+    static let obsTextValues: [(reported: String, expectedBytes: [UInt8], expectedValue: String)] = [
+        // `caf` E9.
+        ("caf\u{E9}", [0x63, 0x61, 0x66, 0xE9], "caf\u{FFFD}"),
+        // `"caf` E9 `"`.
+        ("\"caf\u{E9}\"", [0x22, 0x63, 0x61, 0x66, 0xE9, 0x22], "\"caf\u{FFFD}\""),
+        // `caf` C3 A9.
+        ("caf\u{C3}\u{A9}", [0x63, 0x61, 0x66, 0xC3, 0xA9], "caf\u{E9}"),
+        // `a` F0 9F 98 80 `b`.
+        ("a\u{F0}\u{9F}\u{98}\u{80}b", [0x61, 0xF0, 0x9F, 0x98, 0x80, 0x62], "a\u{1F600}b"),
+    ]
+    #else
+    static let obsTextValues: [(reported: String, expectedBytes: [UInt8], expectedValue: String)] = [
+        // `caf` C3 A9.
+        ("caf\u{E9}", [0x63, 0x61, 0x66, 0xE9], "caf\u{FFFD}"),
+        // `"caf` C3 A9 `"`.
+        ("\"caf\u{E9}\"", [0x22, 0x63, 0x61, 0x66, 0xE9, 0x22], "\"caf\u{FFFD}\""),
+        // `a` F0 9F 98 80 `b`.
+        ("a\u{1F600}b", [0x61, 0x20, 0x62], "a b"),
+    ]
+    #endif
+
+    @Test("A response field value reaches HTTPFields as the ISO-8859-1 bytes of the text URLSession reports for it, and HTTPField.value reads a byte that isn't UTF-8 as U+FFFD (RFC 9110 §5.5)", arguments: obsTextValues, [false, true])
+    func obsTextReceived(field: (reported: String, expectedBytes: [UInt8], expectedValue: String), streamed: Bool) async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/users")
+            let name = try #require(HTTPField.Name("X-Test"))
+            let expectedBytes: [[UInt8]] = [field.expectedBytes]
+            let expectedValues: [String] = [field.expectedValue]
+            let session = URLSession.stubbed(NetworkStub(url, respondWithRawHeaderFields: ["X-Test": field.reported], body: Data("answered".utf8)))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTServiceURLSessionTransport(session)
+
+            let actual: HTTPResponse
+            if streamed {
+                let answer = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
+                for try await _ in answer.body {}
+                actual = answer.response
+            } else {
+                actual = try await sut.send(HTTPRequest(method: .get, url: url), body: nil).response
+            }
+
+            #expect(actual.headerFields[fields: name].map { $0.withUnsafeBytesOfValue { Array($0) } } == expectedBytes)
+            #expect(actual.headerFields[values: name] == expectedValues)
+        }
+    }
+
     // RFC 9110 §15.2: "A client MUST be able to parse one or more 1xx responses received prior
     // to a final response, even if the client does not expect one. A user agent MAY ignore
     // unexpected 1xx responses." Over URLSession no test here can show it. The HTTP stack reads

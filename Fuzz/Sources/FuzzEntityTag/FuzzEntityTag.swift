@@ -64,6 +64,14 @@ enum FuzzEntityTag {
     /// `IfNoneMatch` read, or `nil` for `*` or a malformed list.
     @discardableResult
     static func checkAnyValue(_ fieldValue: String) -> [EntityTag]? {
+        // The same value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(EntityTag.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(EntityTag.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(IfMatch.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(IfMatch.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(IfNoneMatch.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(IfNoneMatch.self, isoLatin1Spelling(fieldValue), context: ())
         let actualTag = try? EntityTag(fieldValue)
         let expectedTag = Reference.entityTag(fieldValue)
         check(actualTag.map(Reference.Tag.init) == expectedTag, "EntityTag(\(fieldValue.debugDescription)) is \(String(describing: actualTag)), the reference read \(String(describing: expectedTag))")

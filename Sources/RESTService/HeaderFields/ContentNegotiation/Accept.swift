@@ -31,7 +31,15 @@ internal import Parsing
 /// The value only reads and writes the preferences; choosing a representation from them is up to
 /// the caller. Equality compares the preferences in order, each media range as ``MediaRange``
 /// compares two.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct Accept: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The preferences, in the order they were written, a media range listed twice kept twice.
     public let preferences: [Preference]
 
@@ -94,3 +102,5 @@ extension Accept {
     /// `Accept`.
     public static var fieldName: HTTPField.Name { .accept }
 }
+
+extension Accept: ISOLatin1FlaggedFieldValue {}

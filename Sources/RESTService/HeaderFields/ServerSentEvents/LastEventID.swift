@@ -27,7 +27,15 @@ import HTTPTypes
 /// A stream may set an ID that HTTP can't carry: one starting or ending with a space or tab, or
 /// holding a control character. That throws ``MalformedLastEventID``. Reading it with `try?`
 /// instead would give `nil`, and the stream would resume from its start.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct LastEventID: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The ID, as the event stream's `id:` field set it.
     public let id: String
 }
@@ -67,3 +75,5 @@ extension LastEventID {
         HTTPField.Name("Last-Event-ID")!
     }
 }
+
+extension LastEventID: ISOLatin1FlaggedFieldValue {}

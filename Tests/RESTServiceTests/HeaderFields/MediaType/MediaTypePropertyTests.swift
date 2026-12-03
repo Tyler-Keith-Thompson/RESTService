@@ -89,4 +89,49 @@ struct MediaTypePropertyTests {
             #expect(actual.hashValue == expected.hashValue)
         }
     }
+
+    @Test("Any quoted-string parameter value holding obs-text reads as UTF-8 when the field is UTF-8 and as ISO-8859-1 otherwise, and setValue sends the same bytes back (RFC 9110 §5.5)", .tags(.randomized))
+    func obsTextRoundTrip() async {
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+        // Pieces of the value as sent and as read: ASCII, the two bytes a quoted-string escapes,
+        // and `é` as UTF-8, beside any byte from 0x80 up drawn below.
+        let pieces: [(sent: [UInt8], read: [UInt8])] = [
+            (Array("a".utf8), Array("a".utf8)),
+            (Array(" ".utf8), Array(" ".utf8)),
+            (Array("\t;=".utf8), Array("\t;=".utf8)),
+            (Array("\\\"".utf8), Array("\"".utf8)),
+            (Array("\\\\".utf8), Array("\\".utf8)),
+            ([0xC3, 0xA9], [0xC3, 0xA9]),
+        ]
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            // The first piece is never ASCII, so the value always holds obs-text and is sent as a
+            // quoted-string rather than a token.
+            var drawn: [(sent: [UInt8], read: [UInt8])] = []
+            for index in 0 ..< generator.integer(in: 1 ... 12) {
+                if index == 0 || generator.bernoulli(0.5) {
+                    let byte = UInt8(generator.integer(in: 0x80 ... 0xFF))
+                    drawn.append(([byte], [byte]))
+                } else {
+                    drawn.append(pieces[generator.integer(in: 0 ..< pieces.count)])
+                }
+            }
+            let line: [UInt8] = Array("text/plain;p=\"".utf8) + drawn.flatMap(\.sent) + Array("\"".utf8)
+            let read: [UInt8] = drawn.flatMap(\.read)
+            // The naive reference: a field whose bytes are UTF-8 reads as that UTF-8, and any
+            // other as ISO-8859-1, each byte the character of the same number.
+            let isUTF8 = String(validating: line, as: UTF8.self) != nil
+            let expectedValues: [String] = [isUTF8 ? String(decoding: read, as: UTF8.self) : String(String.UnicodeScalarView(read.map { Unicode.Scalar($0) }))]
+            let expectedBytes: [[UInt8]] = [line]
+            let fields = HTTPFields([HTTPField(name: .contentType, value: line)])
+
+            let actual = try #require(try fields.value(MediaType.self))
+            var sent = HTTPFields()
+            sent.setValue(actual)
+
+            #expect(actual.parameters.map(\.value) == expectedValues)
+            #expect(sent[fields: .contentType].map { $0.withUnsafeBytesOfValue { Array($0) } } == expectedBytes)
+        }
+    }
 }

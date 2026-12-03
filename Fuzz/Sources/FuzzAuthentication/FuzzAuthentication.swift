@@ -88,6 +88,20 @@ enum FuzzAuthentication {
     /// `WWWAuthenticate` read, or `nil` when it threw.
     @discardableResult
     static func checkAnyValue(_ fieldValue: String) -> [Challenge]? {
+        // The same value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(WWWAuthenticate.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(WWWAuthenticate.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(ProxyAuthenticate.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(ProxyAuthenticate.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(Authorization.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(Authorization.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(ProxyAuthorization.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(ProxyAuthorization.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(AuthenticationInfo.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(AuthenticationInfo.self, isoLatin1Spelling(fieldValue), context: ())
+        checkFieldBytes(ProxyAuthenticationInfo.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(ProxyAuthenticationInfo.self, isoLatin1Spelling(fieldValue), context: ())
         let expected = Reference.challenges(fieldValue)
         let actual = try? WWWAuthenticate(fieldValue)
         let actualProxy = try? ProxyAuthenticate(fieldValue)

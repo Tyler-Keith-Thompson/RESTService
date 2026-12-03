@@ -239,4 +239,19 @@ struct HTTPFieldValueTests {
 
         #expect(actual == expected)
     }
+
+    // A type outside the package can't read obs-text as ISO-8859-1: it gets the field's
+    // `HTTPField.value`, as before, which reads each byte that isn't UTF-8 as U+FFFD.
+    @Test("A type whose grammar the package doesn't know gets each byte that isn't UTF-8 as U+FFFD, and its lines joined")
+    func otherTypesGetReplacementCharacters() throws {
+        let sut = HTTPFields([
+            HTTPField(name: .cookie, value: Array("a=caf".utf8) + [0xE9]),
+            HTTPField(name: .cookie, value: Array("b=caf".utf8) + [0xC3, 0xA9]),
+        ])
+        let expected: String = "a=caf\u{FFFD}; b=caf\u{E9}"
+
+        let actual = try #require(sut.value(CookieText.self))
+
+        #expect(actual.fieldValue == expected)
+    }
 }

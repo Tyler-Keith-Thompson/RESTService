@@ -77,6 +77,12 @@ enum FuzzContentNegotiation {
     /// preferences the field's type read, or `nil` for a malformed value.
     @discardableResult
     static func checkAnyValue(_ fieldValue: String, _ field: Reference.Field) -> [Reference.Element]? {
+        // An Accept value value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        if field == .accept {
+            checkFieldBytes(Accept.self, Array(fieldValue.utf8), context: ())
+            checkFieldBytes(Accept.self, isoLatin1Spelling(fieldValue), context: ())
+        }
         switch field {
         case .accept:
             return checkAnyValue(fieldValue, field, Accept.self, elements: { $0.preferences.map(Reference.Element.init) }) {

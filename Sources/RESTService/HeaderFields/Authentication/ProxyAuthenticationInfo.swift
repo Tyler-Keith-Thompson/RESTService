@@ -19,7 +19,15 @@ import HTTPTypes
 ///
 /// Equality compares the parameters in order, their names case-insensitively and their values
 /// exactly, as ``AuthenticationParameter`` does.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct ProxyAuthenticationInfo: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The parameters, in the order they were written, no two with the same name.
     public let parameters: [AuthenticationParameter]
 
@@ -70,3 +78,5 @@ extension ProxyAuthenticationInfo {
     /// `Proxy-Authentication-Info`.
     public static var fieldName: HTTPField.Name { .proxyAuthenticationInfo }
 }
+
+extension ProxyAuthenticationInfo: ISOLatin1FlaggedFieldValue {}

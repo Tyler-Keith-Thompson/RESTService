@@ -117,6 +117,51 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
         }
     }
 
+    // RFC 9110 §5.5: "A recipient SHOULD treat other allowed octets in field content (i.e.,
+    // obs-text) as opaque data." Over AsyncHTTPClient obs-text that isn't UTF-8 is lost before the
+    // transport sees it: NIO's HTTP/1.1 decoder makes each field value a String with
+    // `String(decoding:as: UTF8.self)` (HTTPDecoder.swift in swift-nio 2.105.2), which replaces
+    // each byte that isn't part of UTF-8 with U+FFFD, and AsyncHTTPClient hands the transport
+    // those Strings. So the byte 0xE9, alone or in a quoted-string, reaches HTTPFields as U+FFFD's
+    // three bytes, and no API of either package has the byte the server sent. A value that is
+    // UTF-8, such as `é` as C3 A9, arrives intact. The server writes each response's bytes itself,
+    // past NIO's encoder.
+    @Test("A response field value holding obs-text that isn't UTF-8 reaches HTTPFields with each such byte replaced by U+FFFD, and one that is UTF-8 arrives intact (RFC 9110 §5.5)", arguments: [
+        (line: Array("X-Test: caf".utf8) + [0xE9], expected: "caf\u{FFFD}"),
+        (line: Array("X-Test: \"caf".utf8) + [0xE9] + Array("\"".utf8), expected: "\"caf\u{FFFD}\""),
+        (line: Array("X-Test: caf".utf8) + [0xC3, 0xA9], expected: "caf\u{E9}"),
+    ], [false, true])
+    func obsTextReceived(field: (line: [UInt8], expected: String), streamed: Bool) async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                    let url = try #require(server.url("/users"))
+                    let name = try #require(HTTPField.Name("X-Test"))
+                    let response = Data("HTTP/1.1 200 OK\r\n".utf8) + Data(field.line) + Data("\r\nContent-Length: 8\r\n\r\nanswered".utf8)
+                    let expectedValues: [String] = [field.expected]
+                    let expectedBytes: [[UInt8]] = [Array(field.expected.utf8)]
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+
+                    let sending = Task {
+                        let request = HTTPRequest(method: .get, url: url)
+                        guard streamed else { return try await sut.send(request, body: nil).response }
+                        let answer = try await sut.stream(request, body: nil)
+                        for try await _ in answer.body {}
+                        return answer.response
+                    }
+                    let connection = try await server.accept()
+                    _ = try await connection.receiveRequest()
+                    try await connection.writeUnencoded(response)
+                    let actual = try await sending.value
+
+                    #expect(actual.headerFields[values: name] == expectedValues)
+                    #expect(actual.headerFields[fields: name].map { $0.withUnsafeBytesOfValue { Array($0) } } == expectedBytes)
+                }
+            }
+        }
+    }
+
     // RFC 9110 §15.2: "A client MUST be able to parse one or more 1xx responses received prior
     // to a final response, even if the client does not expect one. A user agent MAY ignore
     // unexpected 1xx responses." The request sends no Expect, so none of these is expected. The

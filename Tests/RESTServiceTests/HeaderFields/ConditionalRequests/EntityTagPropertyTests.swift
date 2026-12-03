@@ -127,4 +127,48 @@ struct EntityTagPropertyTests {
             #expect(actualIfUnmodifiedSince.date == expected)
         }
     }
+
+    @Test("Any list of tags holding obs-text reads as UTF-8 when the field is UTF-8 and as ISO-8859-1 otherwise, is sent as the same bytes, and matches a tag exactly when their bytes are equal (RFC 9110 §5.5, §8.8.3.2)", .tags(.randomized))
+    func obsTextRoundTrip() async {
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+        // Pieces of an opaque tag beside any byte from 0x80 up drawn below: etagc's ASCII edges,
+        // a backslash, which an opaque tag holds unescaped, and `é` as UTF-8.
+        let pieces: [[UInt8]] = [Array("!".utf8), Array("#~".utf8), Array("a".utf8), Array("\\".utf8), [0xC3, 0xA9]]
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            let tags: [(opaqueTag: [UInt8], isWeak: Bool)] = (0 ..< generator.integer(in: 1 ... 4)).map { _ in
+                let opaqueTag = (0 ..< generator.integer(in: 0 ... 6)).flatMap { _ in
+                    generator.bernoulli(0.5) ? [UInt8(generator.integer(in: 0x80 ... 0xFF))] : pieces[generator.integer(in: 0 ..< pieces.count)]
+                }
+                return (opaqueTag, generator.bernoulli(0.5))
+            }
+            let line: [UInt8] = Array(tags.map { (tag: (opaqueTag: [UInt8], isWeak: Bool)) in Array((tag.isWeak ? "W/\"" : "\"").utf8) + tag.opaqueTag + Array("\"".utf8) }.joined(separator: Array(", ".utf8)))
+            // The naive reference: a field whose bytes are UTF-8 reads as that UTF-8, and any
+            // other as ISO-8859-1, each byte the character of the same number.
+            let isUTF8 = String(validating: line, as: UTF8.self) != nil
+            let expectedOpaqueTags: [String] = tags.map { tag in isUTF8 ? String(decoding: tag.opaqueTag, as: UTF8.self) : String(String.UnicodeScalarView(tag.opaqueTag.map { Unicode.Scalar($0) })) }
+            let expectedBytes: [[UInt8]] = [line]
+            let fields = HTTPFields([HTTPField(name: .ifNoneMatch, value: line)])
+
+            let actual = try #require(try fields.value(IfNoneMatch.self))
+            var sent = HTTPFields()
+            sent.setValue(actual)
+
+            guard case .entityTags(let entityTags) = actual else {
+                Issue.record("Expected entity tags, got \(actual)")
+                return
+            }
+            #expect(entityTags.map(\.opaqueTag) == expectedOpaqueTags)
+            #expect(sent[fields: .ifNoneMatch].map { $0.withUnsafeBytesOfValue { Array($0) } } == expectedBytes)
+            // A tag read from its own field, alone, matches exactly the tags whose bytes are its.
+            for (index, tag) in tags.enumerated() {
+                let alone = HTTPFields([HTTPField(name: .eTag, value: Array("\"".utf8) + tag.opaqueTag + Array("\"".utf8))])
+                let entityTag = try #require(try alone.value(EntityTag.self))
+                let expectedMatches: [Bool] = tags.map { $0.opaqueTag == tag.opaqueTag }
+
+                #expect(entityTags.map { $0.weakly(matches: entityTag) } == expectedMatches, "tag \(index)")
+            }
+        }
+    }
 }

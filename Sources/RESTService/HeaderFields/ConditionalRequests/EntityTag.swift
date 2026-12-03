@@ -18,7 +18,17 @@ internal import Parsing
 /// which it uses for `If-None-Match`. Equality is neither: two values are equal when their opaque
 /// tags have the same bytes and both are weak or both strong, so `W/"1"` equals `W/"1"` though the
 /// strong comparison doesn't match them.
+///
+/// Read from a field whose bytes aren't all UTF-8, a tag holds its opaque tag as ISO-8859-1 text,
+/// as ``HTTPFieldValue`` describes, and keeps the bytes it was read from: it is sent as those
+/// bytes, in an `ETag` field or in an ``IfMatch`` or ``IfNoneMatch`` list a caller makes of it, and
+/// both comparisons and equality compare those bytes. So the byte 0xE9 read as `é` compares
+/// unequal to `é` read from UTF-8, which came as C3 A9.
 public struct EntityTag: HTTPFieldValue {
+    /// Whether the tag was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` and the lists' reading set it.
+    var isISOLatin1 = false
+
     /// The opaque tag's characters, without the double quotes around them: any visible ASCII
     /// character but `"`, and any character beyond ASCII (RFC 9110's etagc). It may be empty.
     public let opaqueTag: String
@@ -55,7 +65,7 @@ public struct EntityTag: HTTPFieldValue {
     /// - Returns: `true` when both are strong and their opaque tags have the same bytes.
     /// - Complexity: O(*n*), where *n* is the length of the shorter opaque tag in UTF-8.
     public func strongly(matches other: EntityTag) -> Bool {
-        !isWeak && !other.isWeak && opaqueTag.utf8.elementsEqual(other.opaqueTag.utf8)
+        !isWeak && !other.isWeak && opaqueTagBytes.elementsEqual(other.opaqueTagBytes)
     }
 
     /// Whether this tag and `other` match under RFC 9110 §8.8.3.2's weak comparison: their opaque
@@ -67,7 +77,15 @@ public struct EntityTag: HTTPFieldValue {
     /// - Returns: `true` when the opaque tags have the same bytes.
     /// - Complexity: O(*n*), where *n* is the length of the shorter opaque tag in UTF-8.
     public func weakly(matches other: EntityTag) -> Bool {
-        opaqueTag.utf8.elementsEqual(other.opaqueTag.utf8)
+        opaqueTagBytes.elementsEqual(other.opaqueTagBytes)
+    }
+
+    // An opaque tag is octets (RFC 9110 §8.8.3), so comparisons use the bytes the tag came as, or
+    // is sent as: a tag read as ISO-8859-1 and one read as UTF-8 match exactly when the server
+    // sent the same bytes, whatever text each reads as.
+    /// The opaque tag's bytes: its ISO-8859-1 bytes when it was read as ISO-8859-1, else its UTF-8.
+    var opaqueTagBytes: [UInt8] {
+        isISOLatin1 ? opaqueTag.isoLatin1Bytes : Array(opaqueTag.utf8)
     }
 }
 
@@ -122,13 +140,12 @@ extension EntityTag {
     // Bytes rather than `String`'s `==`, which treats canonically equivalent Unicode as equal: RFC
     // 9110 §8.8.3.2 matches opaque tags character by character, and an entity tag is octets.
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.isWeak == rhs.isWeak && lhs.opaqueTag.utf8.elementsEqual(rhs.opaqueTag.utf8)
+        lhs.isWeak == rhs.isWeak && lhs.opaqueTagBytes == rhs.opaqueTagBytes
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(isWeak)
-        hasher.combine(opaqueTag.utf8.count)
-        for byte in opaqueTag.utf8 { hasher.combine(byte) }
+        hasher.combine(opaqueTagBytes)
     }
 }
 
@@ -164,6 +181,30 @@ extension [EntityTag] {
     var listFieldValue: String {
         map(\.fieldValue).joined(separator: ", ")
     }
+
+    /// The bytes of ``listFieldValue``, each tag as the bytes it was read from, or `nil` when no
+    /// tag was read as ISO-8859-1, so the list is sent as its UTF-8.
+    var isoLatin1ListFieldValueBytes: [UInt8]? {
+        guard contains(where: \.isISOLatin1) else { return nil }
+        var bytes: [UInt8] = []
+        for (index, entityTag) in enumerated() {
+            if index > 0 { bytes.append(contentsOf: ", ".utf8) }
+            if entityTag.isWeak { bytes.append(contentsOf: "W/".utf8) }
+            bytes.append(UInt8(ascii: "\""))
+            bytes.append(contentsOf: entityTag.opaqueTagBytes)
+            bytes.append(UInt8(ascii: "\""))
+        }
+        return bytes
+    }
+
+    /// The tags read as ISO-8859-1 text, each marked so.
+    var readAsISOLatin1: [EntityTag] {
+        map { entityTag in
+            var entityTag = entityTag
+            entityTag.isISOLatin1 = true
+            return entityTag
+        }
+    }
 }
 
 extension EntityTag {
@@ -192,3 +233,5 @@ extension UInt8 {
         self == 0x21 || (0x23 ... 0x7E).contains(self) || self >= 0x80
     }
 }
+
+extension EntityTag: ISOLatin1FlaggedFieldValue {}

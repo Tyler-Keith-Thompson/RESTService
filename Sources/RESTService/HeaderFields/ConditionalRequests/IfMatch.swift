@@ -19,6 +19,10 @@ import HTTPTypes
 /// The server compares the tags with the strong comparison (``EntityTag/strongly(matches:)``), so a
 /// weak tag never matches. A server ignores ``IfUnmodifiedSince`` in a request that has this field
 /// (RFC 9110 §13.2.2).
+///
+/// Read from a field whose bytes aren't all UTF-8, each tag holds its opaque tag as ISO-8859-1
+/// text and keeps the bytes it was read from, as ``EntityTag`` describes, so equality compares
+/// those bytes and ``HTTPTypes/HTTPFields/setValue(_:)`` sends them.
 public enum IfMatch: HTTPFieldValue {
     /// `*`: the resource has at least one current representation.
     case any
@@ -59,4 +63,19 @@ extension IfMatch {
 
     /// `If-Match`.
     public static var fieldName: HTTPField.Name { .ifMatch }
+}
+
+// Each tag records whether it was read as ISO-8859-1, rather than the list, so a list a caller
+// makes of tags read from an `ETag` field sends each as the bytes it came as.
+extension IfMatch: ISOLatin1FieldValue {
+    init(isoLatin1FieldValue fieldValue: String, context: Void) throws(MalformedEntityTag) {
+        self = try [EntityTag].entityTagsOrAny(fieldValue).map { Self.entityTags($0.readAsISOLatin1) } ?? .any
+    }
+
+    var isoLatin1FieldValueBytes: [UInt8]? {
+        switch self {
+        case .any: nil
+        case .entityTags(let entityTags): entityTags.isoLatin1ListFieldValueBytes
+        }
+    }
 }

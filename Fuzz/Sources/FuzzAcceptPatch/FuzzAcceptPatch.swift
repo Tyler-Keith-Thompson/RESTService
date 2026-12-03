@@ -76,6 +76,10 @@ enum FuzzAcceptPatch {
     /// `AcceptPatch` read, or `nil` for a malformed value.
     @discardableResult
     static func checkAnyValue(_ fieldValue: String) -> AcceptPatch? {
+        // The same value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(AcceptPatch.self, Array(fieldValue.utf8), context: ())
+        checkFieldBytes(AcceptPatch.self, isoLatin1Spelling(fieldValue), context: ())
         let actual = try? AcceptPatch(fieldValue)
         let expected = Reference.mediaTypes(fieldValue)
         guard let actual, let expected else {

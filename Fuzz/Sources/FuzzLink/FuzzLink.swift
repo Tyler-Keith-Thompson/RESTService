@@ -81,6 +81,10 @@ enum FuzzLink {
 
     /// Checks every property of `fieldValue` against the reference.
     static func checkAnyValue(_ fieldValue: String, base: URL, baseText: String) {
+        // The same value as bytes through HTTPFields, as UTF-8 and with each character from
+        // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
+        checkFieldBytes(WebLinks.self, Array(fieldValue.utf8), context: base)
+        checkFieldBytes(WebLinks.self, isoLatin1Spelling(fieldValue), context: base)
         let actual = try? WebLinks(fieldValue, context: base)
         let expected = Reference.links(fieldValue, base: baseText)
         check(actual.map { $0.links.map(Reference.Link.init) } == expected, "WebLinks(\(fieldValue.debugDescription)) against \(baseText) is \(String(describing: actual.map { $0.links.map(Reference.Link.init) })), the reference read \(String(describing: expected))")

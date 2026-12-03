@@ -17,7 +17,15 @@ internal import Parsing
 /// compares exactly. Parameter order doesn't matter, as RFC 2045 §5.1 and RFC 6838 §4.3 attach no
 /// meaning to it, so `text/plain;a=1;b=2` equals `text/plain;b=2;a=1`. ``parameters`` keeps the
 /// order they were written in, which is the order ``fieldValue`` sends.
+///
+/// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
+/// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
+/// ``HTTPFieldValue`` describes.
 public struct MediaType: HTTPFieldValue {
+    /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
+    /// only `init(isoLatin1FieldValue:context:)` sets it.
+    var isISOLatin1 = false
+
     /// The top-level type, such as `application`, as it was written.
     public let type: String
     /// The subtype, such as `json`, as it was written.
@@ -146,7 +154,8 @@ extension MediaType {
 
 extension MediaType {
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.type.asciiLowercased == rhs.type.asciiLowercased
+        lhs.isISOLatin1 == rhs.isISOLatin1
+            && lhs.type.asciiLowercased == rhs.type.asciiLowercased
             && lhs.subtype.asciiLowercased == rhs.subtype.asciiLowercased
             && lhs.parameters.count == rhs.parameters.count
             // Names are distinct, so equal counts and every parameter found on the other side
@@ -155,6 +164,7 @@ extension MediaType {
     }
 
     public func hash(into hasher: inout Hasher) {
+        hasher.combine(isISOLatin1)
         hasher.combine(type.asciiLowercased)
         hasher.combine(subtype.asciiLowercased)
         // Sorted by name, so the hash ignores order as equality does; names are distinct, so the
@@ -221,3 +231,5 @@ extension String {
         String(decoding: utf8.map { (0x41 ... 0x5A).contains($0) ? $0 + 0x20 : $0 }, as: UTF8.self)
     }
 }
+
+extension MediaType: ISOLatin1FlaggedFieldValue {}

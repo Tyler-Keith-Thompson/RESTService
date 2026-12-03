@@ -31,6 +31,24 @@ import HTTPTypes
 /// the joined text can't be split back into its lines. A type for `Set-Cookie` parses one line at
 /// a time instead, from `headerFields[values: .setCookie]`, rather than through
 /// ``HTTPTypes/HTTPFields/value(_:context:)``.
+///
+/// A field value can hold bytes from 0x80 up, obs-text, which RFC 9110 §5.5 has a recipient
+/// "treat ... as opaque data". When they are UTF-8, a value reads as the text they spell. When a
+/// field's bytes aren't all UTF-8, a `String` can't hold them, so a type whose grammar carries
+/// obs-text (a quoted-string, a comment or an entity tag) reads the field as ISO-8859-1 text
+/// instead: each byte is the character of the same number, so the byte 0xE9 reads as `é`. Such a
+/// value compares unequal to the same text read from UTF-8, as the two came as different bytes,
+/// and ``HTTPTypes/HTTPFields/setValue(_:)`` sends it as the bytes it was read from. A caller who
+/// writes its ``fieldValue`` into `HTTPFields` by hand sends that text's UTF-8 instead. The
+/// whole field reads one way, so a field whose lines mix UTF-8 with other bytes reads as
+/// ISO-8859-1 throughout. The types that read this way are ``MediaType``, ``AcceptPatch``,
+/// ``Accept``, ``Authorization``, ``ProxyAuthorization``, ``WWWAuthenticate``,
+/// ``ProxyAuthenticate``, ``AuthenticationInfo``, ``ProxyAuthenticationInfo``, ``CacheControl``,
+/// ``WebLinks``, ``UserAgent``, ``Server``, ``EntityTag``, ``IfMatch``, ``IfNoneMatch`` and
+/// ``LastEventID``; other types get each byte that isn't UTF-8 as U+FFFD. A value a caller makes
+/// is always text sent as UTF-8.
+///
+/// Whether such bytes arrive at all is the transport's: each transport's documentation says.
 public protocol HTTPFieldValue: Hashable, Sendable {
     /// What parsing needs besides the field's text, such as when the message arrived; `Void` for a
     /// field whose text is all it needs.
@@ -51,5 +69,9 @@ public protocol HTTPFieldValue: Hashable, Sendable {
     init(_ fieldValue: String, context: Context) throws(Failure)
 
     /// The value as it is sent, which parses back to the same value.
+    ///
+    /// For a value read from a field whose bytes aren't all UTF-8, this is its ISO-8859-1 text,
+    /// whose UTF-8 differs from the bytes it was read from;
+    /// ``HTTPTypes/HTTPFields/setValue(_:)`` sends those bytes instead.
     var fieldValue: String { get }
 }
