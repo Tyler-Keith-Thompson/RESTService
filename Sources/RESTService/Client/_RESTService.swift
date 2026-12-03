@@ -84,6 +84,12 @@ struct _RESTService: RESTService {
         // send fields with sensitive data in one. The modifier may still set a field itself, and
         // one that turns a TRACE into another method gets no defaults back, as it was handed none.
         let headerFields = sendsDefaults && method != .trace ? configuration.headerFields : [:]
+        // Every request names its software, as RFC 9110 §10.1.5 asks of a user agent, whatever its
+        // origin or method: a User-Agent holds no credential, so neither the origin rule above nor
+        // TRACE's reaches it. A default User-Agent in `headerFields` that this request gets wins.
+        // Added here, by the client, rather than by each transport, so both send it alike. It is
+        // kept apart from `headerFields`, so a modifier that turns the request into a TRACE keeps it.
+        let seed = headerFields.identifying(as: configuration.userAgent)
         // The method and host alone: a path, query or header fields may carry user data (an account
         // ID, an email address), and swift-log has no redaction.
         let requested: Logger.Metadata = ["method": "\(method.rawValue)", "host": "\(target.host ?? "")"]
@@ -96,7 +102,7 @@ struct _RESTService: RESTService {
         // transport, not that it was sent: a transport may still refuse it (`invalidRequest`)
         // without sending anything.
         return DeferredTask {
-            try await requestModifier(try HTTPRequest(method: method, checking: target, headerFields: headerFields))
+            try await requestModifier(try HTTPRequest(method: method, checking: target, headerFields: seed))
                 .removingDefaults(headerFields)
         }
             .tryMap { request in try request.checkedForSending(carryingContent: carriesContent) }
@@ -190,6 +196,17 @@ extension HTTPRequest {
             }
         }
         return request
+    }
+}
+
+extension HTTPFields {
+    // The fields with `userAgent` added as the User-Agent, unless they already have one or there
+    // is none to add.
+    fileprivate func identifying(as userAgent: UserAgent?) -> HTTPFields {
+        guard let userAgent, self[.userAgent] == nil else { return self }
+        var fields = self
+        fields.setValue(userAgent)
+        return fields
     }
 }
 

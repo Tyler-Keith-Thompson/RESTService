@@ -151,7 +151,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
                     let destination = directory.appendingPathComponent("export.csv")
                     let previous = Data("yesterday's export".utf8)
                     try previous.write(to: destination)
-                    let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url))
+                    let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
                     let expectedFiles: [String] = ["export.csv"]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     Container.RESTService.useProduction()
@@ -225,7 +225,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
                     // when the server closes the connection.
                     let size: Int64 = 16 * 1_048_576
                     try Data(repeating: 1, count: Int(size)).write(to: file)
-                    let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .post, url: url))
+                    let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .post, url: url, headerFields: [.userAgent: "RESTService"]))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     Container.RESTService.useProduction()
                     Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

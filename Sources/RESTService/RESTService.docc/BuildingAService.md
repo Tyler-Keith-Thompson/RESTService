@@ -202,6 +202,11 @@ even when a `Link` field points elsewhere. Without a base URL, every request get
 modifier receives the default header fields in the `HTTPRequest`, so it can replace one by
 setting a field with the same name, or remove one.
 
+Every request, to any origin and with any method, also starts with the configuration's
+``RESTServiceConfiguration/userAgent``, `User-Agent: RESTService` by default, as RFC 9110 §10.1.5
+asks of a user agent. A `User-Agent` in the default header fields takes its place, the modifier
+can replace or remove it, and a `userAgent` of `nil` adds none.
+
 A transport that follows redirects decides which fields a redirect keeps. The URLSession
 transport removes the defaults, the modifier's fields and any credentials from a redirect to
 another origin, as RFC 9110 §15.4 advises;

@@ -91,7 +91,7 @@ makes the `HTTPClient`.
 
 ### Testing over a server of your own
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:httpClient:)`` resolves
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:)`` resolves
 ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` on its first request, in
 the container that was current when the configuration was made, and keeps that transport for
 every later request. So inside `withTestContainer` a test that sends either registers a

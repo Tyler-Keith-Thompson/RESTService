@@ -311,7 +311,7 @@ struct OpenAPITransportTests {
     func streamedResponseBodyConnectionLost() async throws {
         try await withTestContainer {
             let serverURL = #URL("https://api.example.com/v1")
-            let expectedRequest = HTTPRequest(method: .get, url: #URL("https://api.example.com/v1/files/report.csv"), headerFields: [.accept: "application/octet-stream"])
+            let expectedRequest = HTTPRequest(method: .get, url: #URL("https://api.example.com/v1/files/report.csv"), headerFields: [.userAgent: "RESTService", .accept: "application/octet-stream"])
             let expected = RESTServiceError.transportFailed(.connectionLost, request: expectedRequest)
             let transport = MockRESTServiceTransport()
             given(transport)

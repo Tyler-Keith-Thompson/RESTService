@@ -116,7 +116,7 @@ struct RESTServiceOptionsTests {
     func optionsWithoutContentIsSent(body: Data?) async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/users")
-            let expectedRequest = HTTPRequest(method: .options, scheme: "https", authority: "example.com", path: "/users")
+            let expectedRequest = HTTPRequest(method: .options, scheme: "https", authority: "example.com", path: "/users", headerFields: [.userAgent: "RESTService"])
             let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .noContent), url: url)
             let transport = MockRESTServiceTransport()
             given(transport)
@@ -142,7 +142,7 @@ struct RESTServiceOptionsTests {
                 scheme: "https",
                 authority: "example.com",
                 path: "/users",
-                headerFields: [.contentType: "application/json; charset=utf-8"]
+                headerFields: [.userAgent: "RESTService", .contentType: "application/json; charset=utf-8"]
             )
             let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .noContent), url: url)
             let transport = MockRESTServiceTransport()

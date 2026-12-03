@@ -16,7 +16,7 @@ extension Container {
     /// ```
     ///
     /// A configuration made with
-    /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:httpClient:)`` resolves it
+    /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:)`` resolves it
     /// for the `HTTPClient` it is given. It resolves on its first request, in the container that
     /// was current when the configuration was made, and keeps that transport for every later
     /// request.

@@ -57,7 +57,7 @@ struct RESTServiceAsyncHTTPClientStreamingClientTests {
             try await HTTP1TestServer.withServer { server in
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
                     let url = try #require(server.url("/export"))
-                    let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url))
+                    let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
                     let firstSeen = SingleValueSubject<Void>()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     Container.RESTService.useProduction()

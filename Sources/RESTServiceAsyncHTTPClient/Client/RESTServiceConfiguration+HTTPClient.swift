@@ -13,8 +13,8 @@ extension RESTServiceConfiguration {
     // initializer's session: an `HTTPClient` is the caller's to shut down, and with every argument
     // defaulted `RESTServiceConfiguration()` would be ambiguous wherever both transports are
     // imported.
-    /// A configuration with `baseURL` and `headerFields` that sends its requests over
-    /// `httpClient`.
+    /// A configuration with `baseURL`, `headerFields` and `userAgent` that sends its requests
+    /// over `httpClient`.
     ///
     /// ```swift
     /// let configuration = RESTServiceConfiguration(
@@ -40,13 +40,17 @@ extension RESTServiceConfiguration {
     ///     scheme can't be sent.
     ///   - headerFields: The header fields a request to the base URL's origin starts with, or
     ///     every request when there is no base URL; none by default.
+    ///   - userAgent: The `User-Agent` every request starts with, unless `headerFields` sets
+    ///     one; ``/RESTService/UserAgent/restService`` by default. With `nil` the client adds
+    ///     none, and AsyncHTTPClient adds none either.
     ///   - httpClient: The client requests go over. The caller shuts it down, after the last
     ///     request; `HTTPClient.shared` needs no shutdown.
     public init(
         baseURL: URL? = nil,
         headerFields: HTTPFields = [:],
+        userAgent: UserAgent? = .restService,
         httpClient: HTTPClient
     ) {
-        self.init(baseURL: baseURL, headerFields: headerFields, transport: ResolvingAsyncHTTPClientTransport(httpClient: httpClient))
+        self.init(baseURL: baseURL, headerFields: headerFields, userAgent: userAgent, transport: ResolvingAsyncHTTPClientTransport(httpClient: httpClient))
     }
 }

@@ -146,7 +146,7 @@ func weatherClientSendsToItsAPI() async throws {
 Over AsyncHTTPClient the registration is
 `Container.RESTServiceAsyncHTTPClientTransport.register { _ in transport }`. Code that takes a
 transport rather than a session or client is handed the mock in
-``RESTServiceConfiguration/init(baseURL:headerFields:transport:)``, with nothing to register.
+``RESTServiceConfiguration/init(baseURL:headerFields:userAgent:transport:)``, with nothing to register.
 
 To mock the client itself, register a `MockRESTService` on
 ``DependencyInjection/Container/RESTService`` with `register { _ in mock }`. A configuration made

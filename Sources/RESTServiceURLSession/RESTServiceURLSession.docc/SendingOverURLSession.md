@@ -133,7 +133,7 @@ response answers it. Setting `urlCache` to `nil` turns caching off as well.
 
 ### Testing over a stubbed session
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)`` resolves
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)`` resolves
 ``DependencyInjection/Container/RESTServiceURLSessionTransport`` on its first request, in the
 container that was current when the configuration was made, and keeps that transport for every
 later request. So inside `withTestContainer` a test that sends either registers a

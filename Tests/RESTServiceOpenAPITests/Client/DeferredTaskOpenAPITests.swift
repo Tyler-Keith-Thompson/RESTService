@@ -101,7 +101,7 @@ struct DeferredTaskOpenAPITests {
     func transportFailureThrowsTransportFailed() async throws {
         await withTestContainer {
             let serverURL = #URL("https://api.example.com/v1")
-            let expectedRequest = HTTPRequest(method: .get, url: #URL("https://api.example.com/v1/users/42"), headerFields: [.accept: "application/json"])
+            let expectedRequest = HTTPRequest(method: .get, url: #URL("https://api.example.com/v1/users/42"), headerFields: [.userAgent: "RESTService", .accept: "application/json"])
             let expected = RESTServiceError.transportFailed(.notSent, request: expectedRequest)
             let transport = MockRESTServiceTransport()
             given(transport)

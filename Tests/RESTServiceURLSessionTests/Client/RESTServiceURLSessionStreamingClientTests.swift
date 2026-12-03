@@ -77,7 +77,7 @@ struct RESTServiceURLSessionStreamingClientTests {
     func connectionLostPartway() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/export")
-            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url))
+            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("first,".utf8))], thenFail: URLError(.networkConnectionLost))
             )

@@ -106,7 +106,7 @@ func missingRepositoryThrows() async throws {
 To run the real client, give it a mock transport. ``RESTServiceTransport`` is `@Mockable`, so
 debug builds of RESTService have a `MockRESTServiceTransport`. Stub
 ``RESTServiceTransport/send(_:body:)``: it receives the request as the client sends it, after the
-base URL, the default header fields and the request modifier, and returns a
+base URL, the default header fields, the `User-Agent` and the request modifier, and returns a
 ``RESTServiceResponse`` whatever its status. The client throws ``HTTPClientError`` or
 ``HTTPServerError`` for a 4xx or 5xx, as it does for a real transport's. Stubs for the same
 request answer in order, the last one answering every request after it, and `.matching` tells
@@ -125,7 +125,7 @@ func offlineThrowsNotSent() async throws {
             scheme: "https",
             authority: "api.github.com",
             path: "/repos/apple/swift",
-            headerFields: [.accept: "application/vnd.github+json"]
+            headerFields: [.accept: "application/vnd.github+json", .userAgent: "RESTService"]
         )
         let transport = MockRESTServiceTransport()
         given(transport)

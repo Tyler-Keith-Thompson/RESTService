@@ -13,7 +13,8 @@ extension RESTServiceConfiguration {
     // here, so a test that mocks the client builds a configuration with nothing registered for
     // the transport. Every argument has a default, so `RESTServiceConfiguration()` means this
     // initializer: the core's requires a transport.
-    /// A configuration with `baseURL` and `headerFields` that sends its requests over `session`.
+    /// A configuration with `baseURL`, `headerFields` and `userAgent` that sends its requests over
+    /// `session`.
     ///
     /// ```swift
     /// let configuration = RESTServiceConfiguration(
@@ -39,12 +40,16 @@ extension RESTServiceConfiguration {
     ///     scheme can't be sent.
     ///   - headerFields: The header fields a request to the base URL's origin starts with, or
     ///     every request when there is no base URL; none by default.
+    ///   - userAgent: The `User-Agent` every request starts with, unless `headerFields` sets
+    ///     one; ``/RESTService/UserAgent/restService`` by default. With `nil` the client adds
+    ///     none, and the session sends its own.
     ///   - session: The session requests go over; `URLSession.shared` by default.
     public init(
         baseURL: URL? = nil,
         headerFields: HTTPFields = [:],
+        userAgent: UserAgent? = .restService,
         session: URLSession = .shared
     ) {
-        self.init(baseURL: baseURL, headerFields: headerFields, transport: ResolvingURLSessionTransport(session: session))
+        self.init(baseURL: baseURL, headerFields: headerFields, userAgent: userAgent, transport: ResolvingURLSessionTransport(session: session))
     }
 }

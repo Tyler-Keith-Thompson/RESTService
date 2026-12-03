@@ -74,7 +74,7 @@ struct RESTServiceAsyncHTTPClientServerSentEventsTests {
             try await HTTP1TestServer.withServer { server in
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
                     let url = try #require(server.url("/events"))
-                    let expectedError = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.accept: "text/event-stream", .cacheControl: "no-cache"]))
+                    let expectedError = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService", .accept: "text/event-stream", .cacheControl: "no-cache"]))
                     let expectedLastEventID = "2"
                     let expectedReconnectionTime: Duration? = .milliseconds(1500)
                     let resume = Mutex<(String, Duration?)>(("", nil))

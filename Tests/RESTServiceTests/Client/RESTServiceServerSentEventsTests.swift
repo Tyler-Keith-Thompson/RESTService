@@ -25,13 +25,13 @@ struct RESTServiceServerSentEventsTests {
             let url = #URL("events")
             let lastEventIDName = try #require(HTTPField.Name("Last-Event-ID"))
             let traceName = try #require(HTTPField.Name("X-Trace"))
-            let expectedSeen: HTTPFields = [.accept: "text/event-stream", .cacheControl: "no-cache", lastEventIDName: "41"]
+            let expectedSeen: HTTPFields = [.accept: "text/event-stream", .userAgent: "RESTService", .cacheControl: "no-cache", lastEventIDName: "41"]
             let expectedRequest = HTTPRequest(
                 method: .get,
                 scheme: "https",
                 authority: "api.example.com",
                 path: "/v1/events",
-                headerFields: [.accept: "text/event-stream", .cacheControl: "no-cache", lastEventIDName: "41", traceName: "abc"]
+                headerFields: [.accept: "text/event-stream", .userAgent: "RESTService", .cacheControl: "no-cache", lastEventIDName: "41", traceName: "abc"]
             )
             let seen = Mutex<HTTPFields?>(nil)
             let transport = MockRESTServiceTransport()
@@ -62,7 +62,7 @@ struct RESTServiceServerSentEventsTests {
     func noLastEventID() async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/events")
-            let expectedRequest = HTTPRequest(method: .post, url: url, headerFields: [.accept: "text/event-stream, */*", .cacheControl: "no-cache"])
+            let expectedRequest = HTTPRequest(method: .post, url: url, headerFields: [.userAgent: "RESTService", .accept: "text/event-stream, */*", .cacheControl: "no-cache"])
             let transport = MockRESTServiceTransport()
             given(transport)
                 .stream(.any, body: .any)
@@ -192,7 +192,7 @@ struct RESTServiceServerSentEventsTests {
     func connectionLostKeepsResumeState() async throws {
         try await withTestContainer {
             let url = #URL("https://example.com/events")
-            let expectedError = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.accept: "text/event-stream", .cacheControl: "no-cache"]))
+            let expectedError = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService", .accept: "text/event-stream", .cacheControl: "no-cache"]))
             let expectedLastEventID = try LastEventID("5")
             let expectedReconnectionTime: Duration? = .seconds(3)
             let resume = Mutex<(LastEventID?, Duration?)>((nil, nil))

@@ -54,24 +54,47 @@ public struct RESTServiceConfiguration: Sendable {
     ///
     /// A transport that follows redirects decides which fields a redirect keeps.
     public var headerFields: HTTPFields
+    /// The `User-Agent` every request starts with, ``UserAgent/restService`` by default, or `nil`
+    /// for none.
+    ///
+    /// RFC 9110 §10.1.5 says "A user agent SHOULD send a User-Agent header field in each request
+    /// unless specifically configured not to do so." So every request starts with this value,
+    /// whatever its origin and method, a TRACE included: it names software, not the user, so it
+    /// carries none of the sensitive data RFC 9110 §9.3.8 keeps out of a TRACE. A request that
+    /// starts with a `User-Agent` from ``headerFields`` keeps that one instead.
+    ///
+    /// The request modifier receives it in the `HTTPRequest`, so a `User-Agent` it sets replaces
+    /// this one, and one it removes isn't sent.
+    ///
+    /// With `nil`, the client adds no `User-Agent`, so a request carries one only if
+    /// ``headerFields`` or the request modifier sets it, or the transport adds its own. A
+    /// `URLSession` adds its own to a request without one, and an app can't stop it, so over
+    /// URLSession `nil` sends the session's `User-Agent`: the one in its configuration's
+    /// `httpAdditionalHeaders`, or else the system's. A `User-Agent` on the request, this one
+    /// included, replaces the session's.
+    public var userAgent: UserAgent?
     /// The transport that sends requests and returns their answers.
     public var transport: any RESTServiceTransport
 
-    /// A configuration with `baseURL`, `headerFields` and `transport`.
+    /// A configuration with `baseURL`, `headerFields`, `userAgent` and `transport`.
     ///
     /// - Parameters:
     ///   - baseURL: The URL relative URLs resolve against; none by default, so a URL without a
     ///     scheme can't be sent.
     ///   - headerFields: The header fields a request to the base URL's origin starts with, or
     ///     every request when there is no base URL; none by default.
+    ///   - userAgent: The `User-Agent` every request starts with, unless `headerFields` sets
+    ///     one; ``UserAgent/restService`` by default, or `nil` for none.
     ///   - transport: The transport that sends requests.
     public init(
         baseURL: URL? = nil,
         headerFields: HTTPFields = [:],
+        userAgent: UserAgent? = .restService,
         transport: any RESTServiceTransport
     ) {
         self.baseURL = baseURL
         self.headerFields = headerFields
+        self.userAgent = userAgent
         self.transport = transport
     }
 }

@@ -149,7 +149,7 @@ struct RESTServiceURLSessionFileTransferTests {
             let destination = directory.appendingPathComponent("export.csv")
             let previous = Data("yesterday's export".utf8)
             try previous.write(to: destination)
-            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url))
+            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
             let expectedFiles: [String] = ["export.csv"]
             let session = URLSession.stubbed(
                 NetworkStub(url, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("first,".utf8))], thenFail: URLError(.networkConnectionLost))
@@ -179,7 +179,7 @@ struct RESTServiceURLSessionFileTransferTests {
             let file = directory.appendingPathComponent("recording.bin")
             let contents = Data(repeating: 3, count: 100_000)
             try contents.write(to: file)
-            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .post, url: url))
+            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .post, url: url, headerFields: [.userAgent: "RESTService"]))
             let session = URLSession.stubbed(NetworkStub(url, method: .post, fail: URLError(.networkConnectionLost)))
             Container.RESTServiceURLSessionTransport.useProduction()
             Container.RESTService.useProduction()

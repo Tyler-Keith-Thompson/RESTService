@@ -22,7 +22,7 @@ let configuration = RESTServiceConfiguration(
 let client = Container.RESTService(configuration)
 ```
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)`` resolves its
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)`` resolves its
 transport from ``DependencyInjection/Container/RESTServiceURLSessionTransport`` for the session,
 which is `URLSession.shared` by default, so `RESTServiceConfiguration()` sends over the shared
 session. It resolves the transport on its first request, in the container that was current when
@@ -31,8 +31,11 @@ transport of its own resolves it from that factory and passes it as the configur
 `transport`.
 
 The session's configuration decides what a `URLSession` decides, such as timeouts, cookies and
-caching, so each service can set up its own. A `URLError` reaches the caller as a
-``/RESTService/TransportFailure`` inside ``/RESTService/RESTServiceError/transportFailed(_:request:)``.
+caching, so each service can set up its own. The configuration's
+``/RESTService/RESTServiceConfiguration/userAgent`` replaces the `User-Agent` a session adds to a
+request without one; with a `userAgent` of `nil`, the session's own is sent. A `URLError`
+reaches the caller as a ``/RESTService/TransportFailure`` inside
+``/RESTService/RESTServiceError/transportFailed(_:request:)``.
 <doc:SendingOverURLSession> covers caching, redirects and how tests stub the session.
 
 On Apple platforms, `RESTServiceBackgroundSession` uploads and downloads files through a
@@ -50,5 +53,5 @@ relaunch, and the events the system wakes the app for.
 ### Registrations
 
 - ``DependencyInjection/Container/RESTServiceURLSessionTransport``
-- ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)``
+- ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)``
 

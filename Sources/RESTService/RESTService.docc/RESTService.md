@@ -385,7 +385,8 @@ followed by more products and comments, each a ``ProductOrComment``. A value alw
 product, and is sent with one space between elements. A comment is read as its text and sent with
 only `(`, `)` and `\` escaped. `From` is an email address, a mailbox (RFC 5322 §3.4), with an
 optional display name. `Referer` is a URI without a fragment or a userinfo, and a relative one
-resolves against the request's target URL. The client sends none of these fields itself. A value
+resolves against the request's target URL. Of these, the client sends only a `User-Agent` itself,
+the configuration's ``RESTServiceConfiguration/userAgent``, ``UserAgent/restService`` by default. A value
 that breaks its grammar throws ``MalformedContextField``.
 
 ```swift

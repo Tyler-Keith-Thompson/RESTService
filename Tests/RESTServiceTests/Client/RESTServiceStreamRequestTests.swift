@@ -105,7 +105,7 @@ struct RESTServiceStreamRequestTests {
                 scheme: "https",
                 authority: "api.example.com",
                 path: "/v1/uploads",
-                headerFields: [.accept: "application/json", traceName: "abc"]
+                headerFields: [.accept: "application/json", .userAgent: "RESTService", traceName: "abc"]
             )
             let transport = MockRESTServiceTransport()
             given(transport)
@@ -229,7 +229,7 @@ struct RESTServiceStreamRequestTests {
     func connectionLostPartwayIsTransportFailure() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/export")
-            let expectedRequest = HTTPRequest(method: .get, url: url)
+            let expectedRequest = HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"])
             let expected = RESTServiceError.transportFailed(.connectionLost, request: expectedRequest)
             let expectedReceived = ArraySlice("first,".utf8)
             let received = Mutex<ArraySlice<UInt8>>([])
@@ -473,7 +473,7 @@ struct RESTServiceStreamRequestTests {
     func failureBeforeHeadIsTransportFailure() async throws {
         await withTestContainer {
             let url = #URL("https://example.com/export")
-            let expected = RESTServiceError.transportFailed(.notSent, request: HTTPRequest(method: .get, url: url))
+            let expected = RESTServiceError.transportFailed(.notSent, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
             let transport = MockRESTServiceTransport()
             given(transport)
                 .stream(.any, body: .any)

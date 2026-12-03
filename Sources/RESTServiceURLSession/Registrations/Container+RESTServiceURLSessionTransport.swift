@@ -18,7 +18,7 @@ extension Container {
     /// ```
     ///
     /// A configuration made with
-    /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:session:)`` resolves it
+    /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)`` resolves it
     /// for the session it is given, `URLSession.shared` by default. It resolves on its first
     /// request, in the container that was current when the configuration was made, and keeps
     /// that transport for every later request.
@@ -26,6 +26,12 @@ extension Container {
     /// The session's configuration decides what a `URLSession` decides, such as timeouts and
     /// caching (its `urlCache` and `requestCachePolicy`; see <doc:SendingOverURLSession>). Each
     /// request is built with the default cache policy and timeout, so the configuration's apply.
+    ///
+    /// **User-Agent.** A `URLSession` adds a `User-Agent` to a request that has none: the one in
+    /// its configuration's `httpAdditionalHeaders`, or else the system's. A request's own replaces
+    /// it, the client's ``/RESTService/RESTServiceConfiguration/userAgent`` included. So with a
+    /// `userAgent` of `nil` the session's is sent, and no request over a `URLSession` goes without
+    /// one.
     ///
     /// **What it can't send.** It throws ``/RESTService/RESTServiceError/invalidRequest`` and
     /// sends nothing for a request with no scheme, an empty authority (`https:///users`) or no
@@ -65,8 +71,8 @@ extension Container {
     /// alike) and any `Authorization`, `Proxy-Authorization` or `Cookie`, whatever set it. The
     /// fields that describe the content a 307 or 308 resends stay: `Content-Type`,
     /// `Content-Encoding`, `Content-Language`, `Content-Location`, `Content-Length`, `Digest` and
-    /// `Last-Modified`. The session then adds the fields it adds to any request, such as
-    /// `User-Agent` and `Accept-Encoding`, and on Apple platforms the cookies its
+    /// `Last-Modified`. The session then adds the fields it adds to any request without them, such
+    /// as `Accept-Encoding` and its own `User-Agent` in place of the client's, and on Apple platforms the cookies its
     /// `httpCookieStorage` holds for the new URL, unless its configuration sets
     /// `httpShouldSetCookies` to `false` or the request is a TRACE. A removed field stays removed through later redirects,
     /// even one back to the first origin.

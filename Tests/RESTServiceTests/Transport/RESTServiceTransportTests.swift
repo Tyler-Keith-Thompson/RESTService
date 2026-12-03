@@ -21,7 +21,7 @@ struct RESTServiceTransportTests {
                 scheme: "https",
                 authority: "api.example.com",
                 path: "/v1/orders",
-                headerFields: [.accept: "application/json", traceName: "abc"]
+                headerFields: [.accept: "application/json", .userAgent: "RESTService", traceName: "abc"]
             )
             let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .created), url: #URL("https://api.example.com/v1/orders"))
             let transport = MockRESTServiceTransport()
@@ -96,7 +96,7 @@ struct RESTServiceTransportTests {
             let url = #URL("https://example.com/users")
             let expectedStatus = HTTPResponse.Status(code: code)
             let expectedBody = Data("problem".utf8)
-            let expectedRequest = HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users")
+            let expectedRequest = HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users", headerFields: [.userAgent: "RESTService"])
             let answer = RESTServiceResponse(data: expectedBody, response: HTTPResponse(status: expectedStatus), url: url)
             let transport = MockRESTServiceTransport()
             given(transport)
@@ -128,7 +128,7 @@ struct RESTServiceTransportTests {
     func failureArrivesWithRequest(failure: TransportFailure) async throws {
         await withTestContainer {
             let url = #URL("https://example.com/users")
-            let sent = HTTPRequest(method: .put, scheme: "https", authority: "example.com", path: "/users")
+            let sent = HTTPRequest(method: .put, scheme: "https", authority: "example.com", path: "/users", headerFields: [.userAgent: "RESTService"])
             let transport = MockRESTServiceTransport()
             given(transport)
                 .send(.any, body: .any)

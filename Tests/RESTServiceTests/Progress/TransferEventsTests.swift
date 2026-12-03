@@ -185,7 +185,7 @@ struct TransferEventsTests {
         await withTestContainer {
             let url = #URL("https://example.com/export")
             let expectedFirst = TransferEvent<Int>.downloadProgress(TransferProgress(completedUnitCount: 6, totalUnitCount: 12))
-            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url))
+            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
             let (chunks, feed) = AsyncThrowingStream.makeStream(of: ArraySlice<UInt8>.self)
             let transport = MockRESTServiceTransport()
             given(transport)

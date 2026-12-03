@@ -173,7 +173,7 @@ struct RESTServiceDownloadTests {
             let destination = directory.appendingPathComponent("export.csv")
             let previous = Data("yesterday's export".utf8)
             try previous.write(to: destination)
-            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url))
+            let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
             let expectedFiles: [String] = ["export.csv"]
             let transport = MockRESTServiceTransport()
             given(transport)

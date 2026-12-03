@@ -157,7 +157,7 @@ struct TestingExamplesTests {
                 scheme: "https",
                 authority: "api.github.com",
                 path: "/repos/apple/swift",
-                headerFields: [.accept: "application/vnd.github+json"]
+                headerFields: [.accept: "application/vnd.github+json", .userAgent: "RESTService"]
             )
             let transport = MockRESTServiceTransport()
             given(transport)
