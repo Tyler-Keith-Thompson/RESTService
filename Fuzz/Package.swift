@@ -59,6 +59,7 @@ let package = Package(
         target("FuzzRepresentationMetadata", ["RESTService"]),
         target("FuzzContext", ["RESTService"]),
         target("FuzzEntityTag", ["RESTService"]),
+        target("FuzzRanges", ["RESTService"]),
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzLink", ["RESTService"]),
         target("FuzzAuthentication", ["RESTService"]),

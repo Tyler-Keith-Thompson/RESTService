@@ -56,7 +56,7 @@ with the Missing (untested) rows counted as Missing:
 | Standard | Implemented | Not applicable | Missing | Deviates |
 |---|---|---|---|---|
 | RFC 9110 §§2–8 and 10–12 | 177 | 158 | 0 | 0 |
-| RFC 9110 §§9 and 13–15 | 50 | 135 | 25 | 3 |
+| RFC 9110 §§9 and 13–15 | 65 | 135 | 10 | 3 |
 | RFC 5789 | 1 | 16 | 0 | 0 |
 | RFC 6585 | 1 | 10 | 0 | 0 |
 | RFC 7725 | 0 | 3 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 792 | 955 | 99 | 7 |
+| Total | 807 | 955 | 84 | 7 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -1016,11 +1016,11 @@ status codes (§15), with the redirect rules of §15.4.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `If-Range = entity-tag / HTTP-date` | ABNF | Missing | No typed value. REST-106 |
+| `If-Range = entity-tag / HTTP-date` | ABNF | Implemented | ``IfRange``, which tells an entity tag from an HTTP-date by its first bytes. `IfRangeTests.swift`: "A strong entity tag parses as the tag, with spaces and tabs around it ignored"; `IfRangeTests.swift`: "Each of the three HTTP-date forms parses to the same instant (RFC 9110 §5.6.7)"; `IfRangePropertyTests.swift`: "Any strong entity tag serializes and parses back to itself, and any weak one throws" |
 | "A client MUST NOT generate an If-Range header field in a request that does not contain a Range header field." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields, the configured `User-Agent` and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
 | "A server MUST ignore an If-Range header field received in a request that does not contain a Range header field." | MUST | Not applicable | Server-only. |
 | "An origin server MUST ignore an If-Range header field received in a request for a target resource that does not support Range requests." | MUST | Not applicable | Origin server only. |
-| "A client MUST NOT generate an If-Range header field containing an entity tag that is marked as weak." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields, the configured `User-Agent` and what the request modifier sets. A typed If-Range added for REST-106 must refuse a weak tag. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
+| "A client MUST NOT generate an If-Range header field containing an entity tag that is marked as weak." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields, the configured `User-Agent` and what the request modifier sets. ``IfRange`` can't hold a weak tag: making or parsing one throws. ``RESTServiceConfiguration/headerFields``, ``IfRange/init(entityTag:)``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are"; `IfRangeTests.swift`: "Making a value of a weak entity tag throws MalformedRangeRequestField (RFC 9110 §13.1.5)" |
 | "A client MUST NOT generate an If-Range header field containing an HTTP-date unless the client has no entity tag for the corresponding representation and the date is a strong validator in the sense defined by Section 8.8.2.2." | MUST NOT | Implemented | The client adds no such field of its own; a request carries only the configured fields, the configured `User-Agent` and what the request modifier sets. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
 | "A server that receives an If-Range header field on a Range request MUST evaluate the condition per Section 13.2 prior to performing the method." | MUST | Not applicable | Server-only. |
 | "A recipient of an If-Range header field MUST ignore the Range header field if the If-Range condition evaluates to false." | MUST | Not applicable | Binds the server that evaluates the field; the client only sends it. |
@@ -1051,33 +1051,33 @@ status codes (§15), with the redirect rules of §15.4.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `range-unit = token` | ABNF | Missing | No typed value. REST-106 |
+| `range-unit = token` | ABNF | Implemented | ``RangeUnit``, compared ignoring case. `RangesSpecifierTests.swift`: "A range unit is read in any case and kept as written (RFC 9110 §14.1)"; `RangesSpecifierTests.swift`: "A range unit name that isn't a token throws MalformedRangeRequestField" |
 
 ### §14.1.1 Range Specifiers
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `ranges-specifier = range-unit "=" range-set` | ABNF | Missing | No typed value. REST-106 |
-| `range-set = 1#range-spec` | ABNF | Missing | No typed value. REST-106 |
-| `range-spec = int-range / suffix-range / other-range` | ABNF | Missing | No typed value. REST-106 |
-| `int-range = first-pos "-" [ last-pos ]` | ABNF | Missing | No typed value. REST-106 |
-| `first-pos = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
-| `last-pos = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
-| `suffix-range = "-" suffix-length` | ABNF | Missing | No typed value. REST-106 |
-| `suffix-length = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
-| `other-range = 1*( %x21-2B / %x2D-7E )` | ABNF | Missing | No typed value. REST-106 |
+| `ranges-specifier = range-unit "=" range-set` | ABNF | Implemented | ``RangesSpecifier``. `RangesSpecifierTests.swift`: "RFC 9110 §14.1.2's byte range examples parse to their ranges"; `RangesSpecifierPropertyTests.swift`: "Any range set serializes and parses back to itself" |
+| `range-set = 1#range-spec` | ABNF | Implemented | ``RangesSpecifier/rangeSet``, read in §5.6.1.2's recipient list form. `RangesSpecifierTests.swift`: "Optional whitespace and empty elements around and between ranges are skipped (RFC 9110 §5.6.1.2)"; `RangesSpecifierTests.swift`: "An empty range set throws MalformedRangeRequestField, as range-set is 1#range-spec" |
+| `range-spec = int-range / suffix-range / other-range` | ABNF | Implemented | ``RangeSpecifier``: an element is read as an int-range or suffix-range whenever one matches it whole, else as an other-range. `RangesSpecifierTests.swift`: "A unit other than bytes may hold other-ranges beside int-ranges and suffix-ranges (RFC 9110 §14.1.1)"; `RangesSpecifierPropertyTests.swift`: "Any element of digits, hyphens and letters reads as a naive reference reads it, and a number past UInt64.max throws" |
+| `int-range = first-pos "-" [ last-pos ]` | ABNF | Implemented | ``RangeSpecifier/intRange(firstPosition:lastPosition:)``, refused when the last position is less than the first. `RangesSpecifierTests.swift`: "RFC 9110 §14.1.2's byte range examples parse to their ranges"; `RangesSpecifierTests.swift`: "An int-range whose last position is less than its first throws MalformedRangeRequestField (RFC 9110 §14.1.1)" |
+| `first-pos = 1*DIGIT` | ABNF | Implemented | ``RangeSpecifier/intRange(firstPosition:lastPosition:)``, a `UInt64`. `RangesSpecifierTests.swift`: "Positions and lengths of 0 and of UInt64.max parse"; `RangesSpecifierTests.swift`: "Leading zeros are read, and the range is sent without them" |
+| `last-pos = 1*DIGIT` | ABNF | Implemented | ``RangeSpecifier/intRange(firstPosition:lastPosition:)``, a `UInt64`. `RangesSpecifierTests.swift`: "Positions and lengths of 0 and of UInt64.max parse"; `RangesSpecifierTests.swift`: "Leading zeros are read, and the range is sent without them" |
+| `suffix-range = "-" suffix-length` | ABNF | Implemented | ``RangeSpecifier/suffixRange(suffixLength:)``. `RangesSpecifierTests.swift`: "RFC 9110 §14.1.2's byte range examples parse to their ranges" |
+| `suffix-length = 1*DIGIT` | ABNF | Implemented | ``RangeSpecifier/suffixRange(suffixLength:)``, a `UInt64`. `RangesSpecifierTests.swift`: "Positions and lengths of 0 and of UInt64.max parse" |
+| `other-range = 1*( %x21-2B / %x2D-7E )` | ABNF | Implemented | ``RangeSpecifier/otherRange(_:)``, refused in a `bytes` range set, as §14.1.2 has byte ranges not use it. `RangesSpecifierTests.swift`: "A bytes range that is an other-range throws MalformedRangeRequestField (RFC 9110 §14.1.2)"; `RangesSpecifierTests.swift`: "Building an other-range that can't be sent, or in a bytes range set, throws MalformedRangeRequestField" |
 
 ### §14.1.2 Byte Ranges
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "Since there is no predefined limit to the length of content, recipients MUST anticipate potentially large decimal numerals and prevent parsing errors due to integer conversion overflows." | MUST | Missing | No parser reads a byte range's positions or lengths. REST-106 |
+| "Since there is no predefined limit to the length of content, recipients MUST anticipate potentially large decimal numerals and prevent parsing errors due to integer conversion overflows." | MUST | Implemented | Positions and lengths are `UInt64`, folded digit by digit with overflow reported, and one past `UInt64.max` throws ``MalformedRangeRequestField`` rather than wrapping (`Sources/RESTService/HeaderFields/Ranges/RangeSpecifier.swift`). `RangesSpecifierTests.swift`: "A position or length past UInt64.max throws MalformedRangeRequestField rather than overflowing (RFC 9110 §14.1.2)"; `RangesSpecifierPropertyTests.swift`: "Any element of digits, hyphens and letters reads as a naive reference reads it, and a number past UInt64.max throws" |
 
 ### §14.2 Range
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Range = ranges-specifier` | ABNF | Missing | No typed value. REST-106 |
+| `Range = ranges-specifier` | ABNF | Implemented | ``RangesSpecifier``. `RangeRequestTests.swift`: "A modifier's Range and If-Range are sent, and a 206 comes back as the response with its Accept-Ranges readable"; `RangesSpecifierTests.swift`: "The value is sent as the unit as written, =, then the ranges separated by a comma and a space" |
 | "A server MAY ignore the Range header field." | MAY | Not applicable | Server-only. |
 | "A server MUST ignore a Range header field received with a request method that is unrecognized or for which range handling is not defined." | MUST | Not applicable | Server-only. |
 | "An origin server MUST ignore a Range header field that contains a range unit it does not understand." | MUST | Not applicable | Origin server only. |
@@ -1093,10 +1093,10 @@ status codes (§15), with the redirect rules of §15.4.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Accept-Ranges = acceptable-ranges` | ABNF | Missing | No typed value. REST-106 |
-| `acceptable-ranges = 1#range-unit` | ABNF | Missing | No typed value. REST-106 |
-| "A client MAY generate range requests regardless of having received an Accept-Ranges field." | MAY | Implemented | A caller sends `Range` through a request modifier whatever an earlier response said; the client reads no Accept-Ranges. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
-| "Conversely, a client MUST NOT assume that receiving an Accept-Ranges field means that future range requests will return partial responses." | MUST NOT | Implemented | The client reads no Accept-Ranges and assumes nothing from it; every field reaches the caller unchanged. `URLSessionTransportContractTests.swift`: "Any status, header field and body the server answers with reach the answer unchanged" |
+| `Accept-Ranges = acceptable-ranges` | ABNF | Implemented | ``AcceptRanges``. `AcceptRangesTests.swift`: "RFC 9110 §14.3's examples parse to their one unit"; `AcceptRangesPropertyTests.swift`: "Any list of units serializes and parses back to itself" |
+| `acceptable-ranges = 1#range-unit` | ABNF | Implemented | ``AcceptRanges/units``, read in §5.6.1.2's recipient list form. `AcceptRangesTests.swift`: "Optional whitespace and empty elements around and between units are skipped (RFC 9110 §5.6.1.2)"; `AcceptRangesTests.swift`: "A value with no units throws MalformedRangeRequestField, as acceptable-ranges is 1#range-unit" |
+| "A client MAY generate range requests regardless of having received an Accept-Ranges field." | MAY | Implemented | A caller sends `Range` through a request modifier whatever an earlier response said; the client never reads Accept-Ranges on its own. ``RESTServiceConfiguration/headerFields``. `RESTServicePropertyTests.swift`: "The header fields sent are the configured ones (none for another origin than the base URL's), with each field the modifier sets or removes changed, whatever they are" |
+| "Conversely, a client MUST NOT assume that receiving an Accept-Ranges field means that future range requests will return partial responses." | MUST NOT | Implemented | The client reads Accept-Ranges only when a caller asks for ``AcceptRanges``, and assumes nothing from it; every field reaches the caller unchanged. `URLSessionTransportContractTests.swift`: "Any status, header field and body the server answers with reach the answer unchanged" |
 | "A server that does not support any kind of range request for the target resource MAY send" | MAY | Not applicable | Server-only. |
 | "The Accept-Ranges field MAY be sent in a trailer section, but is preferred to be sent as a header field because the information is particularly useful for restarting large information transfers that have failed in mid-content (before the trailer section is received)." | MAY | Not applicable | Server-only. |
 
@@ -1104,11 +1104,11 @@ status codes (§15), with the redirect rules of §15.4.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Content-Range = range-unit SP ( range-resp / unsatisfied-range )` | ABNF | Missing | No typed value. REST-106 |
-| `range-resp = incl-range "/" ( complete-length / "*" )` | ABNF | Missing | No typed value. REST-106 |
-| `incl-range = first-pos "-" last-pos` | ABNF | Missing | No typed value. REST-106 |
-| `unsatisfied-range = "*/" complete-length` | ABNF | Missing | No typed value. REST-106 |
-| `complete-length = 1*DIGIT` | ABNF | Missing | No typed value. REST-106 |
+| `Content-Range = range-unit SP ( range-resp / unsatisfied-range )` | ABNF | Missing | No typed value; Content-Range comes from HTTPErrors (REST-154) |
+| `range-resp = incl-range "/" ( complete-length / "*" )` | ABNF | Missing | No typed value; Content-Range comes from HTTPErrors (REST-154) |
+| `incl-range = first-pos "-" last-pos` | ABNF | Missing | No typed value; Content-Range comes from HTTPErrors (REST-154) |
+| `unsatisfied-range = "*/" complete-length` | ABNF | Missing | No typed value; Content-Range comes from HTTPErrors (REST-154) |
+| `complete-length = 1*DIGIT` | ABNF | Missing | No typed value; Content-Range comes from HTTPErrors (REST-154) |
 | "If a 206 (Partial Content) response contains a Content-Range header field with a range unit (Section 14.1) that the recipient does not understand, the recipient MUST NOT attempt to recombine it with a stored representation." | MUST NOT | Not applicable | The client stores no representation and recombines nothing; caching is left to the transport's cache (D10). |
 | "A proxy that receives such a message SHOULD forward it downstream." | SHOULD | Not applicable | Proxy or intermediary only. |
 | "A server MUST ignore a Content-Range header field received in a request with a method for which Content-Range support is not defined." | MUST | Not applicable | Server-only. |
@@ -1160,7 +1160,7 @@ status codes (§15), with the redirect rules of §15.4.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "A client MUST inspect a 206 response's Content-Type and Content-Range field(s) to determine what parts are enclosed and whether additional requests are needed." | MUST | Missing | A 206 is a response like any 2xx; ``MediaType`` reads its Content-Type, but no typed value reads its Content-Range. REST-106 |
+| "A client MUST inspect a 206 response's Content-Type and Content-Range field(s) to determine what parts are enclosed and whether additional requests are needed." | MUST | Missing | A 206 is a response like any 2xx; ``MediaType`` reads its Content-Type, but no typed value reads its Content-Range; Content-Range comes from HTTPErrors (REST-154) |
 | "A server that generates a 206 response MUST generate the following header fields, in addition to those required in the subsections below, if the field would have been sent in a 200 (OK) response to the same request:" | MUST | Not applicable | Server-only. |
 | "A sender that generates a 206 response to a request with an If-Range header field SHOULD NOT generate other representation header fields beyond those required because the client already has a prior response containing those header fields." | SHOULD NOT | Not applicable | Server-only. |
 | "Otherwise, a sender MUST generate all of the representation header fields that would have been sent in a 200 (OK) response to the same request." | MUST | Not applicable | Server-only. |

@@ -21,7 +21,8 @@ internal import Parsing
 ///
 /// Read from a field whose bytes aren't all UTF-8, a tag holds its opaque tag as ISO-8859-1 text,
 /// as ``HTTPFieldValue`` describes, and keeps the bytes it was read from: it is sent as those
-/// bytes, in an `ETag` field or in an ``IfMatch`` or ``IfNoneMatch`` list a caller makes of it, and
+/// bytes, in an `ETag` field, in an ``IfMatch`` or ``IfNoneMatch`` list a caller makes of it, or in
+/// an ``IfRange``, and
 /// both comparisons and equality compare those bytes. So the byte 0xE9 read as `é` compares
 /// unequal to `é` read from UTF-8, which came as C3 A9.
 public struct EntityTag: HTTPFieldValue {

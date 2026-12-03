@@ -433,6 +433,30 @@ with the weak one (RFC 9110 §13.1.1 and §13.1.2), and lets an entity tag field
 field beside it (§13.2.2). Evaluating the conditions is the server's job, so the client only
 builds and reads them.
 
+#### Range requests
+
+``RangesSpecifier`` is the `Range` field of RFC 9110 §14.2: a ``RangeUnit`` and the ranges of the
+representation a GET asks for. Each ``RangeSpecifier`` is an int-range, from a first position
+through an optional last one, a suffix-range, the last so many units, or, for a unit other than
+``RangeUnit/bytes``, an other-range kept as text. Positions are `UInt64`, so a number past
+`UInt64.max` throws instead of overflowing, as §14.1.2 asks. ``AcceptRanges`` lists the units a
+server supports range requests in (§14.3). Units compare ignoring case. ``IfRange`` makes a range
+request conditional on a strong ``EntityTag`` or a date (§13.1.5): if the representation has
+changed, the server sends all of it rather than the ranges. It can't hold a weak tag, since §13.1.5
+has a client never send one. A value that breaks its grammar, a last position before its first,
+or a weak tag throws ``MalformedRangeRequestField``. A server that honors the ranges answers 206
+Partial Content and one that doesn't answers 200, so check the status before reading the content.
+
+```swift
+let output = try await client.get(url) {
+    var request = $0
+    request.headerFields.setValue(try RangesSpecifier(unit: .bytes, rangeSet: [.intRange(firstPosition: received, lastPosition: nil)]))
+    request.headerFields.setValue(try IfRange(entityTag: entityTag))
+    return request
+}.execute()
+let isRemainder = output.response.status == .partialContent
+```
+
 #### Authentication
 
 ``Authorization`` is the `Authorization` field of RFC 9110 §11.6.2, holding ``Credentials``: an
@@ -749,6 +773,16 @@ Container.RESTServiceLogger.register {
 - ``IfModifiedSince``
 - ``IfUnmodifiedSince``
 - ``MalformedHTTPDate``
+
+### Range requests
+
+- ``RangesSpecifier``
+- ``RangeSpecifier``
+- ``RangeUnit``
+- ``AcceptRanges``
+- ``IfRange``
+- ``IfRange/Validator``
+- ``MalformedRangeRequestField``
 
 ### Authentication
 

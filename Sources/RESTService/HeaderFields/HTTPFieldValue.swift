@@ -44,8 +44,8 @@ import HTTPTypes
 /// ISO-8859-1 throughout. The types that read this way are ``MediaType``, ``AcceptPatch``,
 /// ``Accept``, ``Authorization``, ``ProxyAuthorization``, ``WWWAuthenticate``,
 /// ``ProxyAuthenticate``, ``AuthenticationInfo``, ``ProxyAuthenticationInfo``, ``CacheControl``,
-/// ``WebLinks``, ``UserAgent``, ``Server``, ``EntityTag``, ``IfMatch``, ``IfNoneMatch`` and
-/// ``LastEventID``; other types get each byte that isn't UTF-8 as U+FFFD. A value a caller makes
+/// ``WebLinks``, ``UserAgent``, ``Server``, ``EntityTag``, ``IfMatch``, ``IfNoneMatch``,
+/// ``IfRange`` and ``LastEventID``; other types get each byte that isn't UTF-8 as U+FFFD. A value a caller makes
 /// is always text sent as UTF-8.
 ///
 /// Whether such bytes arrive at all is the transport's: each transport's documentation says.
