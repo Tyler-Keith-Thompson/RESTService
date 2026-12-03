@@ -135,18 +135,20 @@ response answers it. Setting `urlCache` to `nil` turns caching off as well.
 
 A response field value can hold bytes from 0x80 up, which RFC 9110 §5.5 calls obs-text and has a
 recipient treat as opaque data. The transport reads each field value from the text
-`HTTPURLResponse` gives it, one byte for each character up to U+00FF, so what reaches the
-response's fields depends on the text URLSession makes of the bytes on the wire. A check against
-a server on the same machine found:
+`HTTPURLResponse` gives it, the same way the platform's URLSession made that text from the bytes
+on the wire. A check against a server on the same machine found:
 
-- Apple's URLSession reads every field value as ISO-8859-1, so the bytes reach the response's
-  fields as the server sent them. A value whose bytes aren't all UTF-8 then reads as
+- Apple's URLSession reads every field value as ISO-8859-1, and the transport takes each
+  character up to U+00FF back as one byte, so the bytes reach the response's fields as the
+  server sent them. A value whose bytes aren't all UTF-8 then reads as
   ISO-8859-1 text in the typed values that carry obs-text, and
   `HTTPFields.setValue(_:)` sends it back as the same bytes, as
   ``/RESTService/HTTPFieldValue`` describes. `HTTPField`'s `value` reads each byte that isn't
   part of UTF-8 as U+FFFD; `withUnsafeBytesOfValue(_:)` gives the bytes.
-- On Linux, swift-corelibs-foundation reads each field line as UTF-8 and abandons the response
-  when one isn't. A response holding a field value that isn't UTF-8 fails with
+- On Linux, swift-corelibs-foundation reads each field line as UTF-8, and the transport takes
+  each value back as its UTF-8, so a UTF-8 value such as `café` reaches the response's fields as
+  the bytes the server sent. swift-corelibs-foundation abandons the response when a line isn't
+  UTF-8: a response holding a field value that isn't UTF-8 fails with
   ``/RESTService/TransportFailure/other``, and the caller gets none of it.
 
 A stubbed session can't show either: the stub hands `HTTPURLResponse` text, not the bytes a server

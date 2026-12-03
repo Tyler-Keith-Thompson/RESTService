@@ -109,7 +109,7 @@ final class StreamingDelegate: NSObject, URLSessionDataDelegate, Sendable {
         didReceive response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
     ) {
-        if let httpURLResponse = response as? HTTPURLResponse, let httpResponse = httpURLResponse.httpResponse {
+        if let httpURLResponse = response as? HTTPURLResponse, let httpResponse = httpURLResponse.receivedHTTPResponse {
             try? head.send(.http(httpResponse, httpURLResponse.url))
         } else {
             try? head.send(.notHTTP)

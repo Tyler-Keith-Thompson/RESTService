@@ -100,7 +100,7 @@ struct _URLSessionTransport: RESTServiceTransport {
         }
         // Only an HTTP response has a status; any other URLResponse (a file: URL's, say) is no
         // answer to an HTTP request.
-        guard let httpURLResponse = answer.response as? HTTPURLResponse, let response = httpURLResponse.httpResponse else {
+        guard let httpURLResponse = answer.response as? HTTPURLResponse, let response = httpURLResponse.receivedHTTPResponse else {
             throw RESTServiceError.notHTTPResponse
         }
         // The response's URL is the last one a redirect reached. Every public HTTPURLResponse
