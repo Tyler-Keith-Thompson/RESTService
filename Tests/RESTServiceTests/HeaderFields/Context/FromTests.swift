@@ -78,6 +78,29 @@ struct FromTests {
         #expect(actual.displayName == expectedDisplayName)
     }
 
+    @Test("A quoted-pair may escape a space or a tab, which reads as itself (RFC 5322 §3.2.1)")
+    func quotedPairOfWhitespace() throws {
+        let expectedDisplayName: String = "a b\tc"
+        let expectedAddress: String = "\"a b\"@example.org"
+
+        let actual = try From("\"a\\ b\\\tc\" <\"a\\ b\"@example.org>")
+
+        #expect(actual.displayName == expectedDisplayName)
+        #expect(actual.address == expectedAddress)
+    }
+
+    @Test("A comment nested 32 deep parses, and one nested 33 deep throws MalformedContextField")
+    func commentDepthLimit() throws {
+        let expectedAddress: String = "a@example.org"
+        let atLimit: String = "a@example.org " + String(repeating: "(", count: 32) + "x" + String(repeating: ")", count: 32)
+        let pastLimit: String = "a@example.org " + String(repeating: "(", count: 33) + "x" + String(repeating: ")", count: 33)
+
+        let actual = try From(atLimit)
+
+        #expect(actual.address == expectedAddress)
+        #expect(throws: MalformedContextField()) { try From(pastLimit) }
+    }
+
     // MARK: Obsolete syntax
 
     @Test("An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)", arguments: [
@@ -194,6 +217,37 @@ struct FromTests {
         "\"a\\\u{01}\"@example.org", "a@example.org (\u{01})",
     ])
     func malformed(fieldValue: String) {
+        #expect(throws: MalformedContextField()) { try From(fieldValue) }
+    }
+
+    @Test("A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox", arguments: [
+        "Friends: a@example.org;", "Friends:;", "Friends: a@example.org, b@example.org;", ", a@example.org", "a@example.org,",
+        "a@example.org,,b@example.org",
+    ])
+    func groupsAndLists(fieldValue: String) {
+        #expect(throws: MalformedContextField()) { try From(fieldValue) }
+    }
+
+    @Test("RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField", arguments: [
+        "a@example.org (\u{01})", "a@example.org (\u{7F})", "\"a\u{01}\"@example.org", "\"a\u{0B}\" <a@example.org>", "\"a\u{1F}\"@example.org",
+        "\"a\\\u{01}\"@example.org", "\"a\\\u{7F}\" <a@example.org>", "\"a\\\u{00}\"@example.org", "\"a\\\r\"@example.org", "\"a\\\n\"@example.org",
+        "a@[\u{01}]", "a@[192.0.2.1\u{7F}]",
+    ])
+    func obsoleteControlCharacters(fieldValue: String) {
+        #expect(throws: MalformedContextField()) { try From(fieldValue) }
+    }
+
+    @Test("A quoted-pair in a domain-literal throws MalformedContextField (RFC 5322 §4.4's obs-dtext)", arguments: [
+        "a@[a\\b]", "a@[\\[]", "a@[192.0.2.1\\]]", "a@[\\\\]",
+    ])
+    func obsoleteDomainTextQuotedPair(fieldValue: String) {
+        #expect(throws: MalformedContextField()) { try From(fieldValue) }
+    }
+
+    @Test("Folding white space's CRLF throws MalformedContextField, as a field value holds no CR or LF", arguments: [
+        "Spider\r\n Admin <a@example.org>", "a@\r\n example.org", "a@example.org\r\n (c)", "a@example.org (\r\n c)", "\"a\r\n b\"@example.org",
+    ])
+    func foldingWhitespace(fieldValue: String) {
         #expect(throws: MalformedContextField()) { try From(fieldValue) }
     }
 

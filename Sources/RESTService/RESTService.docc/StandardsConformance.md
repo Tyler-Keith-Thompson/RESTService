@@ -46,8 +46,8 @@ authentication and Link fields use: RFC 7617 (Basic), RFC 6750 (Bearer), RFC 761
 as RFC 9110's grammar reads it), RFC 8187 (encoded parameter values), RFC 4648 (base64) and
 RFC 5646 (language tags). Then come the media types the client reads and sends: RFC 6838, RFC 6839
 (structured syntax suffixes), and the parts of RFC 2045 and RFC 2046 that HTTP keeps, with the
-parts of RFC 5322 that HTTP-date takes its rules from. Last are the response bodies and fields
-built on them: RFC 8288 (Link), RFC 9457 (Problem Details), RFC 8259 (JSON), RFC 9651 (Structured
+parts of RFC 5322 that HTTP-date takes its rules from and the mailbox grammar the `From` field
+reads. Last are the response bodies and fields built on them: RFC 8288 (Link), RFC 9457 (Problem Details), RFC 8259 (JSON), RFC 9651 (Structured
 Field Values) and draft-ietf-httpapi-ratelimit-headers-12 (RateLimit and RateLimit-Policy). Where
 one of these states a rule without key words, such as a step of RFC 9651's parsing algorithms, a
 row of kind Rule quotes it, and each section's opening says which. Its rows add up as follows,
@@ -77,13 +77,13 @@ with the Missing (untested) rows counted as Missing:
 | RFC 6839 | 2 | 17 | 0 | 0 |
 | RFC 2045 | 16 | 5 | 0 | 0 |
 | RFC 2046 | 5 | 6 | 0 | 0 |
-| RFC 5322 | 7 | 17 | 0 | 0 |
+| RFC 5322 | 52 | 35 | 0 | 3 |
 | RFC 8288 | 39 | 14 | 0 | 0 |
 | RFC 9457 | 15 | 15 | 0 | 0 |
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 224 | 39 | 0 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 39 | 46 | 0 | 0 |
-| Total | 890 | 955 | 6 | 2 |
+| Total | 935 | 973 | 6 | 5 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -3487,12 +3487,77 @@ stating a rule the client follows is a row of kind Rule.
 
 ## RFC 5322
 
-RFC 5322, Internet Message Format, only where HTTP-date's rules come from it. The client parses
-and writes HTTP-date (RFC 9110 §5.6.7), whose IMF-fixdate is "a fixed-length and single-zone
-subset" of §3.3's date-time, and whose day-name, day, month, year and time-of-day take their
-semantics from §3.3; RFC 9110 §6.6.1 gives the `Date` field §3.6.1's semantics. §3.3's grammar is
-mail's: its rows say what HTTP-date reads in its place. Rows of kind Rule quote the semantics
-HTTP-date takes from §3.3 and §3.6.1.
+RFC 5322, Internet Message Format, only where HTTP takes rules from it: HTTP-date's date rules
+and the mailbox grammar of the `From` field. The client parses and writes HTTP-date (RFC 9110
+§5.6.7), whose IMF-fixdate is "a fixed-length and single-zone subset" of §3.3's date-time, and
+whose day-name, day, month, year and time-of-day take their semantics from §3.3; RFC 9110 §6.6.1
+gives the `Date` field §3.6.1's semantics. §3.3's grammar is mail's: its rows say what HTTP-date
+reads in its place.
+
+``From`` reads a mailbox (RFC 9110 §10.1.2: `mailbox = <mailbox, see [RFC5322], Section 3.4>`)
+with the lexical tokens of §3.2, the address rules of §3.4 and §3.4.1, and the obsolete forms of
+§4 that those rules reference, and it writes §3's form. A `From` value is an HTTP field value, so
+it holds no CR or LF, and RFC 9110 §5.5 makes any other control character but HTAB invalid there.
+FWS is therefore a run of spaces and tabs, and §4.1's forms built from control characters don't
+apply. Groups, lists of addresses and unstructured text are mail's: the field takes one mailbox.
+
+Rows of kind Rule quote the semantics HTTP-date takes from §3.3 and §3.6.1, and what §3.2's
+quoted-pairs, comments, atoms and quoted-strings mean in a mailbox.
+
+### §3.1 Introduction
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Messages that are conformant to this specification MUST conform to the syntax in this section." | MUST | Implemented | ``From/fieldValue`` writes a mailbox in §3's syntax: the address alone, or the display name as atoms or one quoted-string, then the address in angle brackets. `FromTests.swift`: "A mailbox is sent as its address alone without a display name, and as the name and the address in angle brackets with one"; `FromPropertyTests.swift`: "Any mailbox built from an address and a display name serializes and parses back to itself" |
+| "In all cases, these productions are to be ignored for the purposes of generating legal Internet messages and MUST NOT be used as part of such a message." | MUST NOT | Implemented | ``From/address`` and ``From/displayName`` hold an obsolete mailbox in §3's form, which ``From/fieldValue`` writes. `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)"; `FromTests.swift`: "A built address is kept in the form it is sent" |
+| "However, when interpreting messages, these tokens MUST be honored as part of the legal syntax." | MUST | Deviates | ``From`` reads obs-local-part, obs-domain, obs-phrase and obs-angle-addr, and refuses the forms built from control characters, which RFC 9110 §5.5 makes invalid in a field value. It also refuses obs-dtext's quoted-pair, which a field value can hold (REST-162). `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromTests.swift`: "Periods may follow a display name's first word (RFC 5322 §4.1's obs-phrase)"; `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)"; `FromTests.swift`: "A quoted-pair in a domain-literal throws MalformedContextField (RFC 5322 §4.4's obs-dtext)" |
+
+### §3.2.1 Quoted characters
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `quoted-pair = ("\" (VCHAR / WSP)) / obs-qp` | ABNF | Implemented | Read by RFC 9110's quoted-pair in a quoted-string (`HeaderFields/Parsing/QuotedString.swift`) and in a comment (`HeaderFields/Parsing/Comment.swift`), which on visible ASCII, SP and HTAB is this rule; obs-qp is §4.1's row. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "A quoted-pair may escape a space or a tab, which reads as itself (RFC 5322 §3.2.1)" |
+| "Where any quoted-pair appears, it is to be interpreted as the character alone." | Rule | Implemented | ``From/displayName`` holds each quoted-pair as the character after the backslash, and ``From/address`` writes a quoted local part escaping only `"` and `\`. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "A quoted-pair may escape a space or a tab, which reads as itself (RFC 5322 §3.2.1)" |
+
+### §3.2.2 Folding White Space and Comments
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "However, where CFWS occurs in this specification, it MUST NOT be inserted in such a way that any line of a folded header field is made up entirely of WSP characters and nothing else." | MUST NOT | Implemented | ``From/fieldValue`` writes no CFWS and never folds; the single space before `<` is part of the line. `FromTests.swift`: "A mailbox is sent as its address alone without a display name, and as the name and the address in angle brackets with one" |
+| `FWS = ([*WSP CRLF] 1*WSP) / obs-FWS` | ABNF | Implemented | A field value holds no CR or LF, so FWS is `1*WSP` there (`HeaderFields/Context/Mailbox.swift`), and a CRLF throws. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromTests.swift`: "Folding white space's CRLF throws MalformedContextField, as a field value holds no CR or LF" |
+| `ctext = %d33-39 / %d42-91 / %d93-126 / obs-ctext` | ABNF | Implemented | `HeaderFields/Parsing/Comment.swift`, whose ctext is this rule on visible ASCII; obs-ctext is §4.1's row. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| `ccontent = ctext / quoted-pair / comment` | ABNF | Implemented | `HeaderFields/Parsing/Comment.swift`. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| `comment = "(" *([FWS] ccontent) [FWS] ")"` | ABNF | Implemented | `HeaderFields/Parsing/Comment.swift`, read and dropped. Comments nest at most 32 deep, a limit RFC 9110 §2.3 leaves to the recipient. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromTests.swift`: "A comment nested 32 deep parses, and one nested 33 deep throws MalformedContextField"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `CFWS = (1*([FWS] comment) [FWS]) / FWS` | ABNF | Implemented | `CommentsAndWhitespace` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| "Runs of FWS, comment, or CFWS that occur between lexical tokens in a structured header field are semantically interpreted as a single space character." | Rule | Implemented | A run of CFWS between two words of a display name reads as one space; in an address, where no space can stand between tokens, it is dropped. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)" |
+
+### §3.2.3 Atom
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| atext = ALPHA / DIGIT / "\!" / "\#" / "$" / "%" / "\&" / "'" / "\*" / "+" / "-" / "/" / "=" / "?" / "^" / "\_" / "\`" / "{" / "\|" / "}" / "~" | ABNF | Implemented | `isAtomText` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `atom = [CFWS] 1*atext [CFWS]` | ABNF | Implemented | `LexicalTokens` in `HeaderFields/Context/Mailbox.swift`, reading the CFWS around an atom as a token of its own. `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)" |
+| `dot-atom-text = 1*atext *("." 1*atext)` | ABNF | Implemented | `isDotAtomText` in `HeaderFields/Context/Mailbox.swift`; a local part is written as one when it can be. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `dot-atom = [CFWS] dot-atom-text [CFWS]` | ABNF | Implemented | Read as part of obs-local-part and obs-domain, which hold it. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)" |
+| `specials = "(" / ")" / "<" / ">" / "[" / "]" / ":" / ";" / "@" / "\" / "," / "." / DQUOTE` | ABNF | Not applicable | No rule uses it: "The "specials" token does not appear anywhere else in this specification." atext leaves these characters out, so one where an atom stands throws. `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| "Both atom and dot-atom are interpreted as a single unit, comprising the string of characters that make it up." | Rule | Implemented | ``From/address`` holds each atom's atext and the periods between them, without the CFWS around them. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)" |
+
+### §3.2.4 Quoted Strings
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `qtext = %d33 / %d35-91 / %d93-126 / obs-qtext` | ABNF | Implemented | `HeaderFields/Parsing/QuotedString.swift`, whose qdtext is this rule, SP and HTAB on visible ASCII; obs-qtext is §4.1's row. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)" |
+| `qcontent = qtext / quoted-pair` | ABNF | Implemented | `HeaderFields/Parsing/QuotedString.swift`. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromPropertyTests.swift`: "Any mailbox built from an address and a display name serializes and parses back to itself" |
+| `quoted-string = [CFWS] DQUOTE *([FWS] qcontent) [FWS] DQUOTE [CFWS]` | ABNF | Implemented | `HeaderFields/Parsing/QuotedString.swift`, keeping the spaces and tabs inside the quotes; the CFWS around it is read by `LexicalTokens` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| "Semantically, neither the optional CFWS outside of the quote characters nor the quote characters themselves are part of the quoted-string; the quoted-string is what is contained between the two quote characters." | Rule | Implemented | ``From/displayName`` holds what the quotes enclose, and a quoted local part that can be a dot-atom is written as one. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)" |
+
+### §3.2.5 Miscellaneous Tokens
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `word = atom / quoted-string` | ABNF | Implemented | `LexicalTokens` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)" |
+| `phrase = 1*word / obs-phrase` | ABNF | Implemented | `displayName()` in `HeaderFields/Context/Mailbox.swift`; obs-phrase is §4.1's row. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `unstructured = (*([FWS] VCHAR) *WSP) / obs-unstruct` | ABNF | Not applicable | Mail-only: used by unstructured fields such as `Subject`, never by a mailbox. |
 
 ### §3.3 Date and Time Specification
 
@@ -3521,12 +3586,83 @@ HTTP-date takes from §3.3 and §3.6.1.
 | "the time-of-day MUST be in the range 00:00:00 through 23:59:60 (the number of seconds allowing for a leap second; see [RFC1305])," | MUST | Implemented | A second of 60 is read only at 23:59:60, as the next day's 00:00:00; 24:00:00, minute 60 and second 61 throw. `RetryAfterTests.swift`: "A leap second, 23:59:60, parses as the next day's 00:00:00"; `RetryAfterTests.swift`: "A malformed value throws MalformedRetryAfter" |
 | "and the last two digits of the zone MUST be within the range 00 through 59." | MUST | Not applicable | Mail-only: HTTP-date has no numeric zone (RFC 9110 §5.6.7). |
 
+### §3.4 Address Specification
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `address = mailbox / group` | ABNF | Not applicable | Mail-only: `From` is one mailbox (RFC 9110 §10.1.2), so a group throws. `FromTests.swift`: "A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox" |
+| `mailbox = name-addr / addr-spec` | ABNF | Implemented | ``From``, read by `Mailbox` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "RFC 9110 §10.1.2's example parses to its address, with no display name"; `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| `name-addr = [display-name] angle-addr` | ABNF | Implemented | `Mailbox` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "An angle-addr without a display name has none" |
+| `angle-addr = [CFWS] "<" addr-spec ">" [CFWS] / obs-angle-addr` | ABNF | Implemented | `AngleAddress` in `HeaderFields/Context/Mailbox.swift`; obs-angle-addr is §4.4's row. `FromTests.swift`: "An angle-addr without a display name has none"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `group = display-name ":" [group-list] ";" [CFWS]` | ABNF | Not applicable | Mail-only: `From` is one mailbox (RFC 9110 §10.1.2), so a group throws. `FromTests.swift`: "A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox" |
+| `display-name = phrase` | ABNF | Implemented | ``From/displayName``. `FromTests.swift`: "A name-addr parses to its display name and address (RFC 5322 §3.4)"; `FromTests.swift`: "Periods may follow a display name's first word (RFC 5322 §4.1's obs-phrase)" |
+| `mailbox-list = (mailbox *("," mailbox)) / obs-mbox-list` | ABNF | Not applicable | Mail-only: `From` is one mailbox (RFC 9110 §10.1.2), so a second mailbox throws. `FromTests.swift`: "A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox" |
+| `address-list = (address *("," address)) / obs-addr-list` | ABNF | Not applicable | Mail-only: `From` is one mailbox (RFC 9110 §10.1.2), so a second address throws. `FromTests.swift`: "A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox" |
+| `group-list = mailbox-list / CFWS / obs-group-list` | ABNF | Not applicable | Mail-only: used only by `group`, which `From` doesn't hold. |
+| "Since the meaning of the information in a comment is unspecified, implementations SHOULD use the full name-addr form of the mailbox, instead of the legacy form, to specify the display name associated with a mailbox." | SHOULD | Implemented | ``From/fieldValue`` writes a display name as a name-addr, and a comment after an addr-spec is dropped rather than read as a display name. `FromTests.swift`: "A mailbox is sent as its address alone without a display name, and as the name and the address in angle brackets with one"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)" |
+| "Also, because some legacy implementations interpret the comment, comments generally SHOULD NOT be used in address fields to avoid confusing such implementations." | SHOULD NOT | Implemented | ``From/fieldValue`` writes no comment; parentheses in a display name are sent inside a quoted-string. `FromTests.swift`: "A mailbox is sent as its address alone without a display name, and as the name and the address in angle brackets with one"; `FromPropertyTests.swift`: "Any mailbox built from an address and a display name serializes and parses back to itself" |
+
+### §3.4.1 Addr-Spec Specification
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "If the string can be represented as a dot-atom (that is, it contains no characters other than atext characters or "." surrounded by atext characters), then the dot-atom form SHOULD be used and the quoted-string form SHOULD NOT be used." | SHOULD, SHOULD NOT | Implemented | ``From/address`` holds a local part as a dot-atom when it can be one, so `"john"@example.com` is sent as `john@example.com`. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A built address is kept in the form it is sent" |
+| "Comments and folding white space SHOULD NOT be used around the "@" in the addr-spec." | SHOULD NOT | Implemented | ``From/address`` holds no comment or whitespace around the `@`, however the address was read or built. `FromTests.swift`: "A built address is kept in the form it is sent"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)" |
+| `addr-spec = local-part "@" domain` | ABNF | Implemented | `AddressSpecification` in `HeaderFields/Context/Mailbox.swift`, and ``From/address``. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `local-part = dot-atom / quoted-string / obs-local-part` | ABNF | Implemented | `AddressSpecification` in `HeaderFields/Context/Mailbox.swift`, reading obs-local-part, which holds the other two. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)" |
+| `domain = dot-atom / domain-literal / obs-domain` | ABNF | Implemented | `Domain` in `HeaderFields/Context/Mailbox.swift`, reading obs-domain, which holds dot-atom. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)" |
+| `domain-literal = [CFWS] "[" *([FWS] dtext) [FWS] "]" [CFWS]` | ABNF | Implemented | `Domain` in `HeaderFields/Context/Mailbox.swift`, keeping the literal as written, its spaces and tabs included. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)" |
+| `dtext = %d33-90 / %d94-126 / obs-dtext` | ABNF | Implemented | `isDomainText` in `HeaderFields/Context/Mailbox.swift`; obs-dtext is §4.4's row. `FromTests.swift`: "A local part is a dot-atom or a quoted-string, and a domain a dot-atom or a domain-literal (RFC 5322 §3.4.1)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+
 ### §3.6.1 The Origination Date Field
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
 | `orig-date = "Date:" date-time CRLF` | ABNF | Not applicable | Mail-only: HTTP's field is `Date = HTTP-date` (RFC 9110 §6.6.1), and the field's name and line are the transport's (N3). |
 | "The origination date specifies the date and time at which the creator of the message indicated that the message was complete and ready to enter the mail delivery system." | Rule | Implemented | ``OriginationDate`` reads a response's `Date` as when the server originated it, the semantics RFC 9110 §6.6.1 takes from this section. `OriginationDateTests.swift`: "A response's Date field reads through HTTPFields"; `OriginationDateTests.swift`: "Each of the three HTTP-date forms parses to the same instant" |
+
+### §4 Obsolete Syntax
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "Though these syntactic forms MUST NOT be generated according to the grammar in section 3, they MUST be accepted and parsed by a conformant receiver." | MUST NOT, MUST | Deviates | ``From/fieldValue`` writes §3's form of an obsolete mailbox it read. ``From`` reads obs-local-part, obs-domain, obs-phrase and obs-angle-addr, and refuses the forms built from control characters, which RFC 9110 §5.5 makes invalid in a field value. It also refuses obs-dtext's quoted-pair, which a field value can hold (REST-162). `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)"; `FromTests.swift`: "A quoted-pair in a domain-literal throws MalformedContextField (RFC 5322 §4.4's obs-dtext)" |
+| "This section identifies syntactic forms that any implementation MUST reasonably interpret." | MUST | Implemented | ``From`` reads each obsolete form a mailbox in a field value can hold, but obs-dtext's quoted-pair, and throws ``MalformedContextField`` for the rest rather than guessing. `FromTests.swift`: "Periods may follow a display name's first word (RFC 5322 §4.1's obs-phrase)"; `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)"; `FromTests.swift`: "RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField" |
+
+### §4.1 Miscellaneous Obsolete Tokens
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `obs-NO-WS-CTL = %d1-8 / %d11 / %d12 / %d14-31 / %d127` | ABNF | Not applicable | RFC 9110 §5.5: "Field values containing other CTL characters are also invalid". ``From`` throws for each, not taking that section's MAY to retain them. `FromTests.swift`: "RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField" |
+| `obs-ctext = obs-NO-WS-CTL` | ABNF | Not applicable | Control characters are invalid in a field value (RFC 9110 §5.5), so a comment holding one throws. `FromTests.swift`: "RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField" |
+| `obs-qtext = obs-NO-WS-CTL` | ABNF | Not applicable | Control characters are invalid in a field value (RFC 9110 §5.5), so a quoted-string holding one throws. `FromTests.swift`: "RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField" |
+| `obs-utext = %d0 / obs-NO-WS-CTL / VCHAR` | ABNF | Not applicable | Mail-only: used only by obs-unstruct, never by a mailbox. |
+| `obs-qp = "\" (%d0 / obs-NO-WS-CTL / LF / CR)` | ABNF | Not applicable | RFC 9110 §5.5 makes a field value holding NUL, CR, LF or another control character invalid, so a quoted-pair of one throws. `FromTests.swift`: "RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField" |
+| `obs-body = *((*LF *CR *((%d0 / text) *LF *CR)) / CRLF)` | ABNF | Not applicable | Mail-only: a message body's syntax; `From` is a field. |
+| `obs-unstruct = *((*LF *CR *(obs-utext *LF *CR)) / FWS)` | ABNF | Not applicable | Mail-only: used by unstructured fields such as `Subject`, never by a mailbox. |
+| `obs-phrase = word *(word / "." / CFWS)` | ABNF | Implemented | `displayName()` in `HeaderFields/Context/Mailbox.swift`, which keeps each period and reads each run of CFWS as one space. `FromTests.swift`: "Periods may follow a display name's first word (RFC 5322 §4.1's obs-phrase)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `obs-phrase-list = [phrase / CFWS] *("," [phrase / CFWS])` | ABNF | Not applicable | Mail-only: used by the `Keywords` field, never by a mailbox. |
+
+### §4.2 Obsolete Folding White Space
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| "In the obsolete syntax, any amount of folding white space MAY be inserted where the obs-FWS rule is allowed." | MAY | Implemented | Any run of spaces and tabs is read wherever FWS may stand. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| `obs-FWS = 1*WSP *(CRLF 1*WSP)` | ABNF | Implemented | `1*WSP` is read, as in FWS; a field value holds no CRLF, and one throws. `FromTests.swift`: "Comments and whitespace around each part are dropped (RFC 5322 §3.2.2)"; `FromTests.swift`: "Folding white space's CRLF throws MalformedContextField, as a field value holds no CR or LF" |
+
+### §4.4 Obsolete Addressing
+
+| Clause | Kind | Status | Evidence |
+|---|---|---|---|
+| `obs-angle-addr = [CFWS] "<" obs-route addr-spec ">" [CFWS]` | ABNF | Implemented | `AngleAddress` in `HeaderFields/Context/Mailbox.swift`. `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| `obs-route = obs-domain-list ":"` | ABNF | Implemented | `ObsoleteRoute` in `HeaderFields/Context/Mailbox.swift`, read and dropped. `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `obs-domain-list = *(CFWS / ",") "@" domain *("," [CFWS] ["@" domain])` | ABNF | Implemented | `ObsoleteRoute` in `HeaderFields/Context/Mailbox.swift`, with empty elements and CFWS between them. `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)" |
+| `obs-mbox-list = *([CFWS] ",") mailbox *("," [mailbox / CFWS])` | ABNF | Not applicable | Mail-only: `From` is one mailbox (RFC 9110 §10.1.2), so a list with empty elements throws. `FromTests.swift`: "A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox" |
+| `obs-addr-list = *([CFWS] ",") address *("," [address / CFWS])` | ABNF | Not applicable | Mail-only: `From` is one mailbox (RFC 9110 §10.1.2), so a list with empty elements throws. `FromTests.swift`: "A group, an address list, or a mailbox list with null members throws MalformedContextField, as From is one mailbox" |
+| `obs-group-list = 1*([CFWS] ",") [CFWS]` | ABNF | Not applicable | Mail-only: used only by `group`, which `From` doesn't hold. |
+| `obs-local-part = word *("." word)` | ABNF | Implemented | `AddressSpecification` in `HeaderFields/Context/Mailbox.swift`; ``From/address`` holds it in §3's form. `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromPropertyTests.swift`: "A mailbox spelled any way RFC 5322 allows parses to the model's address and display name" |
+| `obs-domain = atom *("." atom)` | ABNF | Implemented | `Domain` in `HeaderFields/Context/Mailbox.swift`; a quoted-string in a domain throws. `FromTests.swift`: "An obs-local-part and obs-domain read, with CFWS between words, in §3's form (RFC 5322 §4.4)"; `FromTests.swift`: "A value that isn't a mailbox throws MalformedContextField" |
+| `obs-dtext = obs-NO-WS-CTL / quoted-pair` | ABNF | Deviates | `Domain` in `HeaderFields/Context/Mailbox.swift` refuses both. A control character is invalid in a field value (RFC 9110 §5.5), but a quoted-pair of a visible character is field content, so `a@[a\b]` throws where §4 says it MUST be accepted (REST-162). `FromTests.swift`: "RFC 5322 §4.1's control characters in a comment, a quoted-string or a quoted-pair, and a quoted NUL, CR or LF, throw MalformedContextField"; `FromTests.swift`: "A quoted-pair in a domain-literal throws MalformedContextField (RFC 5322 §4.4's obs-dtext)" |
+| "When interpreting addresses, the route portion SHOULD be ignored." | SHOULD | Implemented | A route is read and dropped; ``From/address`` holds the addr-spec alone. `FromTests.swift`: "A route before the address is dropped (RFC 5322 §4.4's obs-angle-addr)" |
 
 ## RFC 8288
 
