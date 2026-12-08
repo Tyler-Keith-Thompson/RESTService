@@ -52,11 +52,11 @@ public struct WebLink: Hashable, Sendable {
     ///
     /// RFC 8288 §3.4.2 has an application treat `name` and `name*` as one attribute and use
     /// `name*`, and lets it fall back to `name` when decoding fails. A `name*` decodes when its
-    /// character encoding is `UTF-8` in any case, its language tag holds only letters, digits and
-    /// `-`, and its value is attr-char and percent-encoded octets that are UTF-8, sent as a token:
-    /// RFC 8187 §3.2.2 doesn't allow a quoted-string there, so one sent quoted never decodes.
-    /// The language is not returned. A `name` that itself ends in `*` gives that attribute's
-    /// value as it was written, still encoded.
+    /// character encoding is `UTF-8` in any case, its language, when it has one, is a well-formed
+    /// ``LanguageTag`` (RFC 5646 §2.1), and its value is attr-char and percent-encoded octets
+    /// that are UTF-8, sent as a token: RFC 8187 §3.2.2 doesn't allow a quoted-string there, so
+    /// one sent quoted never decodes. The language is not returned. A `name` that itself ends in
+    /// `*` gives that attribute's value as it was written, still encoded.
     ///
     /// - Parameter name: The attribute's name.
     /// - Complexity: O(*n*), where *n* is the length of the target attributes.
@@ -106,7 +106,9 @@ extension String {
         let extendedValue = Parse(input: Substring.UTF8View.self) {
             Prefix { (byte: UInt8) in byte != UInt8(ascii: "'") }
             "'".utf8
-            Skip { Prefix { (byte: UInt8) in byte.isLanguageTagCharacter } }
+            // language = <Language-Tag, see [RFC5646], Section 2.1> (§3.2.1), optional: a tag that
+            // isn't well-formed stops short of the `'` or reads none, so the ext-value doesn't parse.
+            Skip { Optionally { LanguageTag.parser() } }
             "'".utf8
             Prefix { (byte: UInt8) in byte.isAttributeCharacter || byte == UInt8(ascii: "%") }
         }
@@ -120,11 +122,6 @@ extension String {
 }
 
 extension UInt8 {
-    /// Whether the byte may appear in a language tag (RFC 5646 §2.1): a letter, a digit or `-`.
-    fileprivate var isLanguageTagCharacter: Bool {
-        (0x41 ... 0x5A).contains(self) || (0x61 ... 0x7A).contains(self) || (0x30 ... 0x39).contains(self) || self == UInt8(ascii: "-")
-    }
-
     /// Whether the byte is an attr-char (RFC 8187 §3.2.1): a token character but `*`, `'` and `%`.
     fileprivate var isAttributeCharacter: Bool {
         isTokenCharacter && self != UInt8(ascii: "*") && self != UInt8(ascii: "'") && self != UInt8(ascii: "%")

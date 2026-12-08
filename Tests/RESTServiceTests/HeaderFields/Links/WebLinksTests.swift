@@ -309,8 +309,20 @@ struct WebLinksTests {
         #expect(actual.links.map(\.title) == ["\u{20AC} rates", "\u{A3}"])
     }
 
+    @Test("A title* whose language is a well-formed RFC 5646 tag, in any case, or is left out, decodes", arguments: [
+        "de", "en-US", "zh-Hant-TW", "x-private", "i-klingon", "EN-us", "ZH-hANT-tw", "X-Private", "I-KLINGON", "sl-rozaj-biske", "en-a-bbb-x-a-ccc", "",
+    ])
+    func wellFormedLanguageDecodes(language: String) throws {
+        let base = #URL("https://example.com/")
+        let expected = "\u{A3} rates"
+
+        let actual = try WebLinks("</a>; rel=next; title=plain; title*=UTF-8'\(language)'%C2%A3%20rates", context: base)
+
+        #expect(actual.links.first?.title == expected)
+    }
+
     @Test("A title* that can't be decoded falls back to title", arguments: [
-        "ISO-8859-1''%A3", "UTF-8'en'%zz", "UTF-8'en'%C3", "\"UTF-8'en'a b\"", "UTF-8'en'a*b", "UTF-8''%FF", "UTF-8'e_n'a", "utf-8-a", "''a",
+        "ISO-8859-1''%A3", "UTF-8'en'%zz", "UTF-8'en'%C3", "\"UTF-8'en'a b\"", "UTF-8'en'a*b", "UTF-8''%FF", "UTF-8'e_n'a", "utf-8-a", "''a", "UTF-8'a--b'a", "UTF-8'abcdefghi'a", "UTF-8'e'a", "UTF-8'en-'a", "UTF-8'en-a'a",
     ])
     func undecodableTitleFallsBack(extendedValue: String) throws {
         let base = #URL("https://example.com/")
