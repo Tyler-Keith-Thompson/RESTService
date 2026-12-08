@@ -87,15 +87,6 @@ extension MediaRange {
 }
 
 extension [MediaType.Parameter] {
-    /// The parameters keyed by their names lowercased.
-    fileprivate var byName: [String: MediaType.Parameter] {
-        // Every initializer refuses a repeated name, so no key repeats; uniquingKeysWith only
-        // spares the initializer a trap.
-        Dictionary(map { ($0.name.asciiLowercased, $0) }, uniquingKeysWith: { first, _ in first })
-    }
-}
-
-extension [MediaType.Parameter] {
     /// Whether a parameter is named `q`, in either case: the name RFC 9110 §12.4.2 gives the
     /// weight.
     fileprivate var hasWeight: Bool {

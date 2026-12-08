@@ -90,6 +90,74 @@ struct MediaTypePropertyTests {
         }
     }
 
+    @Test("Any media type's parameters, shuffled and with their names' case changed, leave it equal, with an equal hash (RFC 6838 §4.3)", .tags(.randomized))
+    func parameterOrder() async {
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            func text(from characters: [Character], length: ClosedRange<Int>) -> String {
+                String((0 ..< generator.integer(in: length)).map { _ in characters[generator.integer(in: 0 ..< characters.count)] })
+            }
+            // A position suffix keeps the names distinct, whatever their case. One time in four
+            // the first is charset, whose value compares case-insensitively.
+            let parameterList = (0 ..< generator.integer(in: 0 ... 12)).map { index in
+                (index == 0 && generator.bernoulli(0.25) ? "charset" : text(from: Self.tokenCharacters, length: 1 ... 6) + "\(index)", text(from: Self.valueCharacters, length: 0 ... 8))
+            }
+            // Fisher-Yates through the generator's platform-stable integer(in:), so the order
+            // reproduces from the seed.
+            var shuffled = parameterList
+            for index in shuffled.indices.dropLast().reversed() {
+                shuffled.swapAt(index, generator.integer(in: index ..< shuffled.count))
+            }
+            let flips = (0 ..< shuffled.count).map { _ in generator.bernoulli(0.5) }
+            let reordered = zip(shuffled, flips).map { parameter, flip in (flip ? parameter.0.uppercased() : parameter.0.lowercased(), parameter.1) }
+            let expected = try MediaType(type: "text", subtype: "plain", parameters: parameterList.map { try MediaType.Parameter(name: $0.0, value: $0.1) })
+
+            let actual = try MediaType(type: "text", subtype: "plain", parameters: reordered.map { try MediaType.Parameter(name: $0.0, value: $0.1) })
+
+            #expect(actual == expected)
+            #expect(actual.hashValue == expected.hashValue)
+        }
+    }
+
+    @Test("Equality of any two media types agrees with comparing every parameter against every other, its names and a charset value read case-insensitively", .tags(.randomized))
+    func equalityAgreesWithPairwiseReference() async {
+        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
+        // Few names and values, so two drawn media types often share parameters, and often all
+        // of them.
+        let names: [String] = ["a", "A", "b", "charset", "CharSet"]
+        let values: [String] = ["x", "X", "utf-8", "UTF-8"]
+
+        await propertyCheck(count: 500, input: seeds) { seed in
+            var generator = Xoshiro256StarStar(seed: seed)
+            func mediaType() throws -> MediaType {
+                var parameters: [MediaType.Parameter] = []
+                for _ in 0 ..< generator.integer(in: 0 ... 3) {
+                    let parameter = try MediaType.Parameter(name: names[generator.integer(in: 0 ..< names.count)], value: values[generator.integer(in: 0 ..< values.count)])
+                    if !parameters.contains(where: { $0.name.lowercased() == parameter.name.lowercased() }) { parameters.append(parameter) }
+                }
+                return try MediaType(type: generator.bernoulli(0.5) ? "text" : "TEXT", subtype: "plain", parameters: parameters)
+            }
+            let lhs = try mediaType()
+            let rhs = try mediaType()
+            // The naive reference: same type and subtype ignoring case, as many parameters, and
+            // each one's name and value found among the other's.
+            func matches(_ first: MediaType.Parameter, _ second: MediaType.Parameter) -> Bool {
+                let name = first.name.lowercased()
+                return name == second.name.lowercased() && (name == "charset" ? first.value.lowercased() == second.value.lowercased() : first.value == second.value)
+            }
+            let expected = lhs.type.lowercased() == rhs.type.lowercased()
+                && lhs.parameters.count == rhs.parameters.count
+                && lhs.parameters.allSatisfy { parameter in rhs.parameters.contains { matches(parameter, $0) } }
+
+            let actual = lhs == rhs
+
+            #expect(actual == expected)
+            if actual { #expect(lhs.hashValue == rhs.hashValue) }
+        }
+    }
+
     @Test("Any quoted-string parameter value holding obs-text reads as UTF-8 when the field is UTF-8 and as ISO-8859-1 otherwise, and setValue sends the same bytes back (RFC 9110 §5.5)", .tags(.randomized))
     func obsTextRoundTrip() async {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })

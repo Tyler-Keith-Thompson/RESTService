@@ -87,8 +87,7 @@ extension AcceptPatch {
     /// - Throws: ``MalformedMediaType`` when the value holds no media type, an element is not a
     ///   media type ``MediaType/init(_:context:)`` would read, or two media types have no comma
     ///   between them.
-    /// - Complexity: O(*n* + *k*²), where *n* is the length of `fieldValue` in UTF-8 and *k* the
-    ///   largest number of parameters a media type has.
+    /// - Complexity: O(*n*) on average, where *n* is the length of `fieldValue` in UTF-8.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedMediaType) {
         let mediaTypes: [MediaType]
         do {
