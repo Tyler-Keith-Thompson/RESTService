@@ -88,4 +88,24 @@ struct RangeRequestTests {
             #expect(actual == expected)
         }
     }
+
+    @Test("A 206 whose Content-Range ends before it starts throws MalformedContentRange when read (RFC 9110 §14.4)")
+    func malformedContentRangeThrows() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/files/video")
+            let stubbed = StubbedResponse(status: .partialContent, headerFields: [.contentRange: "bytes 1003-1000/1004"], body: Data("rest".utf8))
+            let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            let response = try await sut.get(url).execute().response
+
+            func read() throws {
+                _ = try response.headerFields.value(ContentRange.self)
+            }
+            #expect(throws: MalformedContentRange.self) { try read() }
+        }
+    }
 }
