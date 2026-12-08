@@ -43,7 +43,7 @@ extension Container {
     static let gitHubTransport = Factory(scope: .cached) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
-        return Container.RESTServiceURLSessionTransport(URLSession(configuration: configuration))
+        return Container.RESTServiceURLSessionTransport()(URLSession(configuration: configuration))
     }
 
     /// The credentials GitHub requests carry; none by default, so requests are anonymous.
@@ -114,7 +114,7 @@ struct BuildingAServiceExamplesTests {
             let expected = Repository(name: "swift", stargazersCount: 70000)
             let expectedAccept: String = "application/vnd.github+json"
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: body)))
-            Container.gitHubTransport.register { Container.RESTServiceURLSessionTransport(session) }
+            Container.gitHubTransport.register { Container.RESTServiceURLSessionTransport()(session) }
             Container.RESTServiceURLSessionTransport.useProduction()
             Container.gitHubAuthorization.register { nil }
             Container.gitHubService.useProduction()
@@ -142,7 +142,7 @@ struct BuildingAServiceExamplesTests {
                 NetworkStub(first, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8", WebLinks.fieldName: link], body: Data(#"[{"name":"one","stargazers_count":1}]"#.utf8))),
                 NetworkStub(second, respond: StubbedResponse(headerFields: [.contentType: "application/json; charset=utf-8"], body: Data(#"[{"name":"two","stargazers_count":2}]"#.utf8)))
             )
-            Container.gitHubTransport.register { Container.RESTServiceURLSessionTransport(session) }
+            Container.gitHubTransport.register { Container.RESTServiceURLSessionTransport()(session) }
             Container.RESTServiceURLSessionTransport.useProduction()
             try signIn(token: "secret")
             Container.gitHubService.useProduction()

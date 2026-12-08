@@ -135,18 +135,18 @@ makes the `HTTPClient`.
 ### Testing over a server of your own
 
 ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)`` resolves
-``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` on its first request, in
-the container that was current when the configuration was made, and keeps that transport for
-every later request. So inside `withTestContainer` a test that sends either registers a
-`MockRESTServiceTransport` on that factory with `register { _ in transport }`, or opts it into
-production with `useProduction()` and passes an `HTTPClient` that reaches a server the test runs. A SwiftNIO server in the test's own
+the maker ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` gives as it is
+made, in the container current then, makes the transport with it on its first request, and keeps
+that transport for every later request. So inside `withTestContainer`, before making the
+configuration, a test either registers a maker that gives a `MockRESTServiceTransport` with
+`register { { _, _ in transport } }`, or opts the factory into production with `useProduction()`
+and passes an `HTTPClient` that reaches a server the test runs. A SwiftNIO server in the test's own
 process, listening on a Unix domain socket, needs no port and is out of reach of anything else.
 AsyncHTTPClient reaches it through an `http+unix` URL, which `URL(httpURLWithSocketPath:uri:)`
 writes with the socket's path as the authority, and the transport sends those as it sends
 `http` and `https`. A socket's path must fit in 104 bytes on Apple platforms and 108 on Linux, so
 put it in a short directory under `/tmp`.
 
-Making the configuration resolves nothing, so a test that registers a mock on
-`Container.RESTService` registers no transport: the mock client never sends through one. A
-registration made after the configuration, in the container it was made in and before its first
-request, is the one its requests go through.
+A test that registers a mock on `Container.RESTService` registers a maker too, since making the
+configuration resolves one; the mock client never sends, so the maker is never called. A maker
+registered after the configuration is made is never used by it.

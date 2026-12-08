@@ -49,7 +49,7 @@ struct ChoosingATransportExamplesTests {
             given(transport)
                 .send(.any, body: .any)
                 .willReturn(RESTServiceResponse(data: expected, response: HTTPResponse(status: .ok), url: url))
-            Container.RESTServiceAsyncHTTPClientTransport.register { _ in transport }
+            Container.RESTServiceAsyncHTTPClientTransport.register { { _, _ in transport } }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
             let sut = WeatherAPI()

@@ -80,7 +80,7 @@ struct URLSessionTransportFailureTests {
             let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(.timedOut)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             func send() async throws {
                 _ = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)

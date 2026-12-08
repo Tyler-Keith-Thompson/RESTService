@@ -22,13 +22,13 @@ let configuration = RESTServiceConfiguration(
 let client = Container.RESTService(configuration)
 ```
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)`` resolves its
-transport from ``DependencyInjection/Container/RESTServiceURLSessionTransport`` for the session,
-which is `URLSession.shared` by default, so `RESTServiceConfiguration()` sends over the shared
-session. It resolves the transport on its first request, in the container that was current when
-the configuration was made, and keeps it for every later request. A service that keeps a
-transport of its own resolves it from that factory and passes it as the configuration's
-`transport`.
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)`` gets its
+transport from the maker ``DependencyInjection/Container/RESTServiceURLSessionTransport``
+resolves to, called with the session, which is `URLSession.shared` by default, so
+`RESTServiceConfiguration()` sends over the shared session. It resolves the maker as it is made,
+in the container current then, makes the transport on its first request, and keeps it for every
+later request. A service that keeps a transport of its own makes it with that factory's maker and
+passes it as the configuration's `transport`.
 
 The session's configuration decides what a `URLSession` decides, such as timeouts, cookies and
 caching, so each service can set up its own. The configuration's

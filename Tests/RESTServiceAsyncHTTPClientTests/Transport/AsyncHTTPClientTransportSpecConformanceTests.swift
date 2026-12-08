@@ -47,7 +47,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                     let expectedValue: [String] = [raw.expected]
                     let expectedSmuggled: [String] = []
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url, headerFields: HTTPFields([field])), body: nil) }
                     let connection = try await server.accept()
@@ -95,7 +95,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                     let response = Data("HTTP/1.1 200 OK\r\n\(fieldLine)Content-Length: 8\r\n\r\nanswered".utf8)
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task {
                         let request = HTTPRequest(method: .get, url: url)
@@ -142,7 +142,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                     let expectedValues: [String] = [field.expected]
                     let expectedBytes: [[UInt8]] = [Array(field.expected.utf8)]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task {
                         let request = HTTPRequest(method: .get, url: url)
@@ -414,7 +414,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                     let expectedStatus: HTTPResponse.Status = .ok
                     let expectedBody = Data("answered".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()

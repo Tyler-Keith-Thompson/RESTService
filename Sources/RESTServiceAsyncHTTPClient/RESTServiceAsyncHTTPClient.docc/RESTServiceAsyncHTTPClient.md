@@ -28,12 +28,12 @@ let configuration = RESTServiceConfiguration(
 let client = Container.RESTService(configuration)
 ```
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)`` resolves its
-transport from ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` for the
-`HTTPClient`. It resolves the transport on its first request, in the container that was current
-when the configuration was made, and keeps it for every later request. A service that keeps a
-transport of its own resolves it from that factory and passes it as the configuration's
-`transport`.
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)`` gets its
+transport from the maker ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport``
+resolves to, called with the `HTTPClient` and the redirect limit. It resolves the maker as it is
+made, in the container current then, makes the transport on its first request, and keeps it for
+every later request. A service that keeps a transport of its own makes it with that factory's
+maker and passes it as the configuration's `transport`.
 
 The `HTTPClient` belongs to the caller. Its configuration decides timeouts, TLS and proxies, so
 each service can set up its own, and the caller shuts it down when its requests are done. The

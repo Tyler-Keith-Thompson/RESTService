@@ -25,7 +25,7 @@ struct RESTServiceExamplesTests {
             let expectedBaseURL = ForecastService.api
             let expected = MockRESTService()
             let other = MockRESTService()
-            Container.RESTServiceURLSessionTransport.register { _ in MockRESTServiceTransport() }
+            Container.RESTServiceURLSessionTransport.register { { _ in MockRESTServiceTransport() } }
             Container.RESTService.register { configuration in
                 configuration.baseURL == expectedBaseURL ? expected : other
             }

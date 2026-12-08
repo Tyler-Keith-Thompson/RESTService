@@ -32,7 +32,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(url, respond: StubbedResponse(headerFields: [field: "answered"]), inChunks: [StubbedChunk(Data("first,".utf8)), StubbedChunk(Data("second".utf8))])
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
             var actualBody = Data()
@@ -59,7 +59,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"]), inChunks: [StubbedChunk(expectedFirst), StubbedChunk(Data("second".utf8), heldBy: secondGate)])
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
             var chunks = streamed.body.makeAsyncIterator()
@@ -83,7 +83,7 @@ struct URLSessionTransportStreamingTests {
             let expected = Data()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), inChunks: []))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
             var actual = Data()
@@ -103,7 +103,7 @@ struct URLSessionTransportStreamingTests {
             let expectedBody = Data("problem".utf8)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .notFound), inChunks: [StubbedChunk(expectedBody)]))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
             var actualBody = Data()
@@ -125,7 +125,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(url, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("first,".utf8))], thenFail: URLError(.networkConnectionLost))
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             // On Apple platforms reading the body throws; on Linux, where the body is collected
             // before the answer returns, the answer does.
@@ -147,7 +147,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"]), inChunks: [StubbedChunk(Data("first,".utf8)), StubbedChunk(Data("second".utf8), heldBy: secondGate)])
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let firstSeen = SingleValueSubject<Void>()
             let reading = Task {
                 let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
@@ -184,7 +184,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(url, respond: StubbedResponse(headerFields: [.contentType: "application/json"]), inChunks: [StubbedChunk(Data("first,".utf8)), StubbedChunk(Data("second".utf8), heldBy: secondGate)])
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             func readFirstChunkOnly() async throws {
                 let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
@@ -205,7 +205,7 @@ struct URLSessionTransportStreamingTests {
             let expectedBodies: [Data] = [Data("first,second,third".utf8)]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created), inChunks: []))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let body = HTTPBody(AsyncStream { feed in
                 feed.yield(ArraySlice("first,".utf8))
                 feed.yield(ArraySlice("second,".utf8))
@@ -228,7 +228,7 @@ struct URLSessionTransportStreamingTests {
             let expected = Unreadable()
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse(status: .created), inChunks: []))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let body = HTTPBody(AsyncThrowingStream { feed in
                 feed.yield(ArraySlice("first,".utf8))
                 feed.finish(throwing: Unreadable())
@@ -254,7 +254,7 @@ struct URLSessionTransportStreamingTests {
             let released = SingleValueSubject<Void>()
             let session = URLSession.stubbed(NetworkStub(url, stallAfterReading: 1024, heldBy: gate))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let body = HTTPBody(StalledUpload(released: released), length: .unknown, iterationBehavior: .single)
             let uploading = Task {
                 let streamed = try await sut.stream(HTTPRequest(method: .post, url: url), body: body)
@@ -288,7 +288,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(other, respond: StubbedResponse(), inChunks: [StubbedChunk(Data("created".utf8))])
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let body = HTTPBody(AsyncStream { feed in
                 feed.yield(ArraySlice("upload".utf8))
                 feed.finish()
@@ -319,7 +319,7 @@ struct URLSessionTransportStreamingTests {
                 NetworkStub(other, method: .post, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let body = HTTPBody(AsyncStream { feed in
                 feed.yield(ArraySlice("upload".utf8))
                 feed.finish()

@@ -6,22 +6,25 @@ import FoundationNetworking
 // Re-exported so a service that sends over URLSession writes one import and gets the client too.
 @_exported import RESTService
 
-// The session is the factory's parameter, so each service sends over a session of its own. The
-// scope is unique: a transport holds nothing but its session, and a `.cached` or `.shared` scope
-// would keep every session it was ever handed for the life of the factory.
+// The factory gives a function that makes the transport for a session, rather than taking the
+// session as its parameter: each service sends over a session of its own, which a configuration
+// is made with, and an injection macro can't take a parameter from `init`. The session goes to
+// the maker where the transport is made. Unique, as the maker holds nothing, and each
+// configuration that resolves it keeps the transport it makes.
 extension Container {
-    /// The transport that sends a client's requests over a `URLSession`.
+    /// What makes the transport that sends a client's requests over a `URLSession`.
     ///
     /// ```swift
-    /// let transport = Container.RESTServiceURLSessionTransport(URLSession(configuration: .ephemeral))
+    /// let makeTransport = Container.RESTServiceURLSessionTransport()
+    /// let transport = makeTransport(URLSession(configuration: .ephemeral))
     /// let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
     /// ```
     ///
     /// A configuration made with
-    /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)`` resolves it
-    /// for the session it is given, `URLSession.shared` by default. It resolves on its first
-    /// request, in the container that was current when the configuration was made, and keeps
-    /// that transport for every later request.
+    /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:session:)``
+    /// resolves it as it is made, in the container current then, and on its first request makes
+    /// the transport for the session it is given, `URLSession.shared` by default. It keeps that
+    /// transport for every later request.
     ///
     /// The session's configuration decides what a `URLSession` decides, such as timeouts and
     /// caching (its `urlCache` and `requestCachePolicy`; see <doc:SendingOverURLSession>). Each
@@ -97,11 +100,14 @@ extension Container {
     /// followed, and receives the request with the fields removed. A redirect it refuses is the
     /// answer.
     ///
-    /// Tests resolve the real transport with `useProduction()` over a session whose
-    /// `URLProtocol` stubs the network, or register a `MockRESTServiceTransport` for every
-    /// session with `register { _ in mock }`. A mock that answers streamed requests stubs
+    /// Tests resolve the real maker with `useProduction()` and pass it a session whose
+    /// `URLProtocol` stubs the network, or register a maker that gives a
+    /// `MockRESTServiceTransport` for every session with `register { { _ in mock } }`. Either goes
+    /// before the configuration is made. A mock that answers streamed requests stubs
     /// ``/RESTService/RESTServiceTransport/stream(_:body:)`` as well as `send`.
-    public static let RESTServiceURLSessionTransport = Factory(scope: .unique) { (session: URLSession) in
-        _URLSessionTransport(session: session) as RESTServiceTransport
+    public static let RESTServiceURLSessionTransport = Factory {
+        { session in
+            _URLSessionTransport(session: session)
+        } as @Sendable (URLSession) -> any RESTServiceTransport
     }
 }

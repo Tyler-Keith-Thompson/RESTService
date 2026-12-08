@@ -29,7 +29,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let expectedFirst = Data("first,".utf8)
                     let expectedBody = Data("first,second".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let streaming = Task { try await sut.stream(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
@@ -65,7 +65,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let expected = Data()
                     let expectedLength = HTTPBody.Length.known(0)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let streaming = Task { try await sut.stream(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
@@ -93,7 +93,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let expectedStatus: HTTPResponse.Status = .notFound
                     let expectedBody = Data("problem".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let streaming = Task { try await sut.stream(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
@@ -121,7 +121,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let expected = TransportFailure.connectionLost
                     let expectedFirst = Data("half".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let streaming = Task { try await sut.stream(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
                     _ = try await connection.receiveRequest()
@@ -150,7 +150,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let firstSeen = SingleValueSubject<Void>()
                     let reading = Task {
                         let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
@@ -186,7 +186,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let reading = Task {
                         let streamed = try await sut.stream(HTTPRequest(method: .get, url: url), body: nil)
                         var chunks = streamed.body.makeAsyncIterator()
@@ -217,7 +217,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let expectedBody = Data("first,second,third".utf8)
                     let expectedTransferEncoding: [String] = ["chunked"]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let body = HTTPBody(AsyncStream { feed in
                         feed.yield(ArraySlice("first,".utf8))
                         feed.yield(ArraySlice("second,".utf8))
@@ -247,7 +247,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let expectedBody = Data("first,second".utf8)
                     let expectedContentLength: [String] = ["12"]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let body = HTTPBody(AsyncStream { feed in
                         feed.yield(ArraySlice("first,".utf8))
                         feed.yield(ArraySlice("second".utf8))
@@ -276,7 +276,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let url = try #require(server.url("/uploads"))
                     let expected = Unreadable()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let body = HTTPBody(AsyncThrowingStream { feed in
                         feed.yield(ArraySlice("first,".utf8))
                         feed.finish(throwing: Unreadable())
@@ -305,7 +305,7 @@ struct AsyncHTTPClientTransportStreamingTests {
                     let other = try #require(server.url("/elsewhere"))
                     let expectedStatus: HTTPResponse.Status = .temporaryRedirect
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let body = HTTPBody(AsyncStream { feed in
                         feed.yield(ArraySlice("upload".utf8))
                         feed.finish()

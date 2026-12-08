@@ -48,8 +48,8 @@ protocol GitHubService: Sendable {
 ### Its factories
 
 Each thing a test may replace gets a factory of its own: the transport, the credentials and the
-service. The transport is the one `Container.RESTServiceURLSessionTransport` builds over a session
-of the service's own, from
+service. The transport is the one the maker `Container.RESTServiceURLSessionTransport` resolves to
+makes over a session of the service's own, from
 [RESTServiceURLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession),
 which re-exports RESTService. It is `.cached`, so every request shares one connection pool, and
 the session's configuration is the place for what the session decides, such as timeouts and
@@ -65,7 +65,7 @@ extension Container {
     static let gitHubTransport = Factory(scope: .cached) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
-        return Container.RESTServiceURLSessionTransport(URLSession(configuration: configuration))
+        return Container.RESTServiceURLSessionTransport()(URLSession(configuration: configuration))
     }
 
     /// The credentials GitHub requests carry; none by default, so requests are anonymous.

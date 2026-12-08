@@ -4,30 +4,30 @@ import DependencyInjection
 // too.
 @_exported import RESTService
 
-// The HTTP client and the redirect limit are the factory's parameter, so each service sends over
-// a client of its own. The scope is unique: a transport holds nothing but its client and its
-// limit, and a `.cached` or `.shared` scope would keep every client it was ever handed for the
-// life of the factory, past their shutdown. The parameter is a labeled tuple so a registration
-// reads it by name (`register { parameters in … parameters.httpClient … }`); a struct of its own
-// was rejected as one more public type that holds two values and does nothing.
+// The factory gives a function that makes the transport for an HTTP client and a redirect limit,
+// rather than taking them as its parameter: each service sends over a client of its own, which a
+// configuration is made with, and an injection macro can't take a parameter from `init`. The
+// client and the limit go to the maker where the transport is made. Unique, as the maker holds
+// nothing, and each configuration that resolves it keeps the transport it makes.
 extension Container {
-    /// The transport that sends a client's requests over an AsyncHTTPClient `HTTPClient`,
-    /// following redirects itself.
+    /// What makes the transport that sends a client's requests over an AsyncHTTPClient
+    /// `HTTPClient`, following at most the given number of redirects itself.
     ///
     /// ```swift
     /// var httpConfiguration = HTTPClient.Configuration()
     /// httpConfiguration.redirectConfiguration = .disallow
     /// let httpClient = HTTPClient(configuration: httpConfiguration)
-    /// let transport = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+    /// let makeTransport = Container.RESTServiceAsyncHTTPClientTransport()
+    /// let transport = makeTransport(httpClient, 20)
     /// let client = Container.RESTService(RESTServiceConfiguration(transport: transport))
     /// ```
     ///
-    /// Resolve it with `callAsFunction(_:maximumRedirects:file:line:function:)`, which takes the
-    /// client and the most redirects to follow, 20 unless given. A configuration made with
+    /// The maker takes the client and the most redirects a request follows; with 0 or less,
+    /// every redirect is the answer. A configuration made with
     /// ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)``
-    /// resolves it for the `HTTPClient` and the limit it is given. It resolves on its first
-    /// request, in the container that was current when the configuration was made, and keeps
-    /// that transport for every later request.
+    /// resolves it as it is made, in the container current then, and on its first request makes
+    /// the transport for the `HTTPClient` and the limit it is given, 20 by default. It keeps that
+    /// transport for every later request.
     ///
     /// The `HTTPClient` is the caller's: the transport never shuts it down, so shut it down when
     /// the services sending over it are done. Its configuration decides what AsyncHTTPClient
@@ -96,38 +96,14 @@ extension Container {
     /// When the task sending the request is cancelled, it throws `CancellationError`, whatever
     /// AsyncHTTPClient failed with as it stopped.
     ///
-    /// Tests resolve the real transport with `useProduction()` over a client that reaches a
-    /// server the test runs, or register a `MockRESTServiceTransport` for every client with
-    /// `register { _ in mock }`. A mock that answers streamed requests stubs
+    /// Tests resolve the real maker with `useProduction()` and pass it a client that reaches a
+    /// server the test runs, or register a maker that gives a `MockRESTServiceTransport` for every
+    /// client with `register { { _, _ in mock } }`. Either goes before the configuration is made.
+    /// A mock that answers streamed requests stubs
     /// ``/RESTService/RESTServiceTransport/stream(_:body:)`` as well as `send`.
-    public static let RESTServiceAsyncHTTPClientTransport = Factory(scope: .unique) { (parameters: (httpClient: HTTPClient, maximumRedirects: Int)) in
-        _AsyncHTTPClientTransport(client: parameters.httpClient, maximumRedirects: parameters.maximumRedirects) as RESTServiceTransport
-    }
-}
-
-// The factory's own `callAsFunction` takes the tuple, which reads poorly at a call site and has no
-// default, so this spelling takes the client and the limit as arguments, with the limit
-// defaulted.
-extension ParameterizedSyncFactory where Parameter == (httpClient: HTTPClient, maximumRedirects: Int), Dependency == any RESTServiceTransport {
-    /// The transport ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport``
-    /// resolves for `httpClient`, following at most `maximumRedirects` redirects for each
-    /// request.
-    ///
-    /// - Parameters:
-    ///   - httpClient: The client requests go over, whose `redirectConfiguration` is `.disallow`.
-    ///   - maximumRedirects: The most redirects a request follows; 20 by default, the Fetch
-    ///     standard's limit. With 0 or less, every redirect is the answer.
-    ///   - file: The file that resolves the transport, for DependencyInjection's diagnostics.
-    ///   - line: The line that resolves it.
-    ///   - function: The function that resolves it.
-    /// - Returns: The transport.
-    public func callAsFunction(
-        _ httpClient: HTTPClient,
-        maximumRedirects: Int = 20,
-        file: String = #file,
-        line: UInt = #line,
-        function: String = #function
-    ) -> any RESTServiceTransport {
-        self((httpClient: httpClient, maximumRedirects: maximumRedirects), file: file, line: line, function: function)
+    public static let RESTServiceAsyncHTTPClientTransport = Factory {
+        { httpClient, maximumRedirects in
+            _AsyncHTTPClientTransport(client: httpClient, maximumRedirects: maximumRedirects)
+        } as @Sendable (HTTPClient, Int) -> any RESTServiceTransport
     }
 }

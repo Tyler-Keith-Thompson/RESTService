@@ -54,7 +54,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                     let expectedCustom: [String] = ["kept"]
                     let expectedAuthorization: [String] = ["Bearer token"]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .post, url: url, headerFields: fields), body: body) }
                     let first = try await server.accept()
@@ -106,7 +106,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                         "Last-Modified": ["Tue, 15 Nov 1994 12:45:26 GMT"],
                     ]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .post, url: url, headerFields: fields), body: expectedBody) }
                     let first = try await server.accept()
@@ -152,7 +152,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                         let expectedRemoved: [[String]] = [[], [], []]
                         let expectedURL = backToFirst
                         Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                        let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                        let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                         let sending = Task { try await sut.send(HTTPRequest(method: .post, url: url, headerFields: fields), body: body) }
                         let firstConnection = try await first.accept()
@@ -191,7 +191,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                     let expectedMethod: HTTPMethod = .HEAD
                     let expectedTarget: String = "/b"
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .head, url: url), body: nil) }
                     let first = try await server.accept()
@@ -231,7 +231,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                         headers.add(name: "Location", value: location)
                     }
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
@@ -259,7 +259,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                     let expectedStatus = HTTPResponse.Status(code: Int(redirect.status.code))
                     let expectedURL = url
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let body = HTTPBody(AsyncStream { feed in
                         feed.yield(ArraySlice("upload".utf8))
                         feed.finish()
@@ -295,7 +295,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                     let expectedTarget: String = "/uploads/1"
                     let expectedBody = Data("stored".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let body = HTTPBody(AsyncStream { feed in
                         feed.yield(ArraySlice("upload".utf8))
                         feed.finish()
@@ -453,7 +453,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                     let expectedTarget = redirect.expectedTarget
                     let expectedURL = try #require(server.url(redirect.expectedTarget))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let first = try await server.accept()
@@ -489,7 +489,7 @@ struct AsyncHTTPClientTransportRedirectTests {
                     let expectedTargets: [String] = ["/a", "/b", "/c"]
                     let expectedURL = "\(last.absoluteString)#\(redirect.expectedFragment)"
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let first = try await server.accept()

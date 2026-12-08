@@ -36,7 +36,7 @@ struct URLSessionTransportContractTests {
             let expectedURL = url
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: .created, headerFields: [field: "answered"], body: expectedBody)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
 
@@ -57,7 +57,7 @@ struct URLSessionTransportContractTests {
             let expectedBody = Data("problem".utf8)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: status, body: expectedBody)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
 
@@ -73,7 +73,7 @@ struct URLSessionTransportContractTests {
             let expected = Data()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
 
@@ -92,7 +92,7 @@ struct URLSessionTransportContractTests {
             let expectedBody = Data(#"{"name":"Ada"}"#.utf8)
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             _ = try await sut.send(HTTPRequest(method: .post, scheme: "https", authority: "example.com", path: "/users?page=2", headerFields: [field: "sent"]), body: expectedBody)
 
@@ -111,7 +111,7 @@ struct URLSessionTransportContractTests {
             let expected: [Data] = [Data(), Data()]
             let session = URLSession.stubbed(NetworkStub(url, method: .post, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             _ = try await sut.send(HTTPRequest(method: .post, scheme: "https", authority: "example.com", path: "/users"), body: nil)
             _ = try await sut.send(HTTPRequest(method: .post, scheme: "https", authority: "example.com", path: "/users"), body: Data())
@@ -127,7 +127,7 @@ struct URLSessionTransportContractTests {
             let expectedSent: Int = 2
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let request = HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users")
 
             _ = try await sut.send(request, body: nil)
@@ -150,7 +150,7 @@ struct URLSessionTransportContractTests {
                 NetworkStub(location, respond: StubbedResponse(body: expectedBody))
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
 
@@ -173,7 +173,7 @@ struct URLSessionTransportContractTests {
                 NetworkStub(last, respond: StubbedResponse())
             )
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/a"), body: nil)
 
@@ -205,7 +205,7 @@ struct URLSessionTransportContractTests {
             let expectedSent: Int = 1
             let session = URLSession.stubbed(NetworkStub(url, fail: URLError(code)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             func send() async throws {
                 _ = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
@@ -222,7 +222,7 @@ struct URLSessionTransportContractTests {
             let url = #URL("https://example.com/users")
             let session = URLSession.stubbed(NetworkStub(url, respondWithoutHTTP: Data("bytes".utf8)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             func send() async throws {
                 _ = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
@@ -242,7 +242,7 @@ struct URLSessionTransportContractTests {
             let expectedSent: Int = 0
             let session = URLSession.stubbed()
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             func send() async throws {
                 _ = try await sut.send(request, body: nil)
@@ -260,7 +260,7 @@ struct URLSessionTransportContractTests {
             let gate = ResponseGate()
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(), heldBy: gate))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
             let sending = Task { try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil) }
             try await gate.requestReceived()
 
@@ -293,7 +293,7 @@ struct URLSessionTransportContractTests {
                 let expectedFieldValue = String((0 ..< generator.integer(in: 1 ... 16)).map { _ in letters[generator.integer(in: 0 ..< letters.count)] })
                 let expectedBody = Data((0 ..< generator.integer(in: 0 ... 64)).map { _ in UInt8(generator.integer(in: 0 ... 255)) })
                 let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(status: expectedStatus, headerFields: [field: expectedFieldValue], body: expectedBody)))
-                let sut = Container.RESTServiceURLSessionTransport(session)
+                let sut = Container.RESTServiceURLSessionTransport()(session)
 
                 let actual = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users"), body: nil)
 
@@ -320,7 +320,7 @@ struct URLSessionTransportContractTests {
                 let expectedFieldValue = String((0 ..< generator.integer(in: 1 ... 16)).map { _ in letters[generator.integer(in: 0 ..< letters.count)] })
                 let expectedBody = Data((0 ..< generator.integer(in: 0 ... 64)).map { _ in UInt8(generator.integer(in: 0 ... 255)) })
                 let session = URLSession.stubbed(NetworkStub(url, method: expectedMethod, respond: StubbedResponse()))
-                let sut = Container.RESTServiceURLSessionTransport(session)
+                let sut = Container.RESTServiceURLSessionTransport()(session)
 
                 _ = try await sut.send(HTTPRequest(method: expectedMethod, scheme: "https", authority: "example.com", path: "/users", headerFields: [field: expectedFieldValue]), body: expectedBody)
 

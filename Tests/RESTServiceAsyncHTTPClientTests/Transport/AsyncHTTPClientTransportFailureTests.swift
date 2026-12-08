@@ -26,7 +26,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(URL(httpURLWithSocketPath: "\(server.socketPath).missing", uri: "/users"))
                     let expected = TransportFailure.notSent
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     func send() async throws {
                         _ = try await sut.send(HTTPRequest(method: .post, url: url), body: Data("once".utf8))
@@ -49,7 +49,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(URL(httpURLWithSocketPath: "\(server.socketPath).missing", uri: "/users"))
                     let expected = TransportFailure.notSent
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     func send() async throws {
                         _ = try await sut.send(HTTPRequest(method: .post, url: url), body: Data("once".utf8))
@@ -70,7 +70,7 @@ struct AsyncHTTPClientTransportFailureTests {
                 let url = try #require(server.url("/users"))
                 let expected = TransportFailure.notSent
                 Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                 func send() async throws {
                     _ = try await sut.send(HTTPRequest(method: .post, url: url), body: Data("once".utf8))
@@ -93,7 +93,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.connectionLost
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let sending = Task { try await sut.send(HTTPRequest(method: .post, url: url), body: Data("once".utf8)) }
                     let connection = try await server.accept()
                     _ = try await connection.receive()
@@ -117,7 +117,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.connectionLost
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let sending = Task { try await sut.send(HTTPRequest(method: .post, url: url), body: Data("once".utf8)) }
                     let connection = try await server.accept()
                     _ = try await connection.receiveRequest()
@@ -141,7 +141,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.connectionLost
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
                     _ = try await connection.receiveRequest()
@@ -170,7 +170,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.timedOut
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let sending = Task { try await sut.send(HTTPRequest(method: .post, url: url), body: Data("once".utf8)) }
                     let connection = try await server.accept()
 
@@ -195,7 +195,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient, maximumRedirects: 1)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 1)
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let first = try await server.accept()
                     _ = try await first.receiveRequest()
@@ -222,7 +222,7 @@ struct AsyncHTTPClientTransportFailureTests {
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
                     _ = try await connection.receiveRequest()
@@ -245,7 +245,7 @@ struct AsyncHTTPClientTransportFailureTests {
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(URL(httpURLWithSocketPath: "\(server.socketPath).missing", uri: "/users"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
 
                     sending.cancel()

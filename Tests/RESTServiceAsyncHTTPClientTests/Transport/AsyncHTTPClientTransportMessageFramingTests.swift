@@ -39,7 +39,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
                     let response = Data("HTTP/1.1 200 OK\r\n\(lines)Content-Length: 8\r\n\r\nanswered".utf8)
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task {
                         let request = HTTPRequest(method: .get, url: url)
@@ -84,7 +84,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
                     let response = Data("HTTP/1.1 200 OK\r\n\(fieldLines)\r\n\(body)".utf8)
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task {
                         let request = HTTPRequest(method: .get, url: url)
@@ -132,7 +132,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
                     let response = Data("HTTP/1.1 200 OK\r\n\(fieldLines)\r\n\(body)".utf8)
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport()(httpClient, 20)
 
                     let sending = Task {
                         let request = HTTPRequest(method: .get, url: url)

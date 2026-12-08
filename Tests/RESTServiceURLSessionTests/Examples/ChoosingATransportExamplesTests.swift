@@ -56,8 +56,8 @@ struct ChoosingATransportExamplesTests {
             given(expected)
                 .send(.any, body: .any)
                 .willReturn(RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url))
-            Container.RESTServiceURLSessionTransport.register { session in
-                session === weatherSession ? expected : other
+            Container.RESTServiceURLSessionTransport.register {
+                { session in session === weatherSession ? expected : other }
             }
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -81,7 +81,7 @@ struct ChoosingATransportExamplesTests {
             given(transport)
                 .send(.any, body: .any)
                 .willReturn(RESTServiceResponse(data: expected, response: HTTPResponse(status: .ok), url: url))
-            Container.RESTServiceURLSessionTransport.register { _ in transport }
+            Container.RESTServiceURLSessionTransport.register { { _ in transport } }
             Container.weatherSession.useProduction()
             Container.RESTService.useProduction()
             Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }

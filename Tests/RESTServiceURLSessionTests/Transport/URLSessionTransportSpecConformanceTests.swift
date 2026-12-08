@@ -47,7 +47,7 @@ struct URLSessionTransportSpecConformanceTests {
             let expectedValue: String = raw.expected
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse()))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             _ = try await sut.send(HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/users", headerFields: HTTPFields([field])), body: nil)
 
@@ -105,7 +105,7 @@ struct URLSessionTransportSpecConformanceTests {
             let expectedBody = Data("answered".utf8)
             let session = URLSession.stubbed(NetworkStub(url, respondWithRawHeaderFields: ["X-Injected": raw.value], body: expectedBody))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual: (response: HTTPResponse, body: Data)
             if streamed {
@@ -171,7 +171,7 @@ struct URLSessionTransportSpecConformanceTests {
             let expectedValues: [String] = [field.expectedValue]
             let session = URLSession.stubbed(NetworkStub(url, respondWithRawHeaderFields: ["X-Test": field.reported], body: Data("answered".utf8)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual: HTTPResponse
             if streamed {
@@ -205,7 +205,7 @@ struct URLSessionTransportSpecConformanceTests {
             let expectedValues: [String] = [field.expectedValue]
             let session = URLSession.stubbed(NetworkStub(url, respondWithRawHeaderFields: ["X-Test": field.reported], body: Data("answered".utf8)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual: HTTPResponse
             if streamed {
@@ -314,7 +314,7 @@ struct URLSessionTransportSpecConformanceTests {
             let expectedBody = Data("answered".utf8)
             let session = URLSession.stubbed(NetworkStub(url, respond: StubbedResponse(body: expectedBody)))
             Container.RESTServiceURLSessionTransport.useProduction()
-            let sut = Container.RESTServiceURLSessionTransport(session)
+            let sut = Container.RESTServiceURLSessionTransport()(session)
 
             let actual = try await sut.send(HTTPRequest(method: .get, url: url), body: nil)
 
