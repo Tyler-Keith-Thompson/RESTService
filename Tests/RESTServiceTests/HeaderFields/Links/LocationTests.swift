@@ -110,6 +110,19 @@ struct LocationTests {
         #expect(actual.url.absoluteString == expected)
     }
 
+    @Test("A reference with a scheme or an authority has its dot segments removed, as RFC 3986 §5.2.2 removes them from every reference", arguments: [
+        ("http://h/a/../b", "http://h/b"), ("//h/a/./b/../c", "http://h/a/c"), ("https://h/../../x", "https://h/x"),
+        ("http://h/a/.", "http://h/a/"), ("http://h/a/..", "http://h/"), ("//h/a/b/..?q#f", "http://h/a/?q#f"),
+        ("http://h/a/..b/c./.d", "http://h/a/..b/c./.d"), ("http://h//a/../b", "http://h//b"),
+    ])
+    func dotSegmentsRemovedWithSchemeOrAuthority(reference: String, expected: String) throws {
+        let base = #URL("http://a/b/c/d;p?q")
+
+        let actual = try Location(reference, context: base)
+
+        #expect(actual.url.absoluteString == expected)
+    }
+
     @Test("An empty reference is the base URL without its fragment")
     func emptyReferenceIsBaseWithoutFragment() throws {
         let base = #URL("https://example.com/a/b?q=1#top")

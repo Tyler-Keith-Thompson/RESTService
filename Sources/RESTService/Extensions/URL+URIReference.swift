@@ -78,17 +78,71 @@ extension URL {
     // The whole reference, `absoluteString`, so a URL made `relativeTo:` a relative URL of its
     // own keeps that part (`b` relative to `a/` resolves as `a/b`).
     //
-    // A reference with a scheme is returned as it is, and Foundation resolves a `//host`
-    // reference's path as it is written, so neither has its dot segments removed, where RFC 3986
-    // §5.2.2 would remove them (`http://h/a/../b` stays as it is, rather than `http://h/b`). Every
-    // other relative reference resolves exactly as §5.2 says. RFC 3986 §6.2.2.3 names this
-    // shortcut as one deployed implementations take. A resolver of our own was rejected: it would
-    // be a second reading of URLs beside Foundation's, which the URLSession transport sends them with, and dot
-    // segments are meant for relative paths (§6.2.2.3), so a server rarely sends them in one with
-    // a scheme or a host. Write one if a server does.
+    // Foundation removes dot segments only while merging a relative path: it keeps a reference
+    // with a scheme as written, and a `//host` reference's path too. RFC 3986 §5.2.2 removes them
+    // from every reference's path (`http://h/a/../b` is `http://h/b`), and §5.4.2 says parsers
+    // "must remove the dot-segments", so every result with a scheme has its path put through
+    // §5.2.4's remove_dot_segments. A result Foundation merged has none left, so that changes
+    // nothing for it. Foundation's `standardized` was rejected: it is documented only as removing
+    // them "if the URL conforms to RFC 1808", the obsoleted grammar, not as §5.2.4 does them.
+    // Resolving the path as a reference against `scheme://authority/` was rejected too, since a
+    // path that starts with `//` would read as an authority.
     func resolved(against base: URL?) -> URL {
-        guard scheme == nil, let base, let resolved = URL(string: absoluteString, relativeTo: base) else { return self }
-        return resolved.absoluteURL
+        let resolved = if scheme == nil, let base, let merged = URL(string: absoluteString, relativeTo: base) {
+            merged.absoluteURL
+        } else {
+            self
+        }
+        guard resolved.scheme != nil, var components = URLComponents(url: resolved, resolvingAgainstBaseURL: false) else { return resolved }
+        let path = components.percentEncodedPath
+        let removed = path.removingDotSegments
+        guard removed != path else { return resolved }
+        components.percentEncodedPath = removed
+        return components.url ?? resolved
+    }
+}
+
+extension String {
+    /// The path with its complete `.` and `..` segments removed, as RFC 3986 §5.2.4's
+    /// remove_dot_segments does.
+    ///
+    /// - Complexity: O(*n*²) in the worst case, where *n* is the path's length; O(*n*) for paths
+    ///   without dot segments.
+    fileprivate var removingDotSegments: String {
+        guard split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == "." || $0 == ".." }) else { return self }
+        var input = Substring(self)
+        var output = ""
+        while !input.isEmpty {
+            if input.hasPrefix("../") {
+                input = input.dropFirst(3)
+            } else if input.hasPrefix("./") {
+                input = input.dropFirst(2)
+            } else if input.hasPrefix("/./") {
+                input = input.dropFirst(2)
+            } else if input == "/." {
+                input = "/"
+            } else if input.hasPrefix("/../") {
+                input = input.dropFirst(3)
+                output.removeLastSegment()
+            } else if input == "/.." {
+                input = "/"
+                output.removeLastSegment()
+            } else if input == "." || input == ".." {
+                input = ""
+            } else {
+                // The first segment, with its leading `/` if it has one, up to the next `/`.
+                let start = input.hasPrefix("/") ? input.index(after: input.startIndex) : input.startIndex
+                let end = input[start...].firstIndex(of: "/") ?? input.endIndex
+                output += input[..<end]
+                input = input[end...]
+            }
+        }
+        return output
+    }
+
+    /// Removes the last `/` and everything after it, or everything when there is no `/`.
+    private mutating func removeLastSegment() {
+        removeSubrange((lastIndex(of: "/") ?? startIndex)...)
     }
 }
 

@@ -62,7 +62,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 7725 | 0 | 3 | 0 | 0 |
 | RFC 9111 | 19 | 87 | 0 | 0 |
 | RFC 9112 | 24 | 149 | 0 | 1 |
-| RFC 3986 | 84 | 47 | 0 | 2 |
+| RFC 3986 | 86 | 47 | 0 | 0 |
 | RFC 6454 | 18 | 11 | 0 | 0 |
 | RFC 4291 | 6 | 0 | 0 | 0 |
 | RFC 5234 | 10 | 32 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 814 | 955 | 79 | 5 |
+| Total | 816 | 955 | 79 | 3 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -2395,7 +2395,7 @@ where Appendix A collects it.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "Applications may implement relative reference resolution by using some other algorithm, provided that the results match what would be given by this one." | MAY | Deviates | Foundation's `URL(string:relativeTo:)` resolves every relative-path and absolute-path reference as §5.2 does, but `URL+URIReference.swift` returns a reference with a scheme as it is, and Foundation keeps a network-path reference's path as written, so neither has its dot segments removed: `http://h/a/../b` stays as it is where §5.2.2 gives `http://h/b`. This holds for ``Location``, ``WebLinks`` and a request's URL. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them"; `LocationPropertyTests.swift`: "A relative reference without an authority resolves as RFC 3986 §5.2 says". REST-115 |
+| "Applications may implement relative reference resolution by using some other algorithm, provided that the results match what would be given by this one." | MAY | Implemented | Foundation's `URL(string:relativeTo:)` resolves every relative-path and absolute-path reference as §5.2 does. It keeps the path of a reference with a scheme or an authority as written, so `URL+URIReference.swift` then puts every resolved path through §5.2.4's remove_dot_segments: `http://h/a/../b` is `http://h/b`. This holds for ``Location``, ``WebLinks`` and a request's URL. `LocationTests.swift`: "RFC 3986 §5.4.1's normal examples resolve as it gives them", "A reference with a scheme or an authority has its dot segments removed, as RFC 3986 §5.2.2 removes them from every reference"; `LocationPropertyTests.swift`: "A reference, relative or with an authority or a scheme, resolves as RFC 3986 §5.2 says"; `WebLinksTests.swift`: "A target with a scheme or an authority has its dot segments removed, as RFC 3986 §5.2.2 says"; `RESTServiceConfigurationTests.swift`: "A URL with a scheme or two slashes has its dot segments removed before it is sent, as RFC 3986 §5.2.2 says" |
 
 ### §5.2.1 Pre-parse the Base URI
 
@@ -2423,7 +2423,7 @@ where Appendix A collects it.
 |---|---|---|---|
 | "Although the following abnormal examples are unlikely to occur in normal practice, all URI parsers should be capable of resolving them consistently." | SHOULD | Implemented | Each of §5.4.2's examples resolves as it gives it; `http:g` is an `http` URI without a host, which RFC 9110 §4.2.1 has a recipient reject. `LocationTests.swift`: "RFC 3986 §5.4.2's abnormal examples resolve as it gives them"; `LocationTests.swift`: "An http or https reference with an empty host throws MalformedLocation, as RFC 9110 §4.2.1 and §4.2.2 say a recipient must reject it" |
 | "Parsers must be careful in handling cases where there are more ".." segments in a relative-path reference than there are hierarchical levels in the base URI's path." | MUST | Implemented | `LocationTests.swift`: "RFC 3986 §5.4.2's abnormal examples resolve as it gives them"; `RESTServiceConfigurationTests.swift`: "A relative path starting with ../ climbs out of the base URL's directory" |
-| "Similarly, parsers must remove the dot-segments "." and ".." when they are complete components of a path, but not when they are only part of a segment." | MUST | Deviates | A relative-path or absolute-path reference has them removed, as tests pin; a reference with a scheme or an authority keeps them (see §5.2). `LocationTests.swift`: "RFC 3986 §5.4.2's abnormal examples resolve as it gives them". REST-115 |
+| "Similarly, parsers must remove the dot-segments "." and ".." when they are complete components of a path, but not when they are only part of a segment." | MUST | Implemented | Every reference has them removed, relative or with a scheme or an authority (see §5.2), and a segment that only holds dots among other characters (`..b`, `c.`) is kept. `LocationTests.swift`: "RFC 3986 §5.4.2's abnormal examples resolve as it gives them", "A reference with a scheme or an authority has its dot segments removed, as RFC 3986 §5.2.2 removes them from every reference" |
 | "Its use should be avoided but is allowed for backward compatibility." | SHOULD | Not applicable | Binds the authors of references; the client reads such a reference strictly (see §5.2.2). |
 
 ### §6.1 Equivalence

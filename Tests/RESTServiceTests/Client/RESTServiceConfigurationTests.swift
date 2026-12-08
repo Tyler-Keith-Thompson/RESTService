@@ -192,6 +192,28 @@ struct RESTServiceConfigurationTests {
         }
     }
 
+    @Test("A URL with a scheme or two slashes has its dot segments removed before it is sent, as RFC 3986 §5.2.2 says", arguments: [
+        (#URL("https://other.example.com/a/../users"), #URL("https://other.example.com/users")),
+        (#URL("//cdn.example.com/x/./y/../logo.png"), #URL("https://cdn.example.com/x/logo.png")),
+    ])
+    func dotSegmentsRemovedWithSchemeOrAuthority(url: URL, expected: URL) async throws {
+        try await withTestContainer {
+            let baseURL = #URL("https://api.example.com/v1/")
+            let expectedURLs: [String] = [expected.absoluteString]
+            let session = URLSession.stubbed(NetworkStub(expected, respond: StubbedResponse()))
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(baseURL: baseURL, session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual: [String] = session.receivedRequests.map { "\($0.scheme ?? "")://\($0.authority ?? "")\($0.path ?? "")" }
+            #expect(actual == expectedURLs)
+        }
+    }
+
     @Test("A relative URL with no base URL configured throws invalidRequest and sends nothing")
     func relativeURLWithoutBaseThrows() async throws {
         await withTestContainer {

@@ -456,6 +456,16 @@ struct WebLinksTests {
         #expect(actual.links.map(\.target.absoluteString) == expected)
     }
 
+    @Test("A target with a scheme or an authority has its dot segments removed, as RFC 3986 §5.2.2 says")
+    func dotSegmentsRemovedWithSchemeOrAuthority() throws {
+        let base = #URL("http://a/b/c/d;p?q")
+        let expected = ["http://h/b", "http://h/a/c"]
+
+        let actual = try WebLinks("<http://h/a/../b>; rel=next, <//h/a/./b/../c>; rel=last", context: base)
+
+        #expect(actual.links.map(\.target.absoluteString) == expected)
+    }
+
     // MARK: Serialization
 
     @Test("A value serializes with rel, anchor and title quoted, other values quoted only when they must be, and parses back to itself")

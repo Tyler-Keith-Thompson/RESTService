@@ -22,7 +22,12 @@ struct LocationPropertyTests {
     /// Bases with and without a path, query, fragment, userinfo and port.
     static let bases = ["http://a/b/c/d;p?q", "http://a", "https://h/x/", "http://a/b/c/d;p?q#f", "http://u@a:8/b", "https://h/x/y/"]
 
-    @Test("A relative reference without an authority resolves as RFC 3986 §5.2 says", .tags(.randomized))
+    /// What a reference starts with: nothing (a relative reference), an authority, or a scheme
+    /// and an authority. The pieces after one of the latter two start with `/`, so they are the
+    /// path.
+    static let prefixes = ["", "//h", "http://h", "https://x:9"]
+
+    @Test("A reference, relative or with an authority or a scheme, resolves as RFC 3986 §5.2 says", .tags(.randomized))
     func resolvesAsRFC3986Says() async {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
 
@@ -30,10 +35,13 @@ struct LocationPropertyTests {
             var generator = Xoshiro256StarStar(seed: seed)
             let pieces = (0 ..< generator.integer(in: 0 ... 7)).map { _ in generator.integer(in: 0 ..< Self.pieces.count) }
             let baseIndex = generator.integer(in: 0 ..< Self.bases.count)
-            let referenceText = pieces.map { Self.pieces[$0] }.joined()
-            // A `//` reference brings an authority, whose path Foundation keeps as written, and a
-            // fragment can't hold a second `#`.
-            guard !referenceText.hasPrefix("//"), referenceText.count(where: { $0 == "#" }) < 2 else { return }
+            let prefix = Self.prefixes[generator.integer(in: 0 ..< Self.prefixes.count)]
+            let path = pieces.map { Self.pieces[$0] }.joined()
+            let referenceText = prefix.isEmpty ? path : prefix + "/" + path
+            // A relative reference whose pieces start with `//` brings an authority made of the
+            // pieces, which may hold a userinfo an http URL refuses, and a fragment can't hold a
+            // second `#`.
+            guard !(prefix.isEmpty && path.hasPrefix("//")), referenceText.count(where: { $0 == "#" }) < 2 else { return }
             let baseText = Self.bases[baseIndex]
             let base = try #require(URL(string: baseText))
             let expected = Self.resolve(referenceText, against: baseText)
