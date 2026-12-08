@@ -320,6 +320,42 @@ struct WebLinksTests {
         #expect(actual.links.first?.title == "plain")
     }
 
+    @Test("A title* sent as a quoted-string isn't decoded, as RFC 8187 §3.2.2 doesn't allow that notation: title stands, or there is no title")
+    func quotedExtendedTitleIsNotDecoded() throws {
+        let base = #URL("https://example.com/")
+        let expected: [String?] = ["pound", nil]
+
+        let actual = try WebLinks(#"</a>; rel=next; title*="UTF-8''%C2%A3"; title=pound, </b>; rel=next; title*="UTF-8''%C2%A3""#, context: base)
+
+        #expect(actual.links.map(\.title) == expected)
+    }
+
+    @Test("A title* sent as a quoted-string is sent back quoted, and differs from the same value sent as a token")
+    func quotedExtendedTitleRoundTrips() throws {
+        let base = #URL("https://example.com/")
+        let quoted = try WebLinks(#"</a>; rel=next; title*="UTF-8''%C2%A3""#, context: base)
+        let token = try WebLinks(#"</a>; rel=next; title*=UTF-8''%C2%A3"#, context: base)
+        let expected = #"</a>; rel="next"; title*="UTF-8''%C2%A3""#
+
+        let actual = quoted.fieldValue
+
+        #expect(actual == expected)
+        #expect(try WebLinks(actual, context: base) == quoted)
+        #expect(quoted != token)
+    }
+
+    @Test("A name* attribute with no value, or an empty quoted one, reads and is sent back the same way")
+    func emptyExtendedValueRoundTrips() throws {
+        let base = #URL("https://example.com/")
+        let sut = try WebLinks(#"</a>; rel=next; title*"#, context: base)
+        let expected = #"</a>; rel="next"; title*="""#
+
+        let actual = sut.fieldValue
+
+        #expect(actual == expected)
+        #expect(try WebLinks(actual, context: base) == sut)
+    }
+
     @Test("A link with neither title nor title* has no title")
     func noTitle() throws {
         let base = #URL("https://example.com/")
@@ -462,6 +498,16 @@ struct WebLinksTests {
         let expected = ["http://h/b", "http://h/a/c"]
 
         let actual = try WebLinks("<http://h/a/../b>; rel=next, <//h/a/./b/../c>; rel=last", context: base)
+
+        #expect(actual.links.map(\.target.absoluteString) == expected)
+    }
+
+    @Test("A target with a scheme and no authority has its dot segments removed too, so x:. is x:, an empty port stays, and a path left starting with // keeps /. in front (RFC 3986 §5.2.2, §3.3)")
+    func dotSegmentsRemovedWithoutAuthority() throws {
+        let base = #URL("https://e.com/a/b?q")
+        let expected = ["x:", "x:/b", "https://h:/b", "x:/.//h"]
+
+        let actual = try WebLinks("<x:.>; rel=prev, <x:/a/../b>; rel=next, <//h:/a/../b>; rel=last, <x:/a/..//h>; rel=first", context: base)
 
         #expect(actual.links.map(\.target.absoluteString) == expected)
     }

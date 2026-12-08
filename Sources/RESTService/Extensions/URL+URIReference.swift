@@ -93,12 +93,22 @@ extension URL {
         } else {
             self
         }
-        guard resolved.scheme != nil, var components = URLComponents(url: resolved, resolvingAgainstBaseURL: false) else { return resolved }
-        let path = components.percentEncodedPath
-        let removed = path.removingDotSegments
+        // The path is spliced into the URL's own text rather than set on URLComponents, whose
+        // rebuilt URL would drop what normalization alone removes, such as an empty port
+        // (`//h:/a`), which resolution keeps.
+        let text = resolved.absoluteString
+        guard resolved.scheme != nil, let components = URLComponents(string: text), components.string == text,
+              let range = components.rangeOfPath else { return resolved }
+        let path = text[range]
+        var removed = String(path).removingDotSegments
+        // Without an authority, a path starting with `//` would read back as one (`https:/.//h`
+        // would become `https://h`), which RFC 3986 §3.3 rules out, so `/.` stays in front of
+        // it, as the WHATWG URL standard does.
+        if components.percentEncodedHost == nil, removed.hasPrefix("//") {
+            removed = "/." + removed
+        }
         guard removed != path else { return resolved }
-        components.percentEncodedPath = removed
-        return components.url ?? resolved
+        return URL(string: text.replacingCharacters(in: range, with: removed)) ?? resolved
     }
 }
 

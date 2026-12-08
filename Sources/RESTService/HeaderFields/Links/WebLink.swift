@@ -53,16 +53,18 @@ public struct WebLink: Hashable, Sendable {
     /// RFC 8288 §3.4.2 has an application treat `name` and `name*` as one attribute and use
     /// `name*`, and lets it fall back to `name` when decoding fails. A `name*` decodes when its
     /// character encoding is `UTF-8` in any case, its language tag holds only letters, digits and
-    /// `-`, and its value is attr-char and percent-encoded octets that are UTF-8. The language is
-    /// not returned. A `name` that itself ends in `*` gives that attribute's value as it was
-    /// written, still encoded.
+    /// `-`, and its value is attr-char and percent-encoded octets that are UTF-8, sent as a token:
+    /// RFC 8187 §3.2.2 doesn't allow a quoted-string there, so one sent quoted never decodes.
+    /// The language is not returned. A `name` that itself ends in `*` gives that attribute's
+    /// value as it was written, still encoded.
     ///
     /// - Parameter name: The attribute's name.
     /// - Complexity: O(*n*), where *n* is the length of the target attributes.
     public subscript(targetAttribute name: String) -> String? {
         let name = name.asciiLowercased
         guard !name.hasSuffix("*") else { return value(named: name) }
-        return value(named: name + "*").flatMap(\.decodedExtendedValue) ?? value(named: name)
+        let extended = targetAttributes.first { $0.name.asciiLowercased == name + "*" }
+        return extended.flatMap { $0.isQuotedExtendedValue ? nil : $0.value.decodedExtendedValue } ?? value(named: name)
     }
 
     /// The link's title: the `title*` attribute decoded (RFC 8187 §3.2), or the `title` attribute

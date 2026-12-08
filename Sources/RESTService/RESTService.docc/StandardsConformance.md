@@ -70,7 +70,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 7617 | 12 | 7 | 0 | 0 |
 | RFC 6750 | 9 | 45 | 4 | 0 |
 | RFC 7616 | 2 | 25 | 0 | 0 |
-| RFC 8187 | 14 | 1 | 1 | 1 |
+| RFC 8187 | 15 | 1 | 1 | 0 |
 | RFC 4648 | 9 | 2 | 0 | 0 |
 | RFC 5646 | 1 | 3 | 17 | 0 |
 | RFC 6838 | 13 | 60 | 0 | 0 |
@@ -83,7 +83,7 @@ with the Missing (untested) rows counted as Missing:
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 816 | 955 | 79 | 3 |
+| Total | 817 | 955 | 79 | 2 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -3013,7 +3013,7 @@ kind Rule quote what a recipient follows.
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| "For backwards compatibility with RFC 2231, the encoding defined by this specification deviates from common parameter syntax in that the quoted-string notation is not allowed." | Rule | Deviates | A `title*` sent as a quoted-string is unquoted and then decoded, as RFC 8288 Appendix B.3's non-normative algorithm does; no test pins it. `HeaderFields/Links/WebLinks.swift`. REST-123 |
+| "For backwards compatibility with RFC 2231, the encoding defined by this specification deviates from common parameter syntax in that the quoted-string notation is not allowed." | Rule | Implemented | A `name*` target attribute sent as a quoted-string is kept as written and never decoded, so ``WebLink/title`` and ``WebLink/subscript(targetAttribute:)`` give the plain attribute, or `nil` without one; RFC 8288 Appendix B.3's algorithm, which unquotes first, is non-normative. It is sent back quoted. `WebLinksTests.swift`: "A title* sent as a quoted-string isn't decoded, as RFC 8187 §3.2.2 doesn't allow that notation: title stands, or there is no title", "A title* sent as a quoted-string is sent back quoted, and differs from the same value sent as a token" |
 
 ### §3.2.3 Examples
 

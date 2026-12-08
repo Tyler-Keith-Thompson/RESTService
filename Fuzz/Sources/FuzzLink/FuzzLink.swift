@@ -404,8 +404,8 @@ enum Reference {
     /// The URL `reference` resolves to against `base` as text, by RFC 3986 §5.2.2 to §5.3, or
     /// `nil` when `reference` is not a URI-reference.
     ///
-    /// A reference with a scheme is kept as written, and one with an authority takes the base's
-    /// scheme and keeps the rest as written, as the library documents of Foundation's resolution.
+    /// RFC 3986 §5.2.2 transliterated: a reference with a scheme, or with an authority, keeps
+    /// its parts but has its path's dot segments removed, the latter taking the base's scheme.
     /// One whose authority has a userinfo is `nil` when the URL is `http` or `https`, as RFC 9110
     /// §4.2.4 makes that an error, and so is an `http` or `https` URL with an empty host
     /// (§4.2.1, §4.2.2).
@@ -428,12 +428,15 @@ enum Reference {
             let authority = r.scheme != nil || r.authority != nil ? r.authority : b.authority
             guard let authority, !host(of: authority).isEmpty else { return nil }
         }
-        if r.scheme != nil { return reference }
-        if r.authority != nil { return (b.scheme ?? "") + ":" + reference }
         var t = Components(path: "")
         t.scheme = b.scheme
         t.authority = b.authority
-        if r.path.isEmpty {
+        if r.scheme != nil || r.authority != nil {
+            t.scheme = r.scheme ?? b.scheme
+            t.authority = r.authority
+            t.path = removeDotSegments(r.path)
+            t.query = r.query
+        } else if r.path.isEmpty {
             t.path = b.path
             t.query = r.query ?? b.query
         } else {
@@ -447,6 +450,9 @@ enum Reference {
             }
             t.query = r.query
         }
+        // A path starting with `//` without an authority would read as one (RFC 3986 §3.3), so
+        // `/.` stays in front of it.
+        if t.authority == nil, t.path.hasPrefix("//") { t.path = "/." + t.path }
         t.fragment = r.fragment
         var result = ""
         if let scheme = t.scheme { result += scheme + ":" }

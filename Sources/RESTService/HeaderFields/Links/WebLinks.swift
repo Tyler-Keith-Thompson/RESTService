@@ -140,10 +140,11 @@ extension WebLinks {
 
 extension WebLinks {
     /// A link-value as the grammar reads it: the reference between `<` and `>`, and each
-    /// link-param's name and value, a missing value read as the empty string.
+    /// link-param's name, its value, a missing value read as the empty string, and whether the
+    /// value was sent as a quoted-string.
     fileprivate struct LinkValue {
         let targetReference: String
-        let parameters: [(name: String, value: String)]
+        let parameters: [(name: String, value: (text: String, isQuoted: Bool))]
     }
 
     /// Reads `#link-value` in the recipient's list form (RFC 9110 §5.6.1.2), with OWS around it.
@@ -154,10 +155,10 @@ extension WebLinks {
         // Link = #link-value, link-value = "<" URI-Reference ">" *( OWS ";" OWS link-param )
         // (RFC 8288 §3).
         CommaSeparatedList {
-            Parse { (targetReference: Substring.UTF8View, parameters: [(String, String)]) in
+            Parse { (targetReference: Substring.UTF8View, parameters: [(String, (String, Bool))]) in
                 // The bytes came from a String and only an ASCII byte ends them, so they are
                 // still UTF-8.
-                LinkValue(targetReference: String(decoding: targetReference, as: UTF8.self), parameters: parameters)
+                LinkValue(targetReference: String(decoding: targetReference, as: UTF8.self), parameters: parameters.map { (name: $0.0, value: (text: $0.1.0, isQuoted: $0.1.1)) })
             } with: {
                 "<".utf8
                 // The reference runs to the first `>`; its own grammar is checked when it
@@ -176,12 +177,14 @@ extension WebLinks {
                         OptionalWhitespace()
                         // A quoted-string starts with `"`, which no token holds, so at most one
                         // alternative reads past the first byte.
+                        // Which form was sent is kept: RFC 8187 §3.2.2 allows an ext-value only as a
+                        // token.
                         OneOf {
-                            QuotedString()
-                            Token()
+                            QuotedString().map { ($0, true) }
+                            Token().map { ($0, false) }
                         }
                     }
-                    .map { $0 ?? "" }
+                    .map { $0 ?? ("", false) }
                 }
             }
         }
@@ -199,7 +202,7 @@ extension WebLink {
         var anchorReference: String?
         var anchor: URL?
         var targetAttributes: [WebLink.TargetAttribute] = []
-        for (name, value) in linkValue.parameters {
+        for (name, (value, isQuoted)) in linkValue.parameters {
             switch name.asciiLowercased {
             case "rel":
                 guard relationTypes == nil else { continue }
@@ -211,9 +214,9 @@ extension WebLink {
                 anchor = resolved
             case let singleton where WebLink.TargetAttribute.singletonNames.contains(singleton):
                 guard !targetAttributes.contains(where: { $0.name.asciiLowercased == singleton }) else { continue }
-                targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value))
+                targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value, isQuoted: isQuoted))
             default:
-                targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value))
+                targetAttributes.append(WebLink.TargetAttribute(uncheckedName: name, value: value, isQuoted: isQuoted))
             }
         }
         guard let relationTypes else { throw MalformedWebLink() }
