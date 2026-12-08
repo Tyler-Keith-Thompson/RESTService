@@ -246,7 +246,7 @@ struct RESTServiceBackgroundSessionUploadTests {
             defer { try? FileManager.default.removeItem(at: directory) }
             let file = directory.appendingPathComponent("recording.bin")
             try Data("recording".utf8).write(to: file)
-            let expected = RESTServiceError.transportFailed(.timedOut, request: HTTPRequest(method: .post, url: url))
+            let expected = RESTServiceError.transportFailed(.timedOut, request: HTTPRequest(method: .post, url: url, headerFields: [.userAgent: "RESTService"]))
             let stubs = [NetworkStub(url, method: .post, fail: URLError(.timedOut))]
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()

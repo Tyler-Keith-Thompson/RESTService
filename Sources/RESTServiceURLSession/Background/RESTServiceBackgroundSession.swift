@@ -24,6 +24,10 @@ import RESTService
 /// gone, because the app was terminated while the system carried it out, arrives instead through
 /// ``completedTransfers`` once the app makes the session again.
 ///
+/// Each transfer's request carries the configuration's ``BackgroundSessionConfiguration/userAgent``,
+/// `User-Agent: RESTService` by default, as the client's requests do, unless the request modifier
+/// replaces or removes it. With none, the system sends the session's own `User-Agent`.
+///
 /// To mock the session, stub each requirement a consumer uses with a `MockRESTServiceBackgroundSession`.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTServiceBackgroundSession: Sendable {
@@ -45,8 +49,10 @@ public protocol RESTServiceBackgroundSession: Sendable {
     ///   - method: The request's method.
     ///   - fileURL: The file to send. A transfer that finishes after a relaunch is told apart by it.
     ///   - requestModifier: Runs on every execution, before the request is handed to the system,
-    ///     given the request built from `url` and `method`, with no header fields. The method,
-    ///     target and header fields it returns are the ones sent.
+    ///     given the request built from `url` and `method`, whose only header field is the
+    ///     configuration's ``BackgroundSessionConfiguration/userAgent``, if it has one. The
+    ///     method, target and header fields it returns are the ones sent, so a `User-Agent` it sets
+    ///     replaces the configuration's, and one it removes isn't sent.
     /// - Returns: Work that hands the upload to the system each time it is executed, until it is
     ///   cancelled, waits for it to finish, and gives a ``/RESTService/RESTServiceResponse``. It
     ///   throws:

@@ -30,6 +30,38 @@ struct BackgroundSessionConfigurationTests {
         #expect(sut.sessionConfiguration === configuration)
     }
 
+    @Test("A configuration's userAgent is the library's by default, and the one it was made with otherwise")
+    func userAgentDefaultsToLibrarys() throws {
+        let configuration = URLSessionConfiguration.background(withIdentifier: "com.example.uploads")
+        let userAgent = try UserAgent(Product(name: "Recorder", version: "3.1"))
+        let expectedDefault: UserAgent? = .restService
+        let expectedGiven: UserAgent? = userAgent
+        let expectedNone: UserAgent? = nil
+
+        let actualDefault = try BackgroundSessionConfiguration(configuration).userAgent
+        let actualGiven = try BackgroundSessionConfiguration(configuration, userAgent: userAgent).userAgent
+        let actualNone = try BackgroundSessionConfiguration(configuration, userAgent: nil).userAgent
+
+        #expect(actualDefault == expectedDefault)
+        #expect(actualGiven == expectedGiven)
+        #expect(actualNone == expectedNone)
+    }
+
+    @Test("Configurations with one identifier are equal, and hash alike, whatever their userAgent")
+    func equalWhateverUserAgent() throws {
+        let configuration = URLSessionConfiguration.background(withIdentifier: "com.example.uploads")
+        let userAgent = try UserAgent(Product(name: "Recorder", version: "3.1"))
+
+        let sut = try BackgroundSessionConfiguration(configuration)
+        let given = try BackgroundSessionConfiguration(configuration, userAgent: userAgent)
+        let none = try BackgroundSessionConfiguration(configuration, userAgent: nil)
+
+        #expect(sut == given)
+        #expect(sut == none)
+        #expect(sut.hashValue == given.hashValue)
+        #expect(sut.hashValue == none.hashValue)
+    }
+
     @Test("Configurations are equal, and hash alike, exactly when their identifiers are, whatever else they set")
     func equalByIdentifier() throws {
         let cellular = URLSessionConfiguration.background(withIdentifier: "com.example.uploads")

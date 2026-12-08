@@ -40,7 +40,7 @@ extension Container {
 }
 ```
 
-`BackgroundSessionConfiguration.init(_:)` throws `NotBackgroundConfiguration` for a
+`BackgroundSessionConfiguration.init(_:userAgent:)` throws `NotBackgroundConfiguration` for a
 configuration with no identifier, such as `.default` or `.ephemeral`.
 
 Resolve the session when the app launches, so it exists to receive the transfers an earlier
@@ -66,7 +66,11 @@ func upload(recording file: URL) async throws -> RESTServiceResponse {
 ```
 
 A background session has no base URL or default header fields, so each request takes an absolute
-URL, and the request modifier adds every field. The system follows redirects itself, without
+URL, and the request modifier adds every field but one. Each request starts with the configuration's
+`User-Agent`, `RESTService` by default, as the client's do. Pass another as
+`BackgroundSessionConfiguration.init(_:userAgent:)`'s `userAgent`, or `nil` to add none, which
+leaves the system to send the session's own. A `User-Agent` the modifier sets replaces the
+configuration's. The system follows redirects itself, without
 asking the app, so a redirect to another origin keeps the request's header fields, which the
 client's transports remove.
 

@@ -357,7 +357,7 @@ struct RESTServiceBackgroundSessionDownloadTests {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }
             let destination = directory.appendingPathComponent("export.csv")
-            let expected = RESTServiceError.transportFailed(.notSent, request: HTTPRequest(method: .get, url: url))
+            let expected = RESTServiceError.transportFailed(.notSent, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
             let stubs = [NetworkStub(url, fail: URLError(.cannotConnectToHost))]
             let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
             Container.RESTServiceBackgroundSession.useProduction()

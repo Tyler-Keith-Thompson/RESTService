@@ -1,5 +1,6 @@
 #if canImport(Darwin)
 import Foundation
+import RESTService
 
 // A value of its own rather than the URLSessionConfiguration itself as the factory's parameter: the
 // factory keeps one session per parameter, and two URLSessionConfiguration objects made for the same
@@ -15,8 +16,11 @@ import Foundation
 /// let session = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(configuration))
 /// ```
 ///
-/// Two values with the same identifier are equal, whatever else their configurations set, as a
-/// process may have only one session for an identifier. So the first value resolved for an
+/// Each upload and download the session starts carries ``userAgent``, `User-Agent: RESTService` by
+/// default, as the client's requests do.
+///
+/// Two values with the same identifier are equal, whatever else they or their configurations set,
+/// their ``userAgent`` included, as a process may have only one session for an identifier. So the first value resolved for an
 /// identifier in a container makes its session, and later ones resolved in the same container
 /// reach that session. Resolve the session in one container, such as `Container.default`.
 public struct BackgroundSessionConfiguration: Hashable, Sendable {
@@ -24,17 +28,43 @@ public struct BackgroundSessionConfiguration: Hashable, Sendable {
     public let identifier: String
     /// The configuration the session is made from.
     public let sessionConfiguration: URLSessionConfiguration
-
-    /// The configuration of a background session made from `sessionConfiguration`.
+    // A `let`, as the configuration's other properties are, rather than RESTServiceConfiguration's
+    // `var`: the value is the factory's key, and the first one resolved for an identifier makes the
+    // session, so a User-Agent changed afterwards would reach no session.
+    /// The `User-Agent` each transfer's request starts with, or `nil` for none.
     ///
-    /// - Parameter sessionConfiguration: A configuration from
-    ///   `URLSessionConfiguration.background(withIdentifier:)`.
+    /// RFC 9110 §10.1.5 says "A user agent SHOULD send a User-Agent header field in each request
+    /// unless specifically configured not to do so." So every upload and download starts with this
+    /// value, whatever its origin and method.
+    ///
+    /// The request modifier receives it in the `HTTPRequest`, so a `User-Agent` it sets replaces
+    /// this one, and one it removes isn't sent.
+    ///
+    /// With `nil`, the session adds no `User-Agent`, so a request carries one only if the request
+    /// modifier sets it. The system adds its own to a request without one, and an app can't stop
+    /// it, so `nil` sends the session's `User-Agent`: the one in ``sessionConfiguration``'s
+    /// `httpAdditionalHeaders`, or else the system's. A `User-Agent` on the request, this one
+    /// included, replaces the session's.
+    public let userAgent: UserAgent?
+
+    /// The configuration of a background session made from `sessionConfiguration`, whose transfers
+    /// carry `userAgent`.
+    ///
+    /// - Parameters:
+    ///   - sessionConfiguration: A configuration from
+    ///     `URLSessionConfiguration.background(withIdentifier:)`.
+    ///   - userAgent: The `User-Agent` each transfer's request starts with;
+    ///     ``/RESTService/UserAgent/restService`` by default, or `nil` for none.
     /// - Throws: ``NotBackgroundConfiguration`` when `sessionConfiguration` has no identifier, as
     ///   one that isn't a background configuration has none.
-    public init(_ sessionConfiguration: URLSessionConfiguration) throws(NotBackgroundConfiguration) {
+    public init(
+        _ sessionConfiguration: URLSessionConfiguration,
+        userAgent: UserAgent? = .restService
+    ) throws(NotBackgroundConfiguration) {
         guard let identifier = sessionConfiguration.identifier else { throw NotBackgroundConfiguration() }
         self.identifier = identifier
         self.sessionConfiguration = sessionConfiguration
+        self.userAgent = userAgent
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
