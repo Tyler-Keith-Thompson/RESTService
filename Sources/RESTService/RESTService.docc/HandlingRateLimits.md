@@ -119,6 +119,24 @@ the operator waits for its `Retry-After`, or for the fallback's backoff when it 
 says an `Age` field means the origin server didn't generate or validate the response for this
 request.
 
+### Pacing requests before they're refused
+
+`respondToRateLimiting` waits only after a request is refused. To wait before sending, apply
+``Afluent/AsynchronousUnitOfWork/pacingToRateLimit()``. After a response whose `RateLimit` field
+reports a policy with no quota left, such as `"default";a=0;w=30`, the next paced request to the
+same origin waits that window, 30 seconds here, on ``DependencyInjection/Container/RESTServiceClock``
+before it is sent. Every response is read, error statuses included, and the same rules apply: the
+longest window wins, and a malformed field, a response from a cache and a response with a
+`Retry-After` that parses ask for no wait. A later response that reports quota left under the
+policy ends its wait.
+
+Pacing is opt-in, and only requests sent by work the operator is applied to wait. What earlier
+responses reported is kept by origin and policy in
+``DependencyInjection/Container/RESTServiceRateLimitPacer``, which is cached, so every paced
+request in a container shares it. Applied outside `respondToRateLimiting`, it paces the retries
+too, without adding a second wait. A test that applies it inside `withTestContainer` opts into the
+record with `Container.RESTServiceRateLimitPacer.useProduction()`.
+
 ### The fallback strategy
 
 When neither a `Retry-After` nor a `RateLimit` field gives a wait, the operator waits the next

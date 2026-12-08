@@ -213,6 +213,9 @@ draft-ietf-httpapi-ratelimit-headers-12. <doc:HandlingRateLimits> reads those fi
 out with
 ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``,
 `Retry-After` first, and tests the waits on a test clock.
+``Afluent/AsynchronousUnitOfWork/pacingToRateLimit()`` waits before a request is sent instead:
+once a response from an origin reports a policy with no quota left, the next paced request to that
+origin waits for the policy's effective window.
 
 ### Typed header fields
 
@@ -696,6 +699,7 @@ Container.RESTServiceLogger.register {
 ### Operators
 
 - ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
+- ``Afluent/AsynchronousUnitOfWork/pacingToRateLimit()``
 - ``Afluent/AsynchronousUnitOfWork/retryTransportFailures(retries:backoff:retryingNonIdempotentMethods:)``
 
 ### Pagination
@@ -770,6 +774,7 @@ Container.RESTServiceLogger.register {
 - ``QuotaPolicy/Identifier``
 - ``QuotaPolicy/QuotaUnit``
 - ``MalformedRateLimit``
+- ``RateLimitPacer``
 
 ### Conditional requests
 
@@ -813,3 +818,4 @@ Container.RESTServiceLogger.register {
 - ``RESTServiceConfiguration``
 - ``DependencyInjection/Container/RESTServiceClock``
 - ``DependencyInjection/Container/RESTServiceLogger``
+- ``DependencyInjection/Container/RESTServiceRateLimitPacer``

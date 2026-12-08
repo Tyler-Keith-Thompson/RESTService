@@ -7,7 +7,7 @@ import Foundation
 ///
 /// So `https://api.example.com:443` and `HTTPS://API.example.com` have the origin of
 /// `https://api.example.com`, while another scheme, host or port is another origin.
-package struct Origin: Equatable {
+package struct Origin: Hashable, Sendable {
     /// The URL's scheme, lowercased; `nil` for none.
     package var scheme: String?
     /// The URL's host, lowercased; `nil` for none.

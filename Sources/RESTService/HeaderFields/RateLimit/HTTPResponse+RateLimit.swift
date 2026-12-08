@@ -47,14 +47,21 @@ extension HTTPResponse {
     /// absent or malformed, or the response came from a cache.
     var rateLimitDelay: Duration? {
         guard !isServedFromCache, let rateLimit = try? rateLimit() else { return nil }
-        return rateLimit.serviceLimits
-            .filter { $0.availableQuota == 0 }
-            .compactMap(\.effectiveWindow)
-            .max()
-            // The same bound as `RetryAfter.delay(after:)`, RFC 9111 §1.2.2's on delta-seconds,
-            // which the effective window is "compatible with" (§3.1.2), so every wait fits the
-            // clocks a client sleeps on.
-            .map { min($0, .seconds(UInt64.maximumDeltaSeconds)) }
+        return rateLimit.serviceLimits.compactMap(\.spentWindow).max()
+    }
+}
+
+extension ServiceLimit {
+    // Internal, for the operators that wait as a server asks: `respondToRateLimiting` and
+    // `pacingToRateLimit` read a spent policy's wait the same way.
+    /// How long the policy's quota stays spent: its effective window, at most 2^31 seconds, when
+    /// it has no available quota; `nil` when it has some, or has none and no window.
+    var spentWindow: Duration? {
+        guard availableQuota == 0 else { return nil }
+        // The same bound as `RetryAfter.delay(after:)`, RFC 9111 §1.2.2's on delta-seconds, which
+        // the effective window is "compatible with" (§3.1.2), so every wait fits the clocks a
+        // client sleeps on.
+        return effectiveWindow.map { min($0, .seconds(UInt64.maximumDeltaSeconds)) }
     }
 }
 
@@ -72,7 +79,7 @@ extension HTTPResponse {
     // fallback's backoff is the cautious wait when its value can't be read.
     /// Whether the response came from a cache: it has an `Age` field (RFC 9111 §5.1) whose first
     /// member is greater than 0 or doesn't read as delta-seconds.
-    private var isServedFromCache: Bool {
+    var isServedFromCache: Bool {
         guard let fieldValue = headerFields[.age] else { return false }
         guard let age = try? AgeFirstMember().parse(fieldValue) else { return true }
         return age > 0

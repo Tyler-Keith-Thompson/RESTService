@@ -24,8 +24,7 @@ struct _RESTService: RESTService {
         body: Data?,
         requestModifier: @escaping RequestModifier
     ) -> any AsynchronousUnitOfWork<RESTServiceResponse> {
-        let transport = configuration.transport
-        return exchange(url, method: method, carryingContent: body?.isEmpty == false, requestModifier: requestModifier) { request in
+        exchange(url, method: method, carryingContent: body?.isEmpty == false, requestModifier: requestModifier) { request, transport in
             try await transport.send(request, body: body).answering(request)
         }
     }
@@ -37,7 +36,6 @@ struct _RESTService: RESTService {
         requestModifier: @escaping RequestModifier,
         consumingResponse: @escaping @Sendable (RESTServiceStreamedResponse) async throws -> Output
     ) -> any AsynchronousUnitOfWork<Output> {
-        let transport = configuration.transport
         // Made once per call, outside the work, so it outlives each execution: the work may be
         // executed again (a retry, a second `execute()`), and a single-pass body that an earlier
         // execution's transport read has nothing left to send.
@@ -45,7 +43,7 @@ struct _RESTService: RESTService {
         // Content is the body's octets (RFC 9110 §6.4), so only a length known to be zero is
         // known to be none; any other body may carry some.
         let carriesContent = body.map { $0.length != .known(0) } ?? false
-        return exchange(url, method: method, carryingContent: carriesContent, requestModifier: requestModifier) { request in
+        return exchange(url, method: method, carryingContent: carriesContent, requestModifier: requestModifier) { request, transport in
             // Read here, in the execution, and carried by the bodies from here on: a transport may
             // read the request's body in a task of its own, which a task-local doesn't reach.
             // The response's body reports only once it is the consumer's, so an error status's
@@ -60,16 +58,18 @@ struct _RESTService: RESTService {
     // The steps both spellings share, so a streamed request is built, checked, sent and logged as
     // a buffered one is: the URL resolved against the base, the default fields for its origin, the
     // modifier, the checks RFC 9110 sets for every transport, the transport failure stated with
-    // the request it failed, and the records each attempt logs. `send` is what differs: it sends
-    // the request it is handed and gives the work's output.
+    // the request it failed, the pacing `pacingToRateLimit()` asks for, and the records each
+    // attempt logs. `send` is what differs: it sends the request it is handed through the transport
+    // it is handed and gives the work's output.
     private func exchange<Output: Sendable>(
         _ url: URL,
         method: HTTPRequest.Method,
         carryingContent carriesContent: Bool,
         requestModifier: @escaping RequestModifier,
-        sending send: @escaping @Sendable (HTTPRequest) async throws -> Output
+        sending send: @escaping @Sendable (HTTPRequest, any RESTServiceTransport) async throws -> Output
     ) -> any AsynchronousUnitOfWork<Output> {
         let logger = self.logger
+        let transport = configuration.transport
         // Resolved once, here, rather than in the work: it depends on the URL and the
         // configuration alone, so every execution gets the same target, and the log names the
         // host the request goes to. Whether it can be sent is still checked in the work.
@@ -107,7 +107,8 @@ struct _RESTService: RESTService {
         }
             .tryMap { request in try request.checkedForSending(carryingContent: carriesContent) }
             .flatMap { request in
-                DeferredTask { try await send(request) }
+                // Paced when the work runs inside `pacingToRateLimit()`, read here, as it is sent.
+                DeferredTask { try await send(request, transport.pacedToRateLimit) }
                     .handleEvents(receiveOperation: { logger.debug("Handing request to transport", metadata: request.logMetadata) })
                     .mapError { error in (error as? TransportFailure).map { RESTServiceError.transportFailed($0, request: request) } ?? error }
             }
