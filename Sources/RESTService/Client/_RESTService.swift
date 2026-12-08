@@ -229,6 +229,7 @@ extension HTTPRequest {
         // "MUST send only the host and port".
         guard method != .connect else { throw .invalidRequest }
         try checkContent(carryingContent: carriesContent)
+        try checkBearerTransportSecurity()
         return self
     }
 

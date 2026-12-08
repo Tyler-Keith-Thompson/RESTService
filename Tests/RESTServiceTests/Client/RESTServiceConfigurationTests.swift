@@ -561,7 +561,7 @@ struct RESTServiceConfigurationTests {
     func noBaseSendsDefaultsEverywhere() async throws {
         try await withTestContainer {
             let firstURL = #URL("https://api.example.com/users")
-            let secondURL = #URL("http://other.example.org:8080/users")
+            let secondURL = #URL("https://other.example.org:8080/users")
             let expectedAuthorization: [String?] = ["Bearer secret", "Bearer secret"]
             let session = URLSession.stubbed(
                 NetworkStub(firstURL, respond: StubbedResponse()),

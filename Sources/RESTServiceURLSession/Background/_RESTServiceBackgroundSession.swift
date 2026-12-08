@@ -93,6 +93,7 @@ extension URLRequest {
         // An upload's file is its content, so a TRACE throws, and an OPTIONS needs a valid
         // Content-Type (RFC 9110 §9.3.7, §9.3.8).
         try request.checkContent(carryingContent: carriesContent)
+        try request.checkBearerTransportSecurity()
         try self.init(sending: request, body: nil)
     }
 }

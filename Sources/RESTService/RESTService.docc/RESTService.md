@@ -470,6 +470,9 @@ authentication scheme, then a token68 or a list of ``AuthenticationParameter``s.
 UTF-8 and base64, with a colon in the user-id an error. ``Credentials/userPass`` decodes them
 again. Credentials print as their scheme alone, as in `Bearer <redacted>`, so a value that reaches
 a log doesn't leak its token or password, and the client never logs header fields.
+A request carrying `Bearer` credentials in either authorization field goes only to an `https` URL,
+a loopback host or a Unix domain socket, as RFC 6750 §5.3 has a client use transport security;
+to any other `http` URL it throws ``RESTServiceError/invalidRequest`` and sends nothing.
 
 ``WWWAuthenticate`` is the `WWW-Authenticate` field of §11.6.1: the ``Challenge``s a server
 accepts, in order. A 401 Unauthorized throws ``HTTPClientError/unauthorized`` carrying the

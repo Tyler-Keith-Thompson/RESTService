@@ -441,6 +441,45 @@ struct RESTServiceBackgroundSessionUploadTests {
         }
     }
 
+    @Test("A modifier that adds bearer credentials to an upload to an http URL throws invalidRequest and sends nothing (RFC 6750 §5.3)")
+    func bearerOverHTTPThrows() async throws {
+        try await withTestContainer {
+            let url = #URL("http://example.com/uploads")
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("recording.bin")
+            try Data("recording".utf8).write(to: file)
+            let expected = RESTServiceError.invalidRequest
+            let expectedRequests: [HTTPRequest] = []
+            let (sessions, making) = AsyncStream.makeStream(of: URLSession.self)
+            Container.RESTServiceBackgroundSession.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceBackgroundURLSession.register {
+                { _, delegate in
+                    let session = URLSession.stubbed([], delegate: delegate)
+                    making.yield(session)
+                    return session
+                }
+            }
+            let sut = Container.RESTServiceBackgroundSession(try BackgroundSessionConfiguration(.background(withIdentifier: UUID().uuidString)))
+            var made = sessions.makeAsyncIterator()
+            let session = try #require(await made.next())
+            defer { session.finishTasksAndInvalidate() }
+
+            let actual = await #expect(throws: RESTServiceError.self) {
+                try await sut.upload(url, method: .post, fromFile: file) { request in
+                    var request = request
+                    request.headerFields[.authorization] = "Bearer mF_9.B5f-4.1JqM"
+                    return request
+                }.execute()
+            }
+
+            #expect(actual == expected)
+            #expect(session.receivedRequests == expectedRequests)
+        }
+    }
+
     @Test("A modifier that makes the upload an OPTIONS without a valid Content-Type throws invalidRequest and sends nothing", arguments: [String?.none, "not a media type", "text/"])
     func optionsWithoutValidContentTypeThrows(contentType: String?) async throws {
         try await withTestContainer {

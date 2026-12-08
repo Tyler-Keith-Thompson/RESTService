@@ -23,8 +23,9 @@ public enum RESTServiceError: Error, Hashable, Sendable {
     case notHTTPResponse
     /// The request can't be sent: its URL has no scheme, it is a CONNECT, a TRACE with a
     /// non-empty body (RFC 9110 §9.3.8), or an OPTIONS with a non-empty body and no
-    /// `Content-Type` that is a valid ``MediaType`` (§9.3.7), or the transport can't send the
-    /// request the request modifier returns, such as one with no host.
+    /// `Content-Type` that is a valid ``MediaType`` (§9.3.7), it carries `Bearer` credentials to an
+    /// `http` URL whose host isn't a loopback host (RFC 6750 §5.3), or the transport can't send
+    /// the request the request modifier returns, such as one with no host.
     ///
     /// A CONNECT, extended or not, is never sent: RFC 9110 §9.3.6 gives it a request-target
     /// "consisting of only the host and port number of the tunnel destination", and the tunnel it
