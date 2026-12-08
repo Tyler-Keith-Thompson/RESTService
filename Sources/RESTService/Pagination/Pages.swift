@@ -55,7 +55,7 @@ import HTTPTypes
 ///
 /// The sequence ends after a page that has no next one. It throws, and then ends, when:
 ///
-/// - a page's work throws, such as ``HTTPClientError`` for a 4xx, which arrives unchanged;
+/// - a page's work throws, such as `HTTPClientError` for a 4xx, which arrives unchanged;
 /// - `next` throws, such as ``MalformedWebLink`` from a `Link` field that breaks the grammar;
 /// - a next URL is one the iteration has already asked for or a page came from, which throws
 ///   ``PageCycle``.

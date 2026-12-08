@@ -23,5 +23,6 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio", from: "2.105.2"),
         .package(url: "https://github.com/apple/swift-openapi-runtime", from: "1.13.4"),
         .package(url: "https://github.com/Tyler-Keith-Thompson/SSEService", .upToNextMinor(from: "0.0.23")),
+        .package(url: "https://github.com/Tyler-Keith-Thompson/HTTPErrors", .upToNextMinor(from: "0.0.17")),
     ]
 )

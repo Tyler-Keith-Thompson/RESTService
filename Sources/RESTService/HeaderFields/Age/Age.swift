@@ -49,7 +49,7 @@ extension Age {
     /// defined as a singleton header field, a cache encountering a message with a list-based Age
     /// field value SHOULD use the first member of the field value, discarding subsequent ones." So
     /// `60, 120` reads as 60, whatever follows the first comma, and an `Age` on more than one line,
-    /// which ``HTTPTypes/HTTPFields/value(_:)`` hands in joined with a comma, reads as its first
+    /// which `HTTPFields.value(_:)` hands in joined with a comma, reads as its first
     /// line. Empty members before the first, as in `, 60`, are skipped, as RFC 9110 §5.6.1.2 has a
     /// recipient skip empty list elements. Spaces and tabs around the first member are ignored.
     ///

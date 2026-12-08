@@ -30,11 +30,11 @@ import HTTPTypes
 /// ```
 ///
 /// Equality compares the parameters in order, their names case-insensitively and their values
-/// exactly, as ``AuthenticationParameter`` does.
+/// exactly, as `AuthenticationParameter` does.
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct AuthenticationInfo: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -47,7 +47,7 @@ public struct AuthenticationInfo: HTTPFieldValue {
     ///
     /// - Parameter parameters: The auth-params. An empty list sends an empty field value, which
     ///   the list grammar allows.
-    /// - Throws: ``MalformedAuthentication`` when two parameters have the same name, compared
+    /// - Throws: `MalformedAuthentication` when two parameters have the same name, compared
     ///   case-insensitively, as ``init(_:context:)`` describes.
     /// - Complexity: O(*k*), where *k* is the number of parameters.
     public init(_ parameters: [AuthenticationParameter]) throws(MalformedAuthentication) {
@@ -89,7 +89,7 @@ extension AuthenticationInfo {
     /// - Parameters:
     ///   - fieldValue: The field's value.
     ///   - context: Nothing; the field's text is all parsing needs.
-    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar: a name that is
+    /// - Throws: `MalformedAuthentication` when `fieldValue` breaks the grammar: a name that is
     ///   not a token, an element with no `=`, an `=` with no value after it, an unterminated
     ///   quoted-string, a backslash at its end or before a control character, a parameter given
     ///   twice, or two elements with no comma between them.
@@ -115,4 +115,23 @@ extension AuthenticationInfo {
     public static var fieldName: HTTPField.Name { .authenticationInfo }
 }
 
-extension AuthenticationInfo: ISOLatin1FlaggedFieldValue {}
+extension AuthenticationInfo: ISOLatin1FlaggedFieldValue {
+    /// Parses an `Authentication-Info` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: `MalformedAuthentication` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

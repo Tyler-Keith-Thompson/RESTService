@@ -47,4 +47,45 @@ struct RangeRequestTests {
             #expect(try actual.response.headerFields.value(AcceptRanges.self)?.units == expectedUnits)
         }
     }
+
+    @Test("A 206's Content-Range reads through the client as the range it encloses")
+    func partialContentCarriesContentRange() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/files/video")
+            let expected = try ContentRange(unit: "bytes", range: .satisfied(1000 ... 1003, completeLength: 1004))
+            let stubbed = StubbedResponse(status: .partialContent, headerFields: [.contentRange: "bytes 1000-1003/1004"], body: Data("rest".utf8))
+            let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            let response = try await sut.get(url).execute().response
+
+            let actual = try response.headerFields.value(ContentRange.self)
+            #expect(actual == expected)
+        }
+    }
+
+    @Test("A 416's unsatisfied Content-Range reads from the thrown HTTPClientError")
+    func rangeNotSatisfiableCarriesContentRange() async throws {
+        try await withTestContainer {
+            let url = #URL("https://example.com/files/video")
+            let expected = try ContentRange(unit: "bytes", range: .unsatisfied(completeLength: 1004))
+            let stubbed = StubbedResponse(status: .rangeNotSatisfiable, headerFields: [.contentRange: "bytes */1004"])
+            let session = URLSession.stubbed(NetworkStub(url, respond: stubbed))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            func get() async throws {
+                _ = try await sut.get(url).execute()
+            }
+            let error = await #expect(throws: HTTPClientError.rangeNotSatisfiable) { try await get() }
+
+            let actual = try #require(try error?.response?.headerFields.value(ContentRange.self))
+            #expect(actual == expected)
+        }
+    }
 }

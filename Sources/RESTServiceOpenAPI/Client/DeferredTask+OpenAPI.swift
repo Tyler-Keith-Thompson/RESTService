@@ -24,7 +24,7 @@ extension DeferredTask {
     /// inside instead when it is RESTService's or a cancellation, so a `catch` and an operator
     /// such as `respondToRateLimiting(fallback:)` see what a RESTService request throws:
     ///
-    /// - ``/RESTService/HTTPClientError`` for a 4xx and ``/RESTService/HTTPServerError`` for a
+    /// - `HTTPClientError` for a 4xx and `HTTPServerError` for a
     ///   5xx, carrying the request, the response and its body's first 1 MiB, whether or not the
     ///   document describes the status;
     /// - ``/RESTService/RESTServiceError`` when no response arrives or the request can't be sent;

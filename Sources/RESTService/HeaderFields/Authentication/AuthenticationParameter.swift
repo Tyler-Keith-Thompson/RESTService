@@ -1,58 +1,16 @@
+import HTTPErrors
 internal import Parsing
 
-/// An authentication parameter, an auth-param (RFC 9110 §11.2): a name and its value, such as
-/// `realm="example"` in a challenge.
-///
-/// Equality follows RFC 9110 §11.2: names compare case-insensitively, and values compare exactly,
-/// as only a scheme's definition can say its values are case-insensitive.
-public struct AuthenticationParameter: Hashable, Sendable {
-    /// The parameter's name, a token, as it was written.
-    public let name: String
-    /// The parameter's value, without the quotes and backslashes a quoted-string sends it with
-    /// (RFC 9110 §5.6.4).
-    public let value: String
-
-    /// A parameter named `name` with `value`.
-    ///
-    /// Any value can be sent: one that is not a token is quoted when the parameter is serialized,
-    /// its `"` and `\` escaped. A `realm` is always quoted, as RFC 9110 §11.5 has a sender do, and
-    /// so are Digest credentials' username, nonce, uri, response, cnonce and opaque, as RFC 7616
-    /// §3.4 does.
-    ///
-    /// - Parameters:
-    ///   - name: The name, a token (RFC 9110 §5.6.2).
-    ///   - value: The value. It may be empty, and may hold any character but the controls a
-    ///     quoted-string can't carry: everything below a space except a horizontal tab, and DEL
-    ///     (RFC 9110 §5.6.4).
-    /// - Throws: ``MalformedAuthentication`` when `name` is not a token or `value` holds a control
-    ///   character a quoted-string can't carry.
-    /// - Complexity: O(*n*), where *n* is the length of `name` and `value` in UTF-8.
-    public init(name: String, value: String) throws(MalformedAuthentication) {
-        guard name.utf8.isToken, value.utf8.allSatisfy(\.isQuotable) else { throw MalformedAuthentication() }
-        self.init(uncheckedName: name, value: value)
-    }
-
-    /// A parameter whose name and value the caller has already checked.
-    init(uncheckedName name: String, value: String) {
-        self.name = name
-        self.value = value
-    }
-
-    public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.name.asciiLowercased == rhs.name.asciiLowercased && lhs.value.utf8.elementsEqual(rhs.value.utf8)
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(name.asciiLowercased)
-        hasher.combine(value.utf8.count)
-        for byte in value.utf8 { hasher.combine(byte) }
-    }
-}
+// HTTPErrors owns `AuthenticationParameter` and reads challenges with it. Credentials and the
+// Authentication-Info fields, which stay here, read and send it with these, which repeat a few
+// lines HTTPErrors keeps internal (`hasDistinctNames`, `value(named:)`) rather than asking it to
+// publish them.
 
 extension AuthenticationParameter {
     /// The parameter as it is sent: `name=value`, the value quoted when it is not a token, when the
     /// name is `realm`, whose value RFC 9110 §11.5 has a sender send only as a quoted-string, or
-    /// when the name, lowercased, is one of `alwaysQuoted`.
+    /// when the name, lowercased, is one of `alwaysQuoted`, as Digest credentials' username,
+    /// nonce, uri, response, cnonce and opaque are (RFC 7616 §3.4).
     func fieldValue(alwaysQuoted: Set<String>) -> String {
         let lowercasedName = name.asciiLowercased
         let isQuoted = lowercasedName == "realm" || alwaysQuoted.contains(lowercasedName)
@@ -86,7 +44,7 @@ extension [AuthenticationParameter] {
     /// Parses `#auth-param` (RFC 9110 §11.6.3, §11.7.3) in the recipient's list form (§5.6.1.2),
     /// with OWS around it.
     ///
-    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar or names a
+    /// - Throws: `MalformedAuthentication` when `fieldValue` breaks the grammar or names a
     ///   parameter twice, compared case-insensitively.
     init(parsing fieldValue: String) throws(MalformedAuthentication) {
         let parameters: [AuthenticationParameter]
@@ -109,13 +67,18 @@ extension AuthenticationParameter {
     /// the byte after the backslash.
     static func parser() -> some Parser<Substring.UTF8View, AuthenticationParameter> {
         // auth-param = token BWS "=" BWS ( token / quoted-string ) (RFC 9110 §11.2).
-        Parse { (name: String, value: String) in AuthenticationParameter(uncheckedName: name, value: value) } with: {
+        Parse {
             Token()
             OptionalWhitespace()
             "=".utf8
             OptionalWhitespace()
             TokenOrQuotedString().map(\.text)
         }
+        // HTTPErrors' initializer checks the name is a token and the value holds only bytes a
+        // quoted-string carries, which is all the grammar above reads, so it never throws here;
+        // compactMap fails the parse rather than trapping should the two ever disagree. The check
+        // costs one more pass over the bytes, linear like the parse.
+        .compactMap { (name: String, value: String) in try? AuthenticationParameter(name: name, value: value) }
     }
 }
 

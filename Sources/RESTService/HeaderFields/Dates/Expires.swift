@@ -63,7 +63,7 @@ extension Expires {
     /// more than 50 years after `context`.
     ///
     /// The field is a single HTTP-date, so an `Expires` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma, throws. That is one
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma, throws. That is one
     /// of the two readings RFC 9111 §4.2.1 allows: "When there is more than one value present for a
     /// given directive (e.g., two Expires header field lines or multiple Cache-Control: max-age
     /// directives), either the first occurrence should be used or the response should be

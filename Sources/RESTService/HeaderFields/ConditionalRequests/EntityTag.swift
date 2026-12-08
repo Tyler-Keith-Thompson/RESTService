@@ -20,7 +20,7 @@ internal import Parsing
 /// strong comparison doesn't match them.
 ///
 /// Read from a field whose bytes aren't all UTF-8, a tag holds its opaque tag as ISO-8859-1 text,
-/// as ``HTTPFieldValue`` describes, and keeps the bytes it was read from: it is sent as those
+/// as `HTTPFieldValue` describes, and keeps the bytes it was read from: it is sent as those
 /// bytes, in an `ETag` field, in an ``IfMatch`` or ``IfNoneMatch`` list a caller makes of it, or in
 /// an ``IfRange``, and
 /// both comparisons and equality compare those bytes. So the byte 0xE9 read as `é` compares
@@ -105,7 +105,7 @@ extension EntityTag {
     ///   quote throws.
     ///
     /// The field takes a single entity tag, so an `ETag` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:)`` hands in joined with a comma, throws. A tag taken from
+    /// `HTTPFields.value(_:)` hands in joined with a comma, throws. A tag taken from
     /// elsewhere, such as a JSON body, parses the same way.
     ///
     /// - Parameters:
@@ -235,4 +235,23 @@ extension UInt8 {
     }
 }
 
-extension EntityTag: ISOLatin1FlaggedFieldValue {}
+extension EntityTag: ISOLatin1FlaggedFieldValue {
+    /// Parses an `ETag` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedEntityTag`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedEntityTag) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

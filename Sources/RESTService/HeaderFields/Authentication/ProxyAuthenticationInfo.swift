@@ -18,11 +18,11 @@ import HTTPTypes
 /// > to the next outbound client on the response chain.
 ///
 /// Equality compares the parameters in order, their names case-insensitively and their values
-/// exactly, as ``AuthenticationParameter`` does.
+/// exactly, as `AuthenticationParameter` does.
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct ProxyAuthenticationInfo: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -35,7 +35,7 @@ public struct ProxyAuthenticationInfo: HTTPFieldValue {
     ///
     /// - Parameter parameters: The auth-params. An empty list sends an empty field value, which
     ///   the list grammar allows.
-    /// - Throws: ``MalformedAuthentication`` when two parameters have the same name, compared
+    /// - Throws: `MalformedAuthentication` when two parameters have the same name, compared
     ///   case-insensitively, as ``AuthenticationInfo/init(_:context:)`` describes.
     /// - Complexity: O(*k*), where *k* is the number of parameters.
     public init(_ parameters: [AuthenticationParameter]) throws(MalformedAuthentication) {
@@ -60,7 +60,7 @@ extension ProxyAuthenticationInfo {
     /// - Parameters:
     ///   - fieldValue: The field's value.
     ///   - context: Nothing; the field's text is all parsing needs.
-    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar or names a
+    /// - Throws: `MalformedAuthentication` when `fieldValue` breaks the grammar or names a
     ///   parameter twice, compared case-insensitively.
     /// - Complexity: O(*n* + *k*), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
@@ -79,4 +79,23 @@ extension ProxyAuthenticationInfo {
     public static var fieldName: HTTPField.Name { .proxyAuthenticationInfo }
 }
 
-extension ProxyAuthenticationInfo: ISOLatin1FlaggedFieldValue {}
+extension ProxyAuthenticationInfo: ISOLatin1FlaggedFieldValue {
+    /// Parses a `Proxy-Authentication-Info` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: `MalformedAuthentication` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

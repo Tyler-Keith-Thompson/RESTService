@@ -3,12 +3,12 @@ import HTTPTypes
 import RESTService
 import Testing
 
-@Suite("Retry-After parses hostile input in linear time", .timeLimit(.minutes(1)))
-struct RetryAfterLinearTimeTests {
+@Suite("Date parses hostile input in linear time", .timeLimit(.minutes(1)))
+struct OriginationDateLinearTimeTests {
     // A day name is read as at most nine letters, so the parse fails within the first dozen
     // bytes: a run takes microseconds whatever the length, and the ratio stays near 1, and below 64
     // while a change to the grammar keeps the parse linear in the run.
-    @Test("A Retry-After of Sun and then 16 KB of letters fails in linear time: sixteen times the letters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
+    @Test("A Date of Sun and then 16 KB of letters fails in linear time: sixteen times the letters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func dayNameThenLetters() throws {
         let length: Int = 1 << 14
         let dayName: String = "Sun"
@@ -16,13 +16,13 @@ struct RetryAfterLinearTimeTests {
         let runs: Int = 15
         let maximumRatio: Double = 64
         let receivedAt = Date(timeIntervalSince1970: 1_795_910_400)
-        let fields = HTTPFields([HTTPField(name: .retryAfter, value: dayName + String(repeating: letter, count: length))])
-        let largerFields = HTTPFields([HTTPField(name: .retryAfter, value: dayName + String(repeating: letter, count: 16 * length))])
+        let fields = HTTPFields([HTTPField(name: .date, value: dayName + String(repeating: letter, count: length))])
+        let largerFields = HTTPFields([HTTPField(name: .date, value: dayName + String(repeating: letter, count: 16 * length))])
         // Elapsed time is what this test measures, not something it waits on, so it reads
         // ContinuousClock directly rather than a clock registered on Container.
         let clock = ContinuousClock()
         func parse(_ fields: HTTPFields) {
-            _ = try? fields.value(RetryAfter.self, context: receivedAt)
+            _ = try? fields.value(OriginationDate.self, context: receivedAt)
         }
         parse(fields)
         parse(largerFields)

@@ -4,8 +4,8 @@ internal import Parsing
 /// The value of a `Content-Type` header field (RFC 9110 §8.3): a media type, its type and
 /// subtype, and the parameters after them, such as `application/json; charset=utf-8`.
 ///
-/// Read it from a response with ``HTTPTypes/HTTPFields/value(_:)``, and set it on a request with
-/// ``HTTPTypes/HTTPFields/setValue(_:)``:
+/// Read it from a response with `HTTPFields.value(_:)`, and set it on a request with
+/// `HTTPFields.setValue(_:)`:
 ///
 /// ```swift
 /// let mediaType = try response.headerFields.value(MediaType.self)
@@ -20,7 +20,7 @@ internal import Parsing
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct MediaType: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -116,7 +116,7 @@ extension MediaType {
     ///
     /// A value with a parameter given twice throws, its names compared case-insensitively, as RFC
     /// 6838 §4.3 makes that an error. So does a `Content-Type` field sent more than once, which
-    /// ``HTTPTypes/HTTPFields/value(_:)`` hands in as one value joined with a comma: RFC 9110 §8.3
+    /// `HTTPFields.value(_:)` hands in as one value joined with a comma: RFC 9110 §8.3
     /// defines the field as a singleton and warns that guessing which line to use, such as the
     /// last valid one, leads to interoperability and security problems.
     ///
@@ -263,4 +263,23 @@ extension String {
     }
 }
 
-extension MediaType: ISOLatin1FlaggedFieldValue {}
+extension MediaType: ISOLatin1FlaggedFieldValue {
+    /// Parses a `Content-Type` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedMediaType`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedMediaType) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

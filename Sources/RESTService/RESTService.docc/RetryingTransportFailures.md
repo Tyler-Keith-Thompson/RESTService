@@ -31,7 +31,7 @@ original request was never applied." So the operator sorts each failure into one
   and it is sent again whatever its method.
 - The request may have been applied: ``TransportFailure/timedOut`` or
   ``TransportFailure/connectionLost``, and a 408 Request Timeout, which throws
-  ``HTTPClientError/requestTimeout`` and for which RFC 9110 §15.5.9 says "the client MAY repeat
+  `HTTPClientError.requestTimeout` and for which RFC 9110 §15.5.9 says "the client MAY repeat
   that request". These are sent again only for a method RFC 9110 calls idempotent: GET, HEAD,
   OPTIONS, TRACE, PUT and DELETE.
 - Everything else passes through unchanged: ``TransportFailure/other`` (a failed certificate

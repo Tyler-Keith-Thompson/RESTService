@@ -37,8 +37,8 @@ func user(at url: URL, from client: any RESTService) async throws -> User {
 }
 ```
 
-Only an answer reaches the decoder. A 4xx or 5xx throws ``/RESTService/HTTPClientError`` or
-``/RESTService/HTTPServerError`` first, and a transport failure throws
+Only an answer reaches the decoder. A 4xx or 5xx throws `HTTPClientError` or
+`HTTPServerError` first, and a transport failure throws
 ``/RESTService/RESTServiceError``, each unchanged.
 
 ### When the content isn't decoded

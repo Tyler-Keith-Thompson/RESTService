@@ -4,8 +4,8 @@ internal import Parsing
 /// The value of a `Cache-Control` header field (RFC 9111 §5.2): a list of directives for the caches
 /// along a request's or a response's path, such as `max-age=60, must-revalidate`.
 ///
-/// Read it from a response with ``HTTPTypes/HTTPFields/value(_:)``, and set it on a request with
-/// ``HTTPTypes/HTTPFields/setValue(_:)``:
+/// Read it from a response with `HTTPFields.value(_:)`, and set it on a request with
+/// `HTTPFields.setValue(_:)`:
 ///
 /// ```swift
 /// let maxAge = try response.headerFields.value(CacheControl.self)?.maxAge
@@ -20,7 +20,7 @@ internal import Parsing
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct CacheControl: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -131,4 +131,23 @@ private struct DirectiveArgument: Parser {
     }
 }
 
-extension CacheControl: ISOLatin1FlaggedFieldValue {}
+extension CacheControl: ISOLatin1FlaggedFieldValue {
+    /// Parses a `Cache-Control` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedCacheControl`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedCacheControl) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

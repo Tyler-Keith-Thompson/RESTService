@@ -50,7 +50,7 @@ let package = Package(
             .product(name: "HTTPTypes", package: "swift-http-types"),
             .product(name: "Logging", package: "swift-log"),
         ]),
-        target("FuzzRetryAfter", ["RESTService"]),
+        target("FuzzDates", ["RESTService"]),
         target("FuzzAge", ["RESTService"]),
         target("FuzzRateLimit", ["RESTService"]),
         target("FuzzMediaType", ["RESTService"]),
@@ -63,7 +63,6 @@ let package = Package(
         target("FuzzCacheControl", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzLink", ["RESTService"]),
         target("FuzzAuthentication", ["RESTService"]),
-        target("FuzzAllow", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzServerSentEvents", ["RESTService"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         target("FuzzProblemDetails", ["RESTService", "RESTServiceContent", "URLMacro"], [.product(name: "HTTPTypes", package: "swift-http-types")]),
         // OpenAPIRuntime: the transport's `send` takes and returns its HTTPBody.

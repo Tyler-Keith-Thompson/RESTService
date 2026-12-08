@@ -77,7 +77,7 @@ client's transports remove.
 `RESTServiceBackgroundSession.download(_:method:to:requestModifier:)` has the system write the
 body to a file of its own. For a 2xx status, that file replaces whatever is at the destination, in
 one step, before the work hears of it. Any other status leaves the destination as it was: a 4xx or
-5xx throws ``/RESTService/HTTPClientError`` or ``/RESTService/HTTPServerError`` with the body's
+5xx throws `HTTPClientError` or `HTTPServerError` with the body's
 first 1 MiB, and a 1xx or 3xx gives a ``/RESTService/RESTServiceDownloadResponse`` whose `fileURL`
 is `nil`.
 

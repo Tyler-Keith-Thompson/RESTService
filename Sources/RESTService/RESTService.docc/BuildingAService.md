@@ -84,7 +84,7 @@ resolves the client once, when the service is made, in the container that makes 
 the configuration as it would a stored property's initial value, so the configuration can't read
 the service's own properties. Here it is a static property that reads GitHub's base URL, the
 credentials and the transport. The default fields hold an `Accept` field and, once the app has
-signed in, an ``Authorization`` set with ``HTTPTypes/HTTPFields/setValue(_:)``. A service whose
+signed in, an ``Authorization`` set with `HTTPFields.setValue(_:)`. A service whose
 instances each need a different configuration keeps that configuration and resolves
 `Container.RESTService(configuration)` where it sends, as the `WeatherAPI` in
 <doc:ChoosingATransport> does.
@@ -132,7 +132,7 @@ struct _GitHubService: GitHubService {
 A repository that doesn't decode throws `ContentDecodingError`, carrying the decoder's
 `DecodingError` in `decodingFailed(_:)`, and so does a page, so the service
 throws one family of errors for content. A `Link` field that breaks the grammar throws ``MalformedWebLink``. A 4xx or 5xx never reaches the decoder: it throws
-``HTTPClientError`` or ``HTTPServerError`` first, so `catch HTTPClientError.notFound` handles a
+`HTTPClientError` or `HTTPServerError` first, so `catch HTTPClientError.notFound` handles a
 repository that doesn't exist.
 
 ### Following pages
@@ -175,7 +175,7 @@ struct RepositoryList {
 
 The app registers the credentials once it has a token, before it resolves the service, as the
 service reads them when it is built. ``Credentials/bearer(_:)`` throws
-``MalformedAuthentication`` for a token that isn't a token68, such as one holding a space.
+`MalformedAuthentication` for a token that isn't a token68, such as one holding a space.
 
 ```swift
 /// Sends `token` with every GitHub request from now on.

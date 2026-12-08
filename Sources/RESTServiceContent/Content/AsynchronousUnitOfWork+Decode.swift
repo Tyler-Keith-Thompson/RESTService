@@ -20,8 +20,8 @@ extension AsynchronousUnitOfWork where Success == RESTServiceResponse {
     ///     .execute()
     /// ```
     ///
-    /// Only an answer reaches it: a 4xx or 5xx throws ``/RESTService/HTTPClientError`` or
-    /// ``/RESTService/HTTPServerError`` first, and so does every other error this work throws,
+    /// Only an answer reaches it: a 4xx or 5xx throws `HTTPClientError` or
+    /// `HTTPServerError` first, and so does every other error this work throws,
     /// unchanged. The response's content is checked in this order, and decoded only when every
     /// check passes:
     ///

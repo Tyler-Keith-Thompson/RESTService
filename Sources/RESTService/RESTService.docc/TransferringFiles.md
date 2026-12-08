@@ -39,7 +39,7 @@ once it has all arrived, replacing any file there. Until then the destination ho
 before. A download that fails partway, loses its connection or is cancelled removes what it wrote,
 so the destination never holds part of a body.
 
-Only a 2xx status writes the file. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError``
+Only a 2xx status writes the file. A 4xx or 5xx throws `HTTPClientError` or `HTTPServerError`
 with the body's first 1 MiB, as ``RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)``
 does, and writes nothing. A 1xx or 3xx writes nothing either, and gives a
 ``RESTServiceDownloadResponse`` whose ``RESTServiceDownloadResponse/fileURL`` is `nil`. So a 304

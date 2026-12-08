@@ -7,7 +7,7 @@ internal import Parsing
 /// What follows an auth-scheme in a challenge or in credentials (RFC 9110 §11.2): a single
 /// token68, or a list of auth-params, which is empty for a scheme sent alone.
 ///
-/// ``Challenge`` and ``Credentials`` share it and read it the same way; it stays internal so each
+/// `Challenge` and ``Credentials`` share it and read it the same way; it stays internal so each
 /// can describe itself in its own terms (credentials redact it).
 enum Token68OrParameters: Hashable, Sendable {
     /// A token68, such as a Bearer token or Basic's base64 user-pass.

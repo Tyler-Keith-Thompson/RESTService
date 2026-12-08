@@ -256,7 +256,7 @@ extension RESTServiceResponse {
         // The initializers throw only for a status outside their class, which this switch rules out.
         case .clientError: throw try HTTPClientError(request: request, response: response, data: body, url: url)
         case .serverError: throw try HTTPServerError(request: request, response: response, data: body, url: url)
-        case .invalid: throw HTTPServerError(request: request, invalidStatusResponse: response, data: body, url: url)
+        case .invalid: throw try HTTPServerError(request: request, invalidStatusResponse: response, data: body, url: url)
         case .informational, .successful, .redirection: return RESTServiceResponse(data: body, response: response, url: url)
         }
     }
@@ -289,7 +289,7 @@ extension RESTServiceStreamedResponse {
         case .serverError:
             throw try HTTPServerError(request: request, response: response, data: try await errorData(answering: request), url: url)
         case .invalid:
-            throw HTTPServerError(request: request, invalidStatusResponse: response, data: try await errorData(answering: request), url: url)
+            throw try HTTPServerError(request: request, invalidStatusResponse: response, data: try await errorData(answering: request), url: url)
         }
     }
 

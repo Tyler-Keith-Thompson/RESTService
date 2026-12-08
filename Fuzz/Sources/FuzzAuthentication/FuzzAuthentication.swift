@@ -1,22 +1,20 @@
-// WWWAuthenticate, ProxyAuthenticate, Authorization, ProxyAuthorization, AuthenticationInfo,
-// ProxyAuthenticationInfo and Basic credentials against a model. Each input is one of six kinds:
-// pieces of the grammar strung together (schemes, `=`, quotes, backslashes, commas, whitespace,
-// token68 characters, controls and non-ASCII characters), a list of challenges or a list of
-// parameters built from a model and spelled in any of the ways RFC 9110 §11 and §5.6.1.2 have a
-// recipient accept (any case, either value form, BWS around `=`, OWS and empty elements
-// anywhere), either spelling with one to three bytes inserted, replaced or removed, mostly bytes
-// the grammar gives meaning to, or a Basic user-id and password.
+// Authorization, ProxyAuthorization, AuthenticationInfo, ProxyAuthenticationInfo and Basic
+// credentials against a model. Each input is one of six kinds: pieces of the grammar strung
+// together (schemes, `=`, quotes, backslashes, commas, whitespace, token68 characters, controls and
+// non-ASCII characters), a list of challenges or a list of parameters built from a model and
+// spelled in any of the ways RFC 9110 §11 and §5.6.1.2 have a recipient accept (any case, either
+// value form, BWS around `=`, OWS and empty elements anywhere), either spelling with one to three
+// bytes inserted, replaced or removed, mostly bytes the grammar gives meaning to, or a Basic
+// user-id and password. Challenges themselves (WWW-Authenticate) are HTTPErrors'; a list of them
+// is one more input credentials must accept or refuse as the reference says.
 //
-// For any value: `WWWAuthenticate` and `ProxyAuthenticate` parse it exactly when a naive
-// reference says it is `#challenge`, to the challenges, schemes, token68s and parameters as
-// written, in order, that the reference reads; `Authorization` and `ProxyAuthorization` exactly
-// when the reference says it is one `credentials`; `AuthenticationInfo` and
-// `ProxyAuthenticationInfo` exactly when the reference says it is `#auth-param` with no name
-// twice, to the parameters it reads. A parsed value serializes and parses back to itself, and
-// serializes the same way again; a copy taken before that is still equal. For a built list, it
-// parses to its model. Every pair of challenges read compares as RFC 9110 §11.1 and §11.2
-// say (scheme and names case-insensitive, values and token68s exact, in order), and equal ones hash
-// alike. Basic credentials build exactly when the user-id holds no colon and neither holds a
+// For any value: `Authorization` and `ProxyAuthorization` parse it exactly when a naive reference
+// says it is one `credentials`, to the scheme, token68 and parameters as written that the
+// reference reads; `AuthenticationInfo` and `ProxyAuthenticationInfo` exactly when the reference
+// says it is `#auth-param` with no name twice, to the parameters it reads. A parsed value
+// serializes and parses back to itself, and serializes the same way again; a copy taken before that
+// is still equal. A built challenge, alone, that the reference reads as credentials reads as its
+// model. Basic credentials build exactly when the user-id holds no colon and neither holds a
 // control character (RFC 7617 §2), and decode back to both; no description of credentials holds
 // their token68. Nothing may trap.
 
@@ -51,8 +49,10 @@ enum FuzzAuthentication {
         case 1:
             let model = builtModel(&input)
             let fieldValue = spelled(model, &input)
-            let actual = checkAnyValue(fieldValue)
-            check(actual.map { $0.map { Reference.Model($0).comparable } == model.map(\.comparable) } ?? false, "\(fieldValue.debugDescription), spelled from \(model), parsed as \(String(describing: actual))")
+            checkAnyValue(fieldValue)
+            if model.count == 1, let read = Reference.credentials(fieldValue) {
+                check(read.comparable == model[0].comparable, "\(fieldValue.debugDescription), spelled from \(model), the reference read as \(read)")
+            }
         case 2:
             checkAnyValue(mutated(spelled(builtModel(&input), &input), &input))
         case 3:
@@ -84,16 +84,10 @@ enum FuzzAuthentication {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    /// Checks every property of `fieldValue` against the reference, and returns the challenges
-    /// `WWWAuthenticate` read, or `nil` when it threw.
-    @discardableResult
-    static func checkAnyValue(_ fieldValue: String) -> [Challenge]? {
+    /// Checks every property of `fieldValue` against the reference.
+    static func checkAnyValue(_ fieldValue: String) {
         // The same value as bytes through HTTPFields, as UTF-8 and with each character from
         // U+0080 through U+00FF as one byte, so it isn't UTF-8 (RFC 9110 §5.5).
-        checkFieldBytes(WWWAuthenticate.self, Array(fieldValue.utf8), context: ())
-        checkFieldBytes(WWWAuthenticate.self, isoLatin1Spelling(fieldValue), context: ())
-        checkFieldBytes(ProxyAuthenticate.self, Array(fieldValue.utf8), context: ())
-        checkFieldBytes(ProxyAuthenticate.self, isoLatin1Spelling(fieldValue), context: ())
         checkFieldBytes(Authorization.self, Array(fieldValue.utf8), context: ())
         checkFieldBytes(Authorization.self, isoLatin1Spelling(fieldValue), context: ())
         checkFieldBytes(ProxyAuthorization.self, Array(fieldValue.utf8), context: ())
@@ -102,23 +96,6 @@ enum FuzzAuthentication {
         checkFieldBytes(AuthenticationInfo.self, isoLatin1Spelling(fieldValue), context: ())
         checkFieldBytes(ProxyAuthenticationInfo.self, Array(fieldValue.utf8), context: ())
         checkFieldBytes(ProxyAuthenticationInfo.self, isoLatin1Spelling(fieldValue), context: ())
-        let expected = Reference.challenges(fieldValue)
-        let actual = try? WWWAuthenticate(fieldValue)
-        let actualProxy = try? ProxyAuthenticate(fieldValue)
-        check(actual.map { $0.challenges.map { Reference.Model($0) } } == expected, "WWWAuthenticate(\(fieldValue.debugDescription)) is \(String(describing: actual)), the reference read \(String(describing: expected))")
-        check(actualProxy?.challenges == actual?.challenges, "ProxyAuthenticate(\(fieldValue.debugDescription)) is \(String(describing: actualProxy)), WWWAuthenticate read \(String(describing: actual))")
-        if let actual {
-            let snapshot = actual
-            let reparsed = try? WWWAuthenticate(actual.fieldValue)
-            check(reparsed == actual && reparsed?.fieldValue == actual.fieldValue, "\(actual) serialized as \(actual.fieldValue.debugDescription), which parsed as \(String(describing: reparsed))")
-            check(snapshot == actual, "a copy of \(actual) changed")
-            for first in actual.challenges {
-                for second in actual.challenges {
-                    checkComparison(first, second)
-                }
-            }
-        }
-
         let expectedCredentials = Reference.credentials(fieldValue)
         let actualCredentials = try? Authorization(fieldValue).credentials
         let actualProxyCredentials = try? ProxyAuthorization(fieldValue).credentials
@@ -141,16 +118,6 @@ enum FuzzAuthentication {
             check(reparsed == actualInfo && reparsed?.fieldValue == actualInfo.fieldValue, "\(actualInfo) serialized as \(actualInfo.fieldValue.debugDescription), which parsed as \(String(describing: reparsed))")
             check((try? AuthenticationInfo(actualInfo.parameters)) == actualInfo, "\(actualInfo)'s parameters don't build it again")
             check(snapshot == actualInfo, "a copy of \(actualInfo) changed")
-        }
-        return actual?.challenges
-    }
-
-    /// Checks equality and the hash of a pair against RFC 9110 §11.1 and §11.2.
-    static func checkComparison(_ first: Challenge, _ second: Challenge) {
-        let expected = Reference.Model(first).comparable == Reference.Model(second).comparable
-        check((first == second) == expected, "\(first) == \(second) is \(first == second)")
-        if first == second {
-            check(first.hashValue == second.hashValue, "\(first) and \(second) are equal but hash differently")
         }
     }
 
@@ -305,7 +272,7 @@ enum FuzzAuthentication {
 
 /// The naive reference: the value split into list elements at the commas outside
 /// quoted-strings, each element read with a regular expression transliterated from RFC 9110
-/// §11's ABNF, and the elements put together into challenges in order.
+/// §11's ABNF, and the elements put together into credentials or a parameter list in order.
 ///
 /// RFC 9110's `#challenge`, with each challenge's own `#auth-param` inside it, written as one
 /// expression is ambiguous about which list a comma belongs to (§11.6.1's note) and backtracks
@@ -335,10 +302,6 @@ enum Reference {
             self.scheme = scheme
             self.token68 = token68
             self.parameters = parameters
-        }
-
-        init(_ challenge: Challenge) {
-            self.init(scheme: challenge.scheme, token68: challenge.token68, parameters: challenge.parameters.map { Parameter(name: $0.name, value: $0.value) })
         }
 
         init(_ credentials: Credentials) {
@@ -376,25 +339,6 @@ enum Reference {
     nonisolated(unsafe) static let schemePattern = try! Regex("(\(token))").matchingSemantics(.unicodeScalar)
     nonisolated(unsafe) static let token68ChallengePattern = try! Regex("(\(token)) ++(\(token68))").matchingSemantics(.unicodeScalar)
     nonisolated(unsafe) static let parameterChallengePattern = try! Regex("(\(token)) ++\(parameter)").matchingSemantics(.unicodeScalar)
-
-    /// Reads `fieldValue` as `#challenge`, or gives `nil` when the grammar rejects it.
-    static func challenges(_ fieldValue: String) -> [Model]? {
-        var challenges: [Model] = []
-        var takesParameters = false
-        for raw in elements(fieldValue) {
-            switch element(raw) {
-            case nil: return nil
-            case .empty: continue
-            case .challenge(let challenge, let takes):
-                challenges.append(challenge)
-                takesParameters = takes
-            case .parameter(let parameter):
-                guard takesParameters, let last = challenges.popLast() else { return nil }
-                challenges.append(Model(scheme: last.scheme, token68: nil, parameters: last.parameters + [parameter]))
-            }
-        }
-        return challenges.allSatisfy(\.hasDistinctNames) ? challenges : nil
-    }
 
     /// Reads `fieldValue` as one `credentials`, or gives `nil` when the grammar rejects it.
     static func credentials(_ fieldValue: String) -> Model? {

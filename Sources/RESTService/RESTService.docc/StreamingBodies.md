@@ -62,8 +62,8 @@ isn't followed, and is the answer; one that changes the method to GET is followe
 
 ### Error statuses
 
-A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError`` before the closure runs, as the
-other methods do, so the closure sees only a 1xx, 2xx or 3xx. The error's ``HTTPError/data`` is
+A 4xx or 5xx throws `HTTPClientError` or `HTTPServerError` before the closure runs, as the
+other methods do, so the closure sees only a 1xx, 2xx or 3xx. The error's `HTTPError.data` is
 the body's first 1 MiB, enough for a problem description without holding an unbounded body, and
 the rest is left unread.
 

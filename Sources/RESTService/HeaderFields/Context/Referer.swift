@@ -56,7 +56,7 @@ extension Referer {
     /// A userinfo in `context` is the caller's, and a relative reference keeps it.
     ///
     /// The field takes a single URI, so a `Referer` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma and a space,
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma and a space,
     /// throws: the joined text holds a space.
     ///
     /// - Parameters:

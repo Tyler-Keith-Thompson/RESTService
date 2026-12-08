@@ -43,7 +43,7 @@ extension Location {
     /// userinfo in `context` is the caller's, and a relative reference keeps it.
     ///
     /// The field takes a single reference, so a `Location` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma and a space, throws:
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma and a space, throws:
     /// the joined text holds a space. RFC 9110 §10.2.2 notes that a comma can't separate a list
     /// here, as it is a character a URI-reference may hold.
     ///

@@ -1,8 +1,8 @@
-// Property tests of the authentication fields: any list of challenges, any credentials and any
-// list of parameters (Authentication-Info) serialize and parse back to themselves, a list spelled
+// Property tests of the authentication fields RESTService reads: any credentials and any list of
+// parameters (Authentication-Info) serialize and parse back to themselves, a parameter list spelled
 // from a naive model in any way RFC 9110 §11 lets a sender or recipient write it (any case, either
 // value form, BWS, OWS and empty elements) parses to the model, and any user-id and password Basic
-// accepts decode back.
+// accepts decode back. Challenges (WWW-Authenticate) are HTTPErrors', tested there.
 // propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
 // come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
 // reported input is a seed that reproduces it on every platform and Swift release, with `seeds`
@@ -30,24 +30,6 @@ struct AuthenticationPropertyTests {
     /// Characters a Basic password may hold: a user-id's and a colon.
     static let passwordCharacters: [Character] = Array("aZ09 -._~!\"\\/=@é日\u{A3}:")
 
-    @Test("Any list of challenges serializes and parses back to the same challenges, and serializes the same way again", .tags(.randomized))
-    func challengesRoundTrip() async {
-        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
-
-        await propertyCheck(count: 500, input: seeds) { seed in
-            var generator = Xoshiro256StarStar(seed: seed)
-            let models = (0 ..< generator.integer(in: 0 ... 5)).map { _ in Self.model(&generator) }
-            let expected = WWWAuthenticate(try models.map(Self.challenge))
-
-            let actual = try WWWAuthenticate(expected.fieldValue)
-            let actualProxy = try ProxyAuthenticate(ProxyAuthenticate(expected.challenges).fieldValue)
-
-            #expect(actual == expected)
-            #expect(actual.fieldValue == expected.fieldValue)
-            #expect(actualProxy.challenges == expected.challenges)
-        }
-    }
-
     @Test("Any credentials serialize and parse back to the same credentials", .tags(.randomized))
     func credentialsRoundTrip() async {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
@@ -64,24 +46,6 @@ struct AuthenticationPropertyTests {
 
             #expect(actual.credentials == expected)
             #expect(actualProxy.credentials == expected)
-        }
-    }
-
-    @Test("A list spelled in any case, either value form, BWS around =, and any OWS and empty elements parses to its model", .tags(.randomized))
-    func anySpelling() async {
-        let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
-
-        await propertyCheck(count: 500, input: seeds) { seed in
-            var generator = Xoshiro256StarStar(seed: seed)
-            let models = (0 ..< generator.integer(in: 0 ... 4)).map { _ in Self.model(&generator) }
-            let choices = (0 ..< 64).map { _ in generator.integer(in: 0 ... 255) }
-            let expected = try models.map(Self.challenge)
-            var spelling = Spelling(choices: choices)
-            let fieldValue = spelling.list(expected)
-
-            let actual = try WWWAuthenticate(fieldValue)
-
-            #expect(actual.challenges == expected, "\(fieldValue.debugDescription)")
         }
     }
 
@@ -140,7 +104,7 @@ struct AuthenticationPropertyTests {
         }
     }
 
-    /// A challenge's choices, drawn from `generator`: its kind (a scheme alone, a token68 or
+    /// A set of credentials' choices, drawn from `generator`: its kind (a scheme alone, a token68 or
     /// parameters), scheme, token68, padding, and parameter names and values.
     static func model(_ generator: inout some RandomNumberGenerator) -> (Int, [Int], [Int], Int, [([Int], [Int])]) {
         func indices(into characters: [Character], length: ClosedRange<Int>) -> [Int] {
@@ -170,7 +134,7 @@ struct AuthenticationPropertyTests {
         }
     }
 
-    /// The challenge a model's choices describe.
+    /// The challenge a model's choices describe, whose scheme and what follows it make credentials.
     static func challenge(_ model: (Int, [Int], [Int], Int, [([Int], [Int])])) throws -> Challenge {
         let (kind, scheme, token68, padding, parameters) = model
         let schemeText = String(scheme.map { tokenCharacters[$0] })
@@ -191,7 +155,7 @@ struct AuthenticationPropertyTests {
     }
 }
 
-/// Spells challenges as a recipient must accept them, each choice read from a list of numbers.
+/// Spells parameter lists as a recipient must accept them, each choice read from a list of numbers.
 private struct Spelling {
     let choices: [Int]
     var position = 0
@@ -235,27 +199,6 @@ private struct Spelling {
     /// A parameter, BWS on either side of its `=`.
     mutating func parameter(_ parameter: AuthenticationParameter) -> String {
         anyCase(parameter.name) + whitespace() + "=" + whitespace() + value(parameter.value)
-    }
-
-    /// The challenges as a list, with OWS and empty elements around and between them.
-    mutating func list(_ challenges: [Challenge]) -> String {
-        var text = choose(below: 2) == 0 ? whitespace() : separator()
-        for (index, challenge) in challenges.enumerated() {
-            if index > 0 { text += separator() }
-            text += anyCase(challenge.scheme)
-            if let token68 = challenge.token68 {
-                text += String(repeating: " ", count: 1 + choose(below: 2)) + token68
-            } else if !challenge.parameters.isEmpty {
-                text += String(repeating: " ", count: 1 + choose(below: 2))
-                // An empty element may come first, as the scheme's space opens the list.
-                if choose(below: 4) == 0 { text += "," + whitespace() }
-                for (parameterIndex, parameter) in challenge.parameters.enumerated() {
-                    if parameterIndex > 0 { text += separator() }
-                    text += self.parameter(parameter)
-                }
-            }
-        }
-        return text + (choose(below: 2) == 0 ? whitespace() : separator())
     }
 
     /// The parameters as a list, with OWS and empty elements around and between them.

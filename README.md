@@ -78,7 +78,10 @@ func profile(at url: URL, token: String, configuration: RESTServiceConfiguration
 Nothing is sent until `execute()`. A 1xx, 2xx or 3xx status comes back as the body, its
 `HTTPResponse` and the URL it came from after any redirects; a 4xx throws `HTTPClientError` and a
 5xx `HTTPServerError`, each carrying the request, the response, its body and that URL, so
-`catch HTTPClientError.notFound` handles a 404. The work also throws a `RESTServiceError` when the
+`catch HTTPClientError.notFound` handles a 404. These errors, and the typed values a caller reads
+from them (`RetryAfter`, `WWWAuthenticate`, `Allow`, `ContentRange`), come from
+[HTTPErrors](https://github.com/Tyler-Keith-Thompson/HTTPErrors), which `RESTService` re-exports.
+The work also throws a `RESTServiceError` when the
 request failed, the answer wasn't HTTP or the URL was unusable, `CancellationError` when it was
 cancelled, or whatever your modifier threw. A `RESTServiceConfiguration` holds a base URL for
 relative URLs, default header fields and the transport that sends requests.

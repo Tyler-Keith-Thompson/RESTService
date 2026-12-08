@@ -23,7 +23,7 @@ internal import Parsing
 ///
 /// So an empty ``preferences`` list asks for no content coding, while no field at all accepts
 /// any. A server that refuses a request's content coding answers 415 Unsupported Media Type with
-/// this field, which the client throws as ``HTTPClientError/unsupportedMediaType`` carrying the
+/// this field, which the client throws as `HTTPClientError.unsupportedMediaType` carrying the
 /// response:
 ///
 /// ```swift

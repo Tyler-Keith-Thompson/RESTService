@@ -30,7 +30,7 @@ import HTTPTypes
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct LastEventID: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -49,7 +49,7 @@ extension LastEventID {
     /// Characters beyond ASCII are allowed, and are sent as UTF-8 (WHATWG HTML §9.2.3). An empty ID
     /// throws, as WHATWG HTML §9.2.3 sends no field for one.
     ///
-    /// A field on more than one line, which ``HTTPTypes/HTTPFields/value(_:)`` hands in joined
+    /// A field on more than one line, which `HTTPFields.value(_:)` hands in joined
     /// with a comma and a space, reads as one ID holding them, as an ID may hold both.
     ///
     /// - Parameters:
@@ -76,4 +76,23 @@ extension LastEventID {
     }
 }
 
-extension LastEventID: ISOLatin1FlaggedFieldValue {}
+extension LastEventID: ISOLatin1FlaggedFieldValue {
+    /// Parses a `Last-Event-ID` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedLastEventID`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedLastEventID) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

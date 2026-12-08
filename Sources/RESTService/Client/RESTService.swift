@@ -10,6 +10,11 @@
 // EventStream module, as with HTTPBody below: its parser is the sequence's implementation.
 @_exported import struct EventStream.Event
 import Foundation
+// The whole package, both modules: the client throws its errors, which callers catch and match
+// by constant (`catch HTTPClientError.notFound`), and its field values (`HTTPFieldValue`,
+// `RetryAfter`, `WWWAuthenticate`, `Allow`, `ContentRange`) are the vocabulary RESTService's own
+// field types are built on.
+@_exported import HTTPErrors
 @_exported import HTTPTypes
 import Mockable
 // HTTPBody alone, with the iteration behavior its initializers take, rather than the whole of
@@ -46,9 +51,9 @@ import Mockable
 /// again, which throws `CancellationError` at once.
 ///
 /// A 1xx, 2xx or 3xx status arrives as a ``RESTServiceResponse``: the response's body, its
-/// `HTTPResponse` and the URL it came from after any redirects. A 4xx throws ``HTTPClientError``
-/// and a 5xx ``HTTPServerError``, each carrying the request sent, the response, its body and that
-/// URL. A status outside 100 through 599 throws ``HTTPServerError`` too, as a 500 (RFC 9110 §15).
+/// `HTTPResponse` and the URL it came from after any redirects. A 4xx throws `HTTPClientError`
+/// and a 5xx `HTTPServerError`, each carrying the request sent, the response, its body and that
+/// URL. A status outside 100 through 599 throws `HTTPServerError` too, as a 500 (RFC 9110 §15).
 /// Otherwise the work throws only when no response
 /// arrives: a ``RESTServiceError`` (a transport failure, an answer that isn't an HTTP response, or
 /// a request that can't be sent), `CancellationError` when it is cancelled, or an error the
@@ -124,10 +129,10 @@ public protocol RESTService: Sendable {
     /// - Returns: Work that sends the request each time it is executed, until it is cancelled, and
     ///   gives a ``RESTServiceResponse`` (the response's body, its `HTTPResponse` and the URL it
     ///   came from) when its status is 1xx, 2xx or 3xx. It throws:
-    ///   - ``HTTPClientError`` for a 4xx, and ``HTTPServerError`` for a 5xx, carrying the request
+    ///   - `HTTPClientError` for a 4xx, and `HTTPServerError` for a 5xx, carrying the request
     ///     sent, the response, its body and the URL it came from, including codes HTTPTypes
     ///     doesn't name (RFC 9110 §15 has a client treat one as its class's x00);
-    ///   - ``HTTPServerError`` with status 500 for a status outside 100 through 599, which
+    ///   - `HTTPServerError` with status 500 for a status outside 100 through 599, which
     ///     RFC 9110 §15 says to handle as a 5xx, carrying the same, its response keeping the status
     ///     sent;
     ///   - ``RESTServiceError/invalidRequest`` when `url` has no scheme and the configuration no
@@ -171,8 +176,8 @@ public protocol RESTService: Sendable {
     /// `consumingResponse`, and don't return or keep the response or its body: once the closure
     /// has returned, cancelling the work no longer stops the transfer.
     ///
-    /// A 4xx or 5xx status throws ``HTTPClientError`` or ``HTTPServerError`` before
-    /// `consumingResponse` runs, as the buffered request does. Its ``HTTPError/data`` holds the
+    /// A 4xx or 5xx status throws `HTTPClientError` or `HTTPServerError` before
+    /// `consumingResponse` runs, as the buffered request does. Its `HTTPError.data` holds the
     /// body's first 1 MiB (1,048,576 bytes); the rest is abandoned unread, so the error's data is
     /// the whole body only when the body is no longer than that.
     ///
@@ -270,8 +275,8 @@ public protocol RESTService: Sendable {
     /// let download = try await client.download(url, to: destination).execute()
     /// ```
     ///
-    /// A 2xx status writes the body. A 4xx or 5xx throws ``HTTPClientError`` or
-    /// ``HTTPServerError``, with the body's first 1 MiB, as
+    /// A 2xx status writes the body. A 4xx or 5xx throws `HTTPClientError` or
+    /// `HTTPServerError`, with the body's first 1 MiB, as
     /// ``streamRequest(_:method:body:requestModifier:consumingResponse:)`` throws them, and writes
     /// nothing. A 1xx or 3xx (a 304 Not Modified to a conditional request, or a redirect that
     /// wasn't followed) writes nothing either, and gives a ``RESTServiceDownloadResponse`` whose

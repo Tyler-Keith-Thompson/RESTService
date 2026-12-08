@@ -23,7 +23,7 @@ internal import Parsing
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct Server: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -65,7 +65,7 @@ extension Server {
     /// most 32 deep.
     ///
     /// The field takes a single value, so a `Server` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma and a space,
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma and a space,
     /// throws.
     ///
     /// - Parameters:
@@ -101,4 +101,23 @@ extension Server {
     public static var fieldName: HTTPField.Name { .server }
 }
 
-extension Server: ISOLatin1FlaggedFieldValue {}
+extension Server: ISOLatin1FlaggedFieldValue {
+    /// Parses a `Server` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedContextField`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedContextField) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

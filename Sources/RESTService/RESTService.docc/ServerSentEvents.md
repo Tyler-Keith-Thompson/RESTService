@@ -54,7 +54,7 @@ to resume after that event (§9.2.4). The modifier sees all three and may change
 The method is GET unless you pass another, and a body is sent as it is read, so an API that
 streams its answer to a POST works the same way.
 
-A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError``, as every request does. Any other
+A 4xx or 5xx throws `HTTPClientError` or `HTTPServerError`, as every request does. Any other
 response must be what an event source accepts: status 200, and a `Content-Type` of
 `text/event-stream`, in any case and with any parameters. Otherwise the work throws
 ``NotEventStream`` before your closure runs. That includes a 204, the status a server sends to

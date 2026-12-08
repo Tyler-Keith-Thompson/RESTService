@@ -77,6 +77,11 @@ PACKAGES = [
     # response's server-sent events are read with. The package's reconnecting client and its
     # transport aren't linked. A 0.x package, so patch releases only.
     ("sseservice", "https://github.com/Tyler-Keith-Thompson/SSEService", "minor:0.0.23"),
+    # The 4xx and 5xx errors the client throws (HTTPClientError, HTTPServerError) and the typed
+    # field values they and RESTService's own fields build on (HTTPFieldValue, RetryAfter,
+    # WWWAuthenticate, Allow, ContentRange), re-exported by RESTService. A 0.x package, so patch
+    # releases only.
+    ("httperrors", "https://github.com/Tyler-Keith-Thompson/HTTPErrors", "minor:0.0.17"),
 ]
 
 # Packages that only Apple platforms build (Objective-C, or wrappers of Apple frameworks), by
@@ -157,7 +162,7 @@ MOCKING = "mockable/Mockable"
 MODULES = [
     # Client
     ("RESTService", "Client", "The HTTP client: requests as Afluent units of work over a configured transport, registered with DependencyInjection.",
-     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime", "swift-parsing/Parsing", "sseservice/EventStream"]),
+     ["afluent/Afluent", "dependencyinjection/DependencyInjection", "httperrors/HTTPErrors", "mockable/Mockable", "swift-clocks/Clocks", "swift-http-types/HTTPTypes", "swift-http-types/HTTPTypesFoundation", "swift-http-structured-headers/RawStructuredFieldValues", "swift-log/Logging", "swift-openapi-runtime/OpenAPIRuntime", "swift-parsing/Parsing", "sseservice/EventStream"]),
     # Content. Body encoding and decoding, apart from the client: RESTService depends on no
     # Codable API, so a service that reads its bodies another way never imports this.
     ("RESTServiceContent", "Content", "Response content decoded into `Decodable` values and `Encodable` request bodies, each by its media type.",

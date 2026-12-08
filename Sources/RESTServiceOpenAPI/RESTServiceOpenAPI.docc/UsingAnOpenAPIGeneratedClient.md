@@ -67,7 +67,7 @@ retries, waits, a fresh token and logging all compose onto the work as operators
 
 ### Handling error statuses
 
-A 4xx throws ``/RESTService/HTTPClientError`` and a 5xx ``/RESTService/HTTPServerError``, each
+A 4xx throws `HTTPClientError` and a 5xx `HTTPServerError`, each
 carrying the request sent, the response and its body's first 1 MiB, as RESTService's own requests
 do. That holds for a status the document describes too, so an operation's output only ever holds
 a 1xx, 2xx or 3xx response. Catch the status as you would for any request:

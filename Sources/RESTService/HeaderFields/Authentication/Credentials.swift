@@ -30,7 +30,7 @@ public struct Credentials: Hashable, Sendable {
     ///   - scheme: The authentication scheme, a token (RFC 9110 §5.6.2).
     ///   - token68: The token68: one or more letters, digits, `-`, `.`, `_`, `~`, `+` or `/`, then
     ///     any number of `=` (RFC 9110 §11.2).
-    /// - Throws: ``MalformedAuthentication`` when `scheme` is not a token or `token68` is not a
+    /// - Throws: `MalformedAuthentication` when `scheme` is not a token or `token68` is not a
     ///   token68.
     /// - Complexity: O(*n*), where *n* is the length of `scheme` and `token68` in UTF-8.
     public init(scheme: String, token68: String) throws(MalformedAuthentication) {
@@ -44,7 +44,7 @@ public struct Credentials: Hashable, Sendable {
     /// - Parameters:
     ///   - scheme: The authentication scheme, a token (RFC 9110 §5.6.2).
     ///   - parameters: The auth-params, in the order they are sent; none by default.
-    /// - Throws: ``MalformedAuthentication`` when `scheme` is not a token, or two parameters have
+    /// - Throws: `MalformedAuthentication` when `scheme` is not a token, or two parameters have
     ///   the same name, compared case-insensitively. RFC 9110 §11.2 allows each name once per
     ///   challenge, and credentials are held to the same rule.
     /// - Complexity: O(*n* + *k*), where *n* is the length of `scheme` in UTF-8 and *k* the number
@@ -78,7 +78,7 @@ public struct Credentials: Hashable, Sendable {
     ///   `_`, `~`, `+` or `/`, then any number of `=` (RFC 6750 §2.1, the same rule as RFC 9110
     ///   §11.2's token68).
     /// - Returns: The credentials, whose scheme is `Bearer` and token68 is `token`.
-    /// - Throws: ``MalformedAuthentication`` when `token` is not a b64token, such as an empty one
+    /// - Throws: `MalformedAuthentication` when `token` is not a b64token, such as an empty one
     ///   or one holding a space.
     /// - Complexity: O(*n*), where *n* is the length of `token` in UTF-8.
     public static func bearer(_ token: String) throws(MalformedAuthentication) -> Credentials {
@@ -100,7 +100,7 @@ public struct Credentials: Hashable, Sendable {
     ///   - userID: The user-id, which may be empty.
     ///   - password: The password, which may be empty and may hold colons.
     /// - Returns: The credentials, whose scheme is `Basic` and token68 the encoded user-pass.
-    /// - Throws: ``MalformedAuthentication`` when `userID` holds a colon, which RFC 7617 §2 makes
+    /// - Throws: `MalformedAuthentication` when `userID` holds a colon, which RFC 7617 §2 makes
     ///   invalid as the first colon ends the user-id, or either holds a control character
     ///   (U+0000 through U+001F, or U+007F), which §2 forbids.
     /// - Complexity: O(*n*), where *n* is the length of `userID` and `password`.
@@ -120,7 +120,7 @@ public struct Credentials: Hashable, Sendable {
     /// The scheme compares case-insensitively. The token68 is decoded from base64 (RFC 4648 §4)
     /// and read as UTF-8, and the user-id ends at its first colon (RFC 7617 §2).
     ///
-    /// - Throws: ``MalformedAuthentication`` when the scheme is Basic but the credentials hold
+    /// - Throws: `MalformedAuthentication` when the scheme is Basic but the credentials hold
     ///   parameters or nothing, the token68 is not base64, its bytes are not UTF-8, they hold no
     ///   colon, or the user-id or password holds a control character.
     /// - Complexity: O(*n*), where *n* is the length of the token68.
@@ -210,7 +210,7 @@ extension Credentials {
     /// The `#auth-param` list is read in the recipient's form (§5.6.1.2), so empty elements are
     /// skipped; a token68, or a scheme with no space after it, takes no list.
     ///
-    /// - Throws: ``MalformedAuthentication`` when `fieldValue` breaks the grammar or names a
+    /// - Throws: `MalformedAuthentication` when `fieldValue` breaks the grammar or names a
     ///   parameter twice.
     init(parsing fieldValue: String) throws(MalformedAuthentication) {
         let credentials: Credentials

@@ -24,7 +24,7 @@
 //
 // For If-Range: a value whose first byte past spaces and tabs is a double quote, or whose first
 // two are `W/`, parses exactly when EntityTag (which FuzzEntityTag checks) reads it as a strong
-// tag, and any other exactly when If-Modified-Since (which FuzzRetryAfter checks through the
+// tag, and any other exactly when If-Modified-Since (which FuzzDates checks through the
 // shared HTTP-date parser) reads it, to the same tag or instant; a parsed value round-trips, and
 // the field's bytes, as UTF-8 and as ISO-8859-1, read and are sent as RFC 9110 §5.5's opaque
 // obs-text (FuzzSupport/FieldBytes.swift). Nothing may trap.

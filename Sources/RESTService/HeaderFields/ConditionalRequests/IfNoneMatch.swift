@@ -19,13 +19,13 @@ import HTTPTypes
 ///
 /// ``any`` on a PUT creates a resource only if it doesn't exist yet. When the condition fails on a
 /// method other than GET or HEAD, the server answers 412 Precondition Failed, which throws
-/// ``HTTPClientError/preconditionFailed``. The server compares the tags with the weak comparison
+/// `HTTPClientError.preconditionFailed`. The server compares the tags with the weak comparison
 /// (``EntityTag/weakly(matches:)``), and ignores ``IfModifiedSince`` in a request that has this
 /// field (RFC 9110 §13.2.2).
 ///
 /// Read from a field whose bytes aren't all UTF-8, each tag holds its opaque tag as ISO-8859-1
 /// text and keeps the bytes it was read from, as ``EntityTag`` describes, so equality compares
-/// those bytes and ``HTTPTypes/HTTPFields/setValue(_:)`` sends them.
+/// those bytes and `HTTPFields.setValue(_:)` sends them.
 public enum IfNoneMatch: HTTPFieldValue {
     /// `*`: the resource has no current representation.
     case any
@@ -71,11 +71,22 @@ extension IfNoneMatch {
 // Each tag records whether it was read as ISO-8859-1, rather than the list, so a list a caller
 // makes of tags read from an `ETag` field sends each as the bytes it came as.
 extension IfNoneMatch: ISOLatin1FieldValue {
-    init(isoLatin1FieldValue fieldValue: String, context: Void) throws(MalformedEntityTag) {
+    /// Parses an `If-None-Match` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: ``MalformedEntityTag`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedEntityTag) {
         self = try [EntityTag].entityTagsOrAny(fieldValue).map { Self.entityTags($0.readAsISOLatin1) } ?? .any
     }
 
-    var isoLatin1FieldValueBytes: [UInt8]? {
+    /// The value's serialized text as ISO-8859-1 bytes, each entity tag read as ISO-8859-1 sent
+    /// as the bytes it came as, or `nil` when no tag was read that way.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
         switch self {
         case .any: nil
         case .entityTags(let entityTags): entityTags.isoLatin1ListFieldValueBytes

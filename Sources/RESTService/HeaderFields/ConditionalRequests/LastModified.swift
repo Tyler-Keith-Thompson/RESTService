@@ -51,7 +51,7 @@ extension LastModified {
     /// more than 50 years after `context`.
     ///
     /// The field is a single HTTP-date, so a `Last-Modified` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma, throws.
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma, throws.
     ///
     /// - Parameters:
     ///   - fieldValue: The field's value.

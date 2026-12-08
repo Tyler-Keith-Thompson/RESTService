@@ -77,17 +77,4 @@ struct ResponseStatusTests {
 
         #expect(!actual)
     }
-
-    @Test("A response is rate limited at 429 alone, with or without a Retry-After field", arguments: [
-        (428, false, false), (428, true, false), (429, false, true), (429, true, true), (430, true, false),
-        (502, true, false), (503, false, false), (503, true, false), (504, true, false), (200, true, false),
-    ])
-    func rateLimitedCases(code: Int, hasRetryAfter: Bool, expected: Bool) {
-        let headerFields: HTTPFields = hasRetryAfter ? [.retryAfter: "30"] : [:]
-        let sut = HTTPResponse(status: HTTPResponse.Status(code: code), headerFields: headerFields)
-
-        let actual = sut.isRateLimited
-
-        #expect(actual == expected)
-    }
 }

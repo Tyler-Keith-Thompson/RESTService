@@ -8,7 +8,7 @@ import HTTPTypes
 /// else made, for a resource that sends no entity tags; ``IfMatch`` does the same with an
 /// ``EntityTag``, and a server ignores this field in a request that also has an `If-Match` field
 /// (RFC 9110 §13.2.2). A server whose condition fails may answer 412 Precondition Failed, which
-/// throws ``HTTPClientError/preconditionFailed``:
+/// throws `HTTPClientError.preconditionFailed`:
 ///
 /// ```swift
 /// let work = client.put(url, body: edited) {

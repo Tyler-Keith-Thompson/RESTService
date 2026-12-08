@@ -25,8 +25,8 @@ let user = try await DeferredTask(api) { try await $0.getUser(path: .init(id: 42
     .execute()
 ```
 
-Nothing is sent until the work is executed. A 4xx throws ``/RESTService/HTTPClientError`` and a
-5xx ``/RESTService/HTTPServerError``, a request that gets no response throws
+Nothing is sent until the work is executed. A 4xx throws `HTTPClientError` and a
+5xx `HTTPServerError`, a request that gets no response throws
 ``/RESTService/RESTServiceError``, and cancelled work throws `CancellationError`. There is no
 middleware: retries, waits and every other behavior compose onto the work.
 <doc:UsingAnOpenAPIGeneratedClient> covers generating the client, error statuses, streamed

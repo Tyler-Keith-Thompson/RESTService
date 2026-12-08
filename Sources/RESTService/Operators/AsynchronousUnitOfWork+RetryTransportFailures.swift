@@ -29,7 +29,7 @@ extension AsynchronousUnitOfWork {
     ///   detect" was never applied.
     /// - ``RESTServiceError/transportFailed(_:request:)`` with ``TransportFailure/timedOut`` or
     ///   ``TransportFailure/connectionLost``, after which the request may have been applied, and
-    ///   ``HTTPClientError/requestTimeout``, a 408, for which RFC 9110 §15.5.9 says "the client
+    ///   `HTTPClientError.requestTimeout`, a 408, for which RFC 9110 §15.5.9 says "the client
     ///   MAY repeat that request". These are retried only for a method RFC 9110 §9.2.2 calls
     ///   idempotent: GET, HEAD, OPTIONS, TRACE, PUT and DELETE. RFC 9110 says a client "SHOULD
     ///   NOT automatically retry a request with a non-idempotent method", so a POST, a PATCH or an
@@ -41,7 +41,7 @@ extension AsynchronousUnitOfWork {
     /// such as a mock's `RESTServiceError.transportFailed(.timedOut)` or the constant
     /// `HTTPClientError.requestTimeout`, has no method to call idempotent, so only that opt-in
     /// retries it after a failure that may have left it applied. A mock passes `request:`, or
-    /// throws a 408 made with ``HTTPClientError/init(request:response:data:url:)``, to be retried as
+    /// throws a 408 made with `HTTPClientError.init(request:response:data:url:)`, to be retried as
     /// a real failure is.
     ///
     /// Every other error passes through unchanged and isn't retried: ``TransportFailure/other``

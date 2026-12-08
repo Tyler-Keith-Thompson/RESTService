@@ -241,7 +241,7 @@ extension URLSessionTask {
             // The initializers throw only for a status outside their class, which this switch rules out.
             case .clientError: throw try HTTPClientError(request: request, response: response, data: body, url: url)
             case .serverError: throw try HTTPServerError(request: request, response: response, data: body, url: url)
-            case .invalid: throw HTTPServerError(request: request, invalidStatusResponse: response, data: body, url: url)
+            case .invalid: throw try HTTPServerError(request: request, invalidStatusResponse: response, data: body, url: url)
             case .informational, .successful, .redirection: break
             }
         }

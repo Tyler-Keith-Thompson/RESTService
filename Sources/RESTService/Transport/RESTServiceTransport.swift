@@ -28,7 +28,7 @@ import OpenAPIRuntime
 /// debug builds, in the configuration to answer requests without a network.
 ///
 /// A transport has no opinion on the status: a 404 or a 503 is an answer it returns like a 200,
-/// and the client throws ``HTTPClientError`` or ``HTTPServerError`` for it.
+/// and the client throws `HTTPClientError` or `HTTPServerError` for it.
 @Mockable // Mocks are compiled out of release builds.
 public protocol RESTServiceTransport: Sendable {
     /// Sends `request` with `body` and returns the answer.

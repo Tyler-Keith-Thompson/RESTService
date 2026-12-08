@@ -20,8 +20,8 @@ extension AsynchronousUnitOfWork {
     /// the request that was refused. Whether a method is idempotent is read from that refused
     /// request, which the error carries.
     ///
-    /// It retries ``HTTPClientError/tooManyRequests`` (RFC 6585 §4) and
-    /// ``HTTPServerError/serviceUnavailable``, which RFC 9110 §15.6.4 makes a temporary overload.
+    /// It retries `HTTPClientError.tooManyRequests` (RFC 6585 §4) and
+    /// `HTTPServerError.serviceUnavailable`, which RFC 9110 §15.6.4 makes a temporary overload.
     /// Before each retry it waits on ``DependencyInjection/Container/RESTServiceClock``:
     ///
     /// - the response's `Retry-After` (RFC 9110 §10.2.3), waited exactly, as jitter could retry
@@ -59,7 +59,7 @@ extension AsynchronousUnitOfWork {
     /// `retryingNonIdempotentMethods` is `true`, for a request the caller knows is safe to repeat
     /// (one carrying an idempotency key, say). A constant such as `HTTPClientError.tooManyRequests` carries no request, so only
     /// that opt-in retries it; a mock throws one made with
-    /// ``HTTPClientError/init(request:response:data:url:)`` to be retried as a real answer is.
+    /// `HTTPClientError.init(request:response:data:url:)` to be retried as a real answer is.
     ///
     /// Each retry runs this work again, so the request modifier builds a fresh request. Every
     /// other error, other error statuses included, passes through unchanged and isn't retried.
@@ -89,13 +89,13 @@ extension AsynchronousUnitOfWork {
     ///   - maximumWait: The longest wait a `Retry-After` or `RateLimit` field asks for to wait
     ///     out; a longer one ends the retries at once, without waiting. `nil`, the default, waits
     ///     as long as the server asks, up to 2^31 seconds (about 68 years), the bound
-    ///     ``RetryAfter/delay(after:)`` puts on any wait, and the operator on an effective window.
+    ///     `RetryAfter.delay(after:)` puts on any wait, and the operator on an effective window.
     ///     RFC 9110 sets no bound, and the RateLimit fields draft (§9.5.1) has clients set their
     ///     own.
     ///   - retryingNonIdempotentMethods: Whether to retry a request whose method isn't idempotent.
     ///     Defaults to `false`.
     /// - Returns: Work that gives the first answer with no error status. It throws the last
-    ///   ``HTTPClientError/tooManyRequests`` or ``HTTPServerError/serviceUnavailable``, with its
+    ///   `HTTPClientError.tooManyRequests` or `HTTPServerError.serviceUnavailable`, with its
     ///   request, response and body, once `retries` are spent, the fallback strategy declines or
     ///   the wait the server asks for exceeds `maximumWait`; any other error this work throws, unchanged; and
     ///   `CancellationError` when it is cancelled during a wait or before an immediate retry,

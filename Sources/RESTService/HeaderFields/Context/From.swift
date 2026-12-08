@@ -91,7 +91,7 @@ extension From {
     /// none.
     ///
     /// The field takes a single mailbox, so a `From` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma and a space,
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma and a space,
     /// throws.
     ///
     /// - Parameters:

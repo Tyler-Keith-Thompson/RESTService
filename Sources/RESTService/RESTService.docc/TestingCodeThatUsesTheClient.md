@@ -64,8 +64,8 @@ func decodesRepository() async throws {
 
 The mock never runs the request modifier, so a test of what a modifier sets resolves the real
 client instead. A mock answers with an error status by throwing one made with
-``HTTPClientError/init(request:response:data:url:)`` or
-``HTTPServerError/init(request:response:data:url:)``, which carries its request, response, body
+`HTTPClientError.init(request:response:data:url:)` or
+`HTTPServerError.init(request:response:data:url:)`, which carries its request, response, body
 and URL as a real one does. Its status alone decides equality, so
 `#expect(throws: HTTPClientError.notFound)` matches it, and
 ``Afluent/AsynchronousUnitOfWork/respondToRateLimiting(retries:fallback:maximumWait:retryingNonIdempotentMethods:)``
@@ -109,8 +109,8 @@ To run the real client, give it a mock transport. ``RESTServiceTransport`` is `@
 debug builds of RESTService have a `MockRESTServiceTransport`. Stub
 ``RESTServiceTransport/send(_:body:)``: it receives the request as the client sends it, after the
 base URL, the default header fields, the `User-Agent` and the request modifier, and returns a
-``RESTServiceResponse`` whatever its status. The client throws ``HTTPClientError`` or
-``HTTPServerError`` for a 4xx or 5xx, as it does for a real transport's. Stubs for the same
+``RESTServiceResponse`` whatever its status. The client throws `HTTPClientError` or
+`HTTPServerError` for a 4xx or 5xx, as it does for a real transport's. Stubs for the same
 request answer in order, the last one answering every request after it, and `.matching` tells
 requests apart by their path, method or fields.
 

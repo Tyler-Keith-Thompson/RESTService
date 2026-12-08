@@ -29,7 +29,7 @@ extension RESTServiceConfiguration {
     /// URL ending in a slash doesn't double it. A relative server URL is resolved against the
     /// configuration's base URL.
     ///
-    /// A 4xx throws ``/RESTService/HTTPClientError`` and a 5xx ``/RESTService/HTTPServerError``,
+    /// A 4xx throws `HTTPClientError` and a 5xx `HTTPServerError`,
     /// as the client's requests do, even for a status the document describes, so the generated
     /// client sees only 1xx, 2xx and 3xx responses. The response's body streams as it arrives.
     /// The generated client wraps what the transport throws in its `ClientError`;

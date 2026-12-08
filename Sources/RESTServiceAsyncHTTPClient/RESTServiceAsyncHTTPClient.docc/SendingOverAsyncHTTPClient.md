@@ -105,7 +105,7 @@ recipient treat as opaque data. SwiftNIO's HTTP/1.1 parser reads each field valu
 and replaces every byte that isn't part of UTF-8 with U+FFFD. So a value holding a byte such as
 0xE9 alone reaches the response's fields as U+FFFD, and the byte the server sent is lost before
 the transport sees it. A typed value reads that U+FFFD as text, so it never reads the field as
-ISO-8859-1, as ``/RESTService/HTTPFieldValue`` describes for transports that keep the bytes.
+ISO-8859-1, as `HTTPFieldValue` describes for transports that keep the bytes.
 Values that are UTF-8 arrive intact.
 
 ### Folded field lines
@@ -120,7 +120,7 @@ each fold as spaces.
 ### Two errors named HTTPClientError
 
 AsyncHTTPClient's errors are `HTTPClientError`, and RESTService's 4xx error is
-``/RESTService/HTTPClientError`` too. A file that imports both modules names RESTService's with a
+`HTTPClientError` too. A file that imports both modules names RESTService's with a
 scoped import, since `RESTService.HTTPClientError` reads as a member of the `RESTService` protocol:
 
 ```swift

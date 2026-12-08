@@ -13,6 +13,7 @@ swift_library(
     deps = [
         "@swiftpkg_afluent//:Afluent",
         "@swiftpkg_dependencyinjection//:DependencyInjection",
+        "@swiftpkg_httperrors//:HTTPErrors",
         "@swiftpkg_mockable//:Mockable",
         "@swiftpkg_swift_clocks//:Clocks",
         "@swiftpkg_swift_http_types//:HTTPTypes",

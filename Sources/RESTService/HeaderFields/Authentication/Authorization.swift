@@ -14,14 +14,14 @@ import HTTPTypes
 /// ```
 ///
 /// A server that refuses the credentials answers 401 Unauthorized, which throws
-/// ``HTTPClientError/unauthorized`` carrying the response, whose ``WWWAuthenticate`` field says
+/// `HTTPClientError.unauthorized` carrying the response, whose `WWWAuthenticate` field says
 /// what it accepts. Getting new credentials and trying again is for the caller to compose.
 ///
 /// Its description, like that of its ``Credentials``, names the scheme alone.
 ///
 /// Read from a field whose bytes aren't all UTF-8, a value holds its text as ISO-8859-1, compares
 /// unequal to the same text read from UTF-8, and is sent as the bytes it was read from, as
-/// ``HTTPFieldValue`` describes.
+/// `HTTPFieldValue` describes.
 public struct Authorization: HTTPFieldValue {
     /// Whether the value was read as ISO-8859-1 text from a field whose bytes aren't all UTF-8;
     /// only `init(isoLatin1FieldValue:context:)` sets it.
@@ -57,13 +57,13 @@ extension Authorization {
     /// - Spaces and tabs around the whole value are ignored.
     ///
     /// The field takes one set of credentials, so an `Authorization` field on more than one line,
-    /// which ``HTTPTypes/HTTPFields/value(_:)`` hands in joined with a comma, throws unless the
+    /// which `HTTPFields.value(_:)` hands in joined with a comma, throws unless the
     /// joined text happens to be one list of parameters.
     ///
     /// - Parameters:
     ///   - fieldValue: The field's value.
     ///   - context: Nothing; the field's text is all parsing needs.
-    /// - Throws: ``MalformedAuthentication`` when `fieldValue` does not follow the grammar.
+    /// - Throws: `MalformedAuthentication` when `fieldValue` does not follow the grammar.
     /// - Complexity: O(*n* + *k*), where *n* is the length of `fieldValue` in UTF-8 and *k* the
     ///   number of parameters.
     public init(_ fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
@@ -86,4 +86,23 @@ extension Authorization {
     public static var fieldName: HTTPField.Name { .authorization }
 }
 
-extension Authorization: ISOLatin1FlaggedFieldValue {}
+extension Authorization: ISOLatin1FlaggedFieldValue {
+    /// Parses an `Authorization` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: Nothing; the field's text is all parsing needs.
+    /// - Throws: `MalformedAuthentication` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Void = ()) throws(MalformedAuthentication) {
+        try self.init(flaggingISOLatin1FieldValue: fieldValue, context: context)
+    }
+
+    /// The value's serialized text as ISO-8859-1 bytes, for a value read as ISO-8859-1, or `nil`
+    /// for any other.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
+        flaggedISOLatin1FieldValueBytes
+    }
+}

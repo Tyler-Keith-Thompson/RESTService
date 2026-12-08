@@ -30,7 +30,7 @@ import HTTPTypes
 ///
 /// Read from a field whose bytes aren't all UTF-8, an entity tag holds its opaque tag as
 /// ISO-8859-1 text and keeps the bytes it was read from, as ``EntityTag`` describes, so equality
-/// compares those bytes and ``HTTPTypes/HTTPFields/setValue(_:)`` sends them.
+/// compares those bytes and `HTTPFields.setValue(_:)` sends them.
 public struct IfRange: HTTPFieldValue {
     /// The validator a value holds.
     public enum Validator: Hashable, Sendable {
@@ -91,7 +91,7 @@ extension IfRange {
     /// reads one.
     ///
     /// The field takes a single validator, so an `If-Range` field on more than one line, which
-    /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma, throws.
+    /// `HTTPFields.value(_:context:)` hands in joined with a comma, throws.
     ///
     /// - Parameters:
     ///   - fieldValue: The field's value.
@@ -141,7 +141,14 @@ extension IfRange {
 // The entity tag records whether it was read as ISO-8859-1, as in `IfMatch`, so an `If-Range` a
 // caller makes of a tag read from an `ETag` field sends the bytes the tag came as.
 extension IfRange: ISOLatin1FieldValue {
-    init(isoLatin1FieldValue fieldValue: String, context: Date) throws(MalformedRangeRequestField) {
+    /// Parses an `If-Range` field value given as ISO-8859-1 text, read from bytes that aren't all
+    /// UTF-8, as ``init(_:context:)`` does, and records that it was.
+    ///
+    /// - Parameters:
+    ///   - fieldValue: The field's value, each byte as the character of the same number.
+    ///   - context: When the message arrived, which an RFC 850 date reads for its century.
+    /// - Throws: ``MalformedRangeRequestField`` when `fieldValue` is not a value of the field.
+    public init(isoLatin1FieldValue fieldValue: String, context: Date) throws(MalformedRangeRequestField) {
         let value = try IfRange(fieldValue, context: context)
         guard case var .entityTag(entityTag) = value.validator else {
             self = value
@@ -151,7 +158,11 @@ extension IfRange: ISOLatin1FieldValue {
         self.init(uncheckedValidator: .entityTag(entityTag))
     }
 
-    var isoLatin1FieldValueBytes: [UInt8]? {
+    /// The value's serialized text as ISO-8859-1 bytes, each entity tag read as ISO-8859-1 sent
+    /// as the bytes it came as, or `nil` when no tag was read that way.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of ``fieldValue``.
+    public var isoLatin1FieldValueBytes: [UInt8]? {
         guard case let .entityTag(entityTag) = validator, entityTag.isISOLatin1 else { return nil }
         // A tag held here is strong, so it is sent without `W/`.
         return Array("\"".utf8) + entityTag.opaqueTagBytes + Array("\"".utf8)

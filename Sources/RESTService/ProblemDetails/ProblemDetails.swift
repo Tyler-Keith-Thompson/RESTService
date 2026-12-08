@@ -4,7 +4,7 @@ import HTTPTypes
 /// A problem details object (RFC 9457): the JSON body, labeled `application/problem+json`, that an
 /// HTTP API sends with an error status to say what went wrong.
 ///
-/// Read one from the error a 4xx or 5xx throws with ``HTTPError/problemDetails()``, or
+/// Read one from the error a 4xx or 5xx throws with ``HTTPErrorModule/HTTPError/problemDetails()``, or
 /// from any response and its body with ``init(data:response:context:)``:
 ///
 /// ```swift
@@ -89,7 +89,7 @@ extension ProblemDetails {
     ///     object.
     ///   - context: The URL to resolve ``type`` and ``instance`` against, the document's base URI
     ///     (RFC 9457 §3.1.1, RFC 3986 §5.1): the URL the response came from,
-    ///     ``RESTServiceResponse/url`` or an error's ``HTTPError/url``, which is the one a
+    ///     ``RESTServiceResponse/url`` or an error's `HTTPError.url`, which is the one a
     ///     redirected request ended at (RFC 3986 §5.1.3).
     /// - Returns: `nil` when `response` doesn't label its body `application/problem+json`.
     /// - Throws: ``MalformedProblemDetails`` when the body is labeled `application/problem+json`

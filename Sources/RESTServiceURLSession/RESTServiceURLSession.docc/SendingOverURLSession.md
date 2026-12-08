@@ -143,7 +143,7 @@ on the wire. A check against a server on the same machine found:
   server sent them. A value whose bytes aren't all UTF-8 then reads as
   ISO-8859-1 text in the typed values that carry obs-text, and
   `HTTPFields.setValue(_:)` sends it back as the same bytes, as
-  ``/RESTService/HTTPFieldValue`` describes. `HTTPField`'s `value` reads each byte that isn't
+  `HTTPFieldValue` describes. `HTTPField`'s `value` reads each byte that isn't
   part of UTF-8 as U+FFFD; `withUnsafeBytesOfValue(_:)` gives the bytes.
 - On Linux, swift-corelibs-foundation reads each field line as UTF-8, and the transport takes
   each value back as its UTF-8, so a UTF-8 value such as `café` reaches the response's fields as

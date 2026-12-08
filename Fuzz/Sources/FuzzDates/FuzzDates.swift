@@ -1,32 +1,29 @@
-// RetryAfter's parser against a model. Each input is one of three kinds of field value: tokens
-// strung together from the grammar's pieces (digits, day and month names, GMT in two cases, the
-// separators, other whitespace and stray characters), an HTTP-date in one of its three forms built
-// from fields that may each be out of range (a year past 9999, month names that don't exist, day
-// 0 or 32, hour 24, minute and second 60 and 61), perhaps under another weekday's name, and received at a chosen
-// instant, or such a date with one byte inserted, replaced or removed.
+// The HTTP-date fields' parser against a model. Each input is one of three kinds of field value:
+// tokens strung together from the grammar's pieces (digits, day and month names, GMT in two cases,
+// the separators, other whitespace and stray characters), an HTTP-date in one of its three forms
+// built from fields that may each be out of range (a year past 9999, month names that don't exist,
+// day 0 or 32, hour 24, minute and second 60 and 61), perhaps under another weekday's name, and
+// received at a chosen instant, or such a date with one byte inserted, replaced or removed.
 //
-// For any value, whatever it is: a value that is digits alone (around spaces and tabs) parses as
-// the standard library's UInt64 reads it capped at 2^31 (RFC 9111 §1.2.2), or as 2^31 when that is
-// nil; a value with nothing but
-// spaces and tabs throws; a parsed date is a whole second from 1900-01-01 00:00:00 through
-// 9999-12-31 23:59:59 UTC, the years RFC 5322 §3.3 lets a sender write; and
-// serializing a parsed value then parsing that gives the same value back, its date as a 29-byte
-// IMF-fixdate. For a built date, it parses exactly when a naive reference says it is valid (the
-// month and day exist, the time is in range or 23:59:60, and the year, RFC 850's chosen by walking
-// back from 50 years after receipt, is 0000 through 9999; the day name may be any of the form's,
-// as RFC 9110 §5.6.7 has a recipient be robust), and then to the instant the reference counts day
-// by day from 0000-01-01, or 1900-01-01 00:00:00 UTC when that is earlier, whichever day name it
-// was written with. delay(after:) never traps, is never negative and never longer than 2^31 seconds, from the receipt date or any other. Every
-// value also parses as a Date field (OriginationDate) and as an Expires field, which share the
-// HTTP-date grammar: exactly when it parses as a Retry-After HTTP-date, to the same instant, so a
-// built date's is the reference's, and each serializes and parses back to itself. Nothing may trap.
+// For any value, whatever it is: a value with nothing but spaces and tabs throws; a parsed Date
+// field (OriginationDate) is a whole second from 1900-01-01 00:00:00 through 9999-12-31 23:59:59
+// UTC, the years RFC 5322 §3.3 lets a sender write, and serializes as a 29-byte IMF-fixdate that
+// parses back to it. For a built date, it parses exactly when a naive reference says it is valid
+// (the month and day exist, the time is in range or 23:59:60, and the year, RFC 850's chosen by
+// walking back from 50 years after receipt, is 0000 through 9999; the day name may be any of the
+// form's, as RFC 9110 §5.6.7 has a recipient be robust), and then to the instant the reference
+// counts day by day from 0000-01-01, or 1900-01-01 00:00:00 UTC when that is earlier, whichever day
+// name it was written with. Every value parses as an Expires field exactly when it parses as a
+// Date field, to the same instant, and round-trips; and as a Retry-After HTTP-date (HTTPErrors'
+// RetryAfter, whose HTTP-date grammar RESTService's copy must keep matching) to the same instant
+// too. Nothing may trap.
 
 import Foundation
 import FuzzSupport
 import RESTService
 
 @main
-enum FuzzRetryAfter {
+enum FuzzDates {
     static func main() {
         runFuzzer(fuzz)
     }
@@ -39,7 +36,6 @@ enum FuzzRetryAfter {
     static let longDayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     // A name that is no month on either side, so months 0 and 13 are malformed.
     static let monthNames = ["Jnu", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Okt"]
-    static let earliest: Int64 = -62_167_219_200
     // 1900-01-01 00:00:00 UTC: a date before it reads as it (RFC 5322 §3.3's "any numeric year 1900
     // or later"), so a parsed date is one the field can send.
     static let earliestGenerated: Int64 = -2_208_988_800
@@ -69,62 +65,45 @@ enum FuzzRetryAfter {
         }
     }
 
-    /// Checks the properties every value has, and returns what it parsed as.
+    /// Checks the properties every value has, and returns the instant it parsed as as a `Date`
+    /// field.
     @discardableResult
-    static func checkAnyValue(_ fieldValue: String, receivedAt: Date) -> RetryAfter? {
-        let actual = try? RetryAfter(fieldValue, context: receivedAt)
-        checkDateFields(fieldValue, receivedAt: receivedAt, retryAfter: actual)
+    static func checkAnyValue(_ fieldValue: String, receivedAt: Date) -> Date? {
+        let actual = try? OriginationDate(fieldValue, context: receivedAt)
         let trimmed = String(fieldValue.drop { $0 == " " || $0 == "\t" }.reversed().drop { $0 == " " || $0 == "\t" }.reversed())
         if trimmed.isEmpty {
             check(actual == nil, "\(fieldValue.debugDescription) is only whitespace but parsed as \(String(describing: actual))")
         }
-        if !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ ("0" ... "9").contains($0) }) {
-            let expected = RetryAfter.delaySeconds(min(UInt64(trimmed) ?? .max, 2_147_483_648))
-            check(actual == expected, "\(fieldValue.debugDescription) parsed as \(String(describing: actual)), expected \(String(describing: expected))")
-        }
+        checkOtherFields(fieldValue, receivedAt: receivedAt, date: actual?.date)
         guard let actual else { return nil }
-        if case .httpDate(let date) = actual {
-            let seconds = date.timeIntervalSince1970
-            check(seconds.rounded(.down) == seconds && (TimeInterval(earliestGenerated) ... TimeInterval(latest)).contains(seconds), "\(fieldValue.debugDescription) parsed as \(date.timeIntervalSince1970), outside the range or not whole")
-            check(actual.fieldValue.utf8.count == 29, "\(actual.fieldValue.debugDescription) is no IMF-fixdate")
-        } else {
-            check(!trimmed.isEmpty && trimmed.unicodeScalars.allSatisfy { ("0" ... "9").contains($0) }, "\(fieldValue.debugDescription) parsed as \(actual) but isn't digits")
-        }
-        let reparsed = try? RetryAfter(actual.fieldValue, context: receivedAt)
-        check(reparsed == actual, "\(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
-        for start in [receivedAt, Date(timeIntervalSince1970: TimeInterval(earliest)), .distantPast] {
-            let delay = actual.delay(after: start)
-            check(delay >= .zero, "\(actual) gave a negative delay after \(start)")
-            check(delay <= .seconds(2_147_483_648), "\(actual) gave \(delay) after \(start), past 2^31 seconds")
-        }
-        return actual
+        let seconds = actual.date.timeIntervalSince1970
+        check(seconds.rounded(.down) == seconds && (TimeInterval(earliestGenerated) ... TimeInterval(latest)).contains(seconds), "\(fieldValue.debugDescription) parsed as \(seconds), outside the range or not whole")
+        check(actual.fieldValue.utf8.count == 29, "\(actual.fieldValue.debugDescription) is no IMF-fixdate")
+        let reparsed = try? OriginationDate(actual.fieldValue, context: receivedAt)
+        check(reparsed == actual, "the Date field \(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
+        return actual.date
     }
 
-    /// Checks that `fieldValue` parses as a `Date` field and as an `Expires` field exactly when it
-    /// parses as a `Retry-After` HTTP-date, to the same instant, and that each parsed value
-    /// serializes and parses back to itself; a built date's `Retry-After` is checked against the
-    /// reference, so these are too.
-    static func checkDateFields(_ fieldValue: String, receivedAt: Date, retryAfter: RetryAfter?) {
-        let expectedDate: Date? = if case .httpDate(let date) = retryAfter { date } else { nil }
-        let actual = try? OriginationDate(fieldValue, context: receivedAt)
-        let expected = expectedDate.map(OriginationDate.init)
-        check(actual == expected, "\(fieldValue.debugDescription) received at \(receivedAt) parsed as the Date field \(String(describing: actual)), expected \(String(describing: expected))")
+    /// Checks that `fieldValue` parses as an `Expires` field, and as a `Retry-After` HTTP-date,
+    /// exactly when it parses as a `Date` field, to the same instant `date`, and that the
+    /// `Expires` value serializes and parses back to itself.
+    static func checkOtherFields(_ fieldValue: String, receivedAt: Date, date: Date?) {
         let actualExpires = try? Expires(fieldValue, context: receivedAt)
-        let expectedExpires = expectedDate.map(Expires.init)
+        let expectedExpires = date.map(Expires.init)
         check(actualExpires == expectedExpires, "\(fieldValue.debugDescription) received at \(receivedAt) parsed as the Expires field \(String(describing: actualExpires)), expected \(String(describing: expectedExpires))")
-        if let actual {
-            let reparsed = try? OriginationDate(actual.fieldValue, context: receivedAt)
-            check(reparsed == actual, "the Date field \(fieldValue.debugDescription) parsed as \(actual), whose \(actual.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
-        }
         if let actualExpires {
             let reparsed = try? Expires(actualExpires.fieldValue, context: receivedAt)
             check(reparsed == actualExpires, "the Expires field \(fieldValue.debugDescription) parsed as \(actualExpires), whose \(actualExpires.fieldValue.debugDescription) parsed as \(String(describing: reparsed))")
         }
+        // A value of digits alone is delay-seconds to Retry-After, which no Date field reads.
+        let retryAfter = try? RetryAfter(fieldValue, context: receivedAt)
+        let actualRetryAfterDate: Date? = if case .httpDate(let retryDate) = retryAfter { retryDate } else { nil }
+        check(actualRetryAfterDate == date, "\(fieldValue.debugDescription) received at \(receivedAt) parsed as the Retry-After \(String(describing: retryAfter)), but as the Date field \(String(describing: date))")
     }
 
     /// An HTTP-date in a form the input picks, from fields that may be out of range, and what the
     /// naive reference says it parses as.
-    static func builtDate(_ input: inout FuzzInput, received: Fields) -> (fieldValue: String, expected: RetryAfter?) {
+    static func builtDate(_ input: inout FuzzInput, received: Fields) -> (fieldValue: String, expected: Date?) {
         var fields = Fields(
             year: Int64(input.byte() * 40 + input.int(below: 40)), month: Int64(input.int(in: 0 ... 13)), day: Int64(input.int(in: 0 ... 32)),
             hour: Int64(input.int(in: 0 ... 25)), minute: Int64(input.int(in: 0 ... 61)), second: Int64(input.int(in: 0 ... 61))
@@ -152,7 +131,7 @@ enum FuzzRetryAfter {
         folded.second = min(fields.second, 59)
         let seconds = folded.naiveSecondsSince1970 + (isLeapSecond ? 1 : 0)
         guard seconds <= latest else { return (fieldValue, nil) }
-        return (fieldValue, .httpDate(Date(timeIntervalSince1970: TimeInterval(max(seconds, earliestGenerated)))))
+        return (fieldValue, Date(timeIntervalSince1970: TimeInterval(max(seconds, earliestGenerated))))
     }
 
     static func padded(_ value: Int64, _ width: Int) -> String {

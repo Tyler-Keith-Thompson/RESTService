@@ -15,10 +15,10 @@ operator waits them out and sends the request again.
 ### The statuses that ask for a wait
 
 A 429 Too Many Requests (RFC 6585 §4) says the client sent too many requests in a given time, and
-throws ``HTTPClientError/tooManyRequests``. A 503 Service Unavailable (RFC 9110 §15.6.4) says the
+throws `HTTPClientError.tooManyRequests`. A 503 Service Unavailable (RFC 9110 §15.6.4) says the
 server is overloaded or down for maintenance for now, and throws
-``HTTPServerError/serviceUnavailable``. Either may carry a `Retry-After` field (RFC 9110 §10.2.3),
-and neither has to. ``HTTPTypes/HTTPResponse/isRateLimited`` is true for a 429.
+`HTTPServerError.serviceUnavailable`. Either may carry a `Retry-After` field (RFC 9110 §10.2.3),
+and neither has to. `HTTPResponse.isRateLimited` is true for a 429.
 
 ### Reading Retry-After yourself
 
@@ -27,7 +27,7 @@ and neither has to. ``HTTPTypes/HTTPResponse/isRateLimited`` is true for a 429.
 the response arrived. A date counts from the response's `Date` field, so a client whose clock is
 off from the server's still waits as long as the server meant; without a `Date` field that parses,
 it counts from when the response arrived. It gives `nil` when the response has no `Retry-After`
-field, and a value that is neither a number of seconds nor a date throws ``MalformedRetryAfter``.
+field, and a value that is neither a number of seconds nor a date throws `MalformedRetryAfter`.
 A number of seconds past 2^31 (about 68 years) reads as 2^31, as RFC 9111 §1.2.2 has a recipient
 read one too large, and no wait is longer, so any of them can be slept on a `ContinuousClock`.
 
@@ -43,8 +43,8 @@ func profileWaitingOnce(at url: URL, from client: any RESTService, clock: some C
 }
 ```
 
-To look at the field itself, ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)`` parses it into a
-``RetryAfter``: a number of seconds or a date in any form RFC 9110 has a recipient accept.
+To look at the field itself, `HTTPResponse.retryAfter(receivedAt:)` parses it into a
+`RetryAfter`: a number of seconds or a date in any form RFC 9110 has a recipient accept.
 
 ### Reading the RateLimit fields
 

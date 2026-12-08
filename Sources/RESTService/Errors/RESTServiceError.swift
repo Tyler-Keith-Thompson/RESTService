@@ -3,8 +3,8 @@ import HTTPTypes
 
 /// Why a ``RESTService/RESTService`` request gave no response.
 ///
-/// A response with an error status is not one of these: a 4xx throws ``HTTPClientError`` and a
-/// 5xx ``HTTPServerError``, each carrying the request, the response and its body. Cancellation is not one of these cases
+/// A response with an error status is not one of these: a 4xx throws `HTTPClientError` and a
+/// 5xx `HTTPServerError`, each carrying the request, the response and its body. Cancellation is not one of these cases
 /// either; work cancelled while it runs throws `CancellationError`.
 public enum RESTServiceError: Error, Hashable, Sendable {
     // The request is carried for the reason an error status carries it: its method says whether

@@ -4,8 +4,9 @@ An HTTP client for Swift that models the HTTP spec as types.
 
 ## Overview
 
-RESTService is built on Apple's HTTP types for its vocabulary, Afluent for its units of work and
-DependencyInjection for its default client.
+RESTService is built on Apple's HTTP types for its vocabulary, Afluent for its units of work,
+DependencyInjection for its default client, and HTTPErrors for the errors a 4xx or 5xx throws and
+the typed header fields beneath its own. `import RESTService` brings all of them.
 
 ```swift
 import RESTService
@@ -17,9 +18,9 @@ the rest of the methods RFC 9110 names. For any other method, extension methods 
 ``RESTService/request(_:method:body:requestModifier:)``. The work a method returns sends nothing
 until it is executed. A 1xx, 2xx or 3xx status comes back as a ``RESTServiceResponse``: the
 body, its `HTTPResponse` and the URL it came from, which after a redirect is the URL the redirect
-ended at. A 4xx or 5xx throws ``HTTPClientError`` or ``HTTPServerError`` carrying the request sent,
+ended at. A 4xx or 5xx throws `HTTPClientError` or `HTTPServerError` carrying the request sent,
 the response, its body and that URL, and a code outside 100 through 599 throws
-``HTTPServerError`` as a 500. When no response arrives, a ``RESTServiceError`` says why, and
+`HTTPServerError` as a 500. When no response arrives, a ``RESTServiceError`` says why, and
 cancelled work throws `CancellationError`.
 The configuration holds a base URL that relative URLs resolve against, header fields requests
 start with, and the ``RESTServiceTransport`` that sends them. Each client keeps the configuration
@@ -57,7 +58,7 @@ let work = client.post(url, body: payload) {
 ```
 
 The modifier runs again on every execution and every retry attempt, so a retry sends a request
-built afresh. An expired token throws ``HTTPClientError/unauthorized``, so to refresh it and try
+built afresh. An expired token throws `HTTPClientError.unauthorized`, so to refresh it and try
 again, `retry` on that error with a side effect that refreshes the token. The retry carries the
 new token.
 
@@ -86,7 +87,7 @@ other format in your own module. [Decoding and encoding content](https://tyler-k
 [RESTServiceOpenAPI](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceopenapi),
 a product of its own, sends the requests of a client that swift-openapi-generator generates
 through a configuration's transport. Its call to an operation is a unit of work that throws
-``HTTPClientError``, ``HTTPServerError`` and ``RESTServiceError`` as the client's requests do, so
+`HTTPClientError`, `HTTPServerError` and ``RESTServiceError`` as the client's requests do, so
 the operators below chain onto it unchanged.
 [Using an OpenAPI-generated client](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceopenapi/usinganopenapigeneratedclient)
 covers generating the client, error statuses, streamed bodies and testing.
@@ -117,15 +118,17 @@ sequence of its progress, as ``TransferProgress`` values, and then its output.
 
 ### Handling error statuses
 
-A 4xx status throws ``HTTPClientError`` and a 5xx ``HTTPServerError``: the client error and
+A 4xx status throws `HTTPClientError` and a 5xx `HTTPServerError`: the client error and
 server error classes of RFC 9110 §15.5 and §15.6. Each carries the `HTTPRequest` sent, the
 `HTTPResponse` and its body, so the caller still has the header fields and any problem
 description. A code HTTPTypes doesn't name, such as 499 or 590, throws
 its class's error, as RFC 9110 §15 has a client treat an unrecognized code as its class's x00.
 A code outside 100 through 599, such as 600 or 999, is invalid, and RFC 9110 §15 says to handle it
-as a 5xx: it throws ``HTTPServerError`` with status 500, whose `response` keeps the code sent.
-Equality compares the status alone, so a constant such as ``HTTPClientError/notFound`` names a
-status to catch, and `any` ``HTTPError`` catches both classes.
+as a 5xx: it throws `HTTPServerError` with status 500, whose `response` keeps the code sent.
+Equality compares the status alone, so a constant such as `HTTPClientError.notFound` names a
+status to catch, and `any` `HTTPError` catches both classes. These types come from the
+[HTTPErrors](https://github.com/Tyler-Keith-Thompson/HTTPErrors) package, which RESTService
+re-exports, so a file that imports RESTService catches them without importing it.
 
 ```swift
 do {
@@ -142,12 +145,12 @@ A 304 Not Modified is a response, not an error, and so is every other 1xx, 2xx a
 #### Problem details
 
 An API may explain an error status in a problem details object (RFC 9457), a JSON body labeled
-`application/problem+json`. ``HTTPError/problemDetails()`` reads it from the error as a
+`application/problem+json`. ``HTTPErrorModule/HTTPError/problemDetails()`` reads it from the error as a
 ``ProblemDetails``: its ``ProblemDetails/type`` identifying the problem, a
 ``ProblemDetails/title``, a ``ProblemDetails/detail`` about this occurrence, an
 ``ProblemDetails/instance`` identifying it, and the ``ProblemDetails/status`` the server
 generated, which is only advisory and may disagree with the response's. Its `type` and
-`instance` resolve against the error's ``HTTPError/url``, the URL the response came from after any
+`instance` resolve against the error's `HTTPError.url`, the URL the response came from after any
 redirects, as a `Location` does. A problem without a `type` has `about:blank`, the type that means
 nothing beyond the status. A member whose JSON value has the wrong type is ignored, as RFC 9457
 §3.1 requires. The members a problem type adds, such as a balance, decode into a type of yours with
@@ -219,19 +222,33 @@ origin waits for the policy's effective window.
 
 ### Typed header fields
 
-A type that conforms to ``HTTPFieldValue`` names a header field, parses its value and serializes
-it back. ``HTTPTypes/HTTPFields/value(_:context:)`` finds the field and parses it, giving `nil`
+A type that conforms to `HTTPFieldValue` names a header field, parses its value and serializes
+it back. `HTTPFields.value(_:context:)` finds the field and parses it, giving `nil`
 when the field is absent and throwing the type's error when it is malformed. The context is what
-parsing needs besides the text: ``RetryAfter`` takes the date the response arrived, and a type
-that needs only the text is read with ``HTTPTypes/HTTPFields/value(_:)``. A field on more than one line is parsed
+parsing needs besides the text: `RetryAfter` takes the date the response arrived, and a type
+that needs only the text is read with `HTTPFields.value(_:)`. A field on more than one line is parsed
 once, its lines joined with a comma and a space as RFC 9110 §5.3 combines a list, so a field that
-takes a single value throws when it is repeated.
+takes a single value throws when it is repeated. `HTTPFieldValue`, these two methods and the
+fields an error status carries (`RetryAfter`, `WWWAuthenticate`, `ProxyAuthenticate`,
+`Allow` and `ContentRange`) come from HTTPErrors; every other field type here is RESTService's.
+
+A field value can hold bytes from 0x80 up, obs-text, which RFC 9110 §5.5 has a recipient treat as
+opaque data. When a field's bytes aren't all UTF-8, a type whose grammar carries obs-text reads
+the field as ISO-8859-1 text, each byte the character of the same number, and
+`HTTPFields.setValue(_:)` sends it back as those bytes; such a value compares unequal to the
+same text read from UTF-8. Those types conform to HTTPErrors' `ISOLatin1FieldValue`: here,
+MediaType, AcceptPatch, Accept, Authorization, ProxyAuthorization,
+AuthenticationInfo, ProxyAuthenticationInfo, CacheControl, WebLinks,
+UserAgent, Server, EntityTag, IfMatch, IfNoneMatch, IfRange and
+LastEventID, beside HTTPErrors' `WWWAuthenticate` and `ProxyAuthenticate`. Other types get
+each byte that isn't UTF-8 as U+FFFD. Whether such bytes arrive at all is the transport's: each
+transport's documentation says.
 
 ```swift
 let retryAfter = try response.headerFields.value(RetryAfter.self, context: receivedAt)
 ```
 
-``HTTPTypes/HTTPFields/setValue(_:)`` goes the other way, setting the field to the value
+`HTTPFields.setValue(_:)` goes the other way, setting the field to the value
 serialized and replacing any lines of it the fields had, so a request modifier can set a typed
 value. ``MediaType`` is the `Content-Type` field of RFC 9110 §8.3: a type, a subtype and
 parameters such as `charset`. Its type, subtype and parameter names compare case-insensitively,
@@ -319,13 +336,13 @@ for try await page in pages {
 
 #### Allowed methods
 
-``Allow`` is the `Allow` field of RFC 9110 §10.2.1: the methods the target resource supports, in
+`Allow` is the `Allow` field of RFC 9110 §10.2.1: the methods the target resource supports, in
 the order the server listed them. A server must send it with a 405 Method Not Allowed, which the
-client throws as ``HTTPClientError/methodNotAllowed`` with the response attached, so read the field
+client throws as `HTTPClientError.methodNotAllowed` with the response attached, so read the field
 from the error. Each
 method is an `HTTPRequest.Method`, a token compared case-sensitively (§9.1), so `get` is not
 `GET` and an extension method such as `PROPFIND` is kept as written. An empty value means the
-resource allows no methods. A method that isn't a token throws ``MalformedAllow``.
+resource allows no methods. A method that isn't a token throws `MalformedAllow`.
 
 ```swift
 let methods = try error.response?.headerFields.value(Allow.self)?.methods ?? []
@@ -334,7 +351,7 @@ let methods = try error.response?.headerFields.value(Allow.self)?.methods ?? []
 ``AcceptPatch`` is the `Accept-Patch` field of RFC 5789 §3.1: the patch document formats the
 server takes for the resource, as media types in the order it listed them. A server should send it
 with a 415 Unsupported Media Type answering a PATCH, which the client throws as
-``HTTPClientError/unsupportedMediaType``, so read it from that error's response. Each element is
+`HTTPClientError.unsupportedMediaType`, so read it from that error's response. Each element is
 read as a ``MediaType`` is, parameters included. The field must name at least one media type, so
 an empty value, or one with only commas, throws ``MalformedMediaType``, and so does an element
 that isn't a media type.
@@ -422,7 +439,7 @@ by its own clock.
 one is still current, and a 304 comes back as the response, not an error. ``IfMatch`` guards a
 change against a lost update: a PUT with the tag the representation was read with fails when
 someone else changed it, and the server's 412 Precondition Failed throws
-``HTTPClientError/preconditionFailed`` carrying the response and its current `ETag`. Each holds
+`HTTPClientError.preconditionFailed` carrying the response and its current `ETag`. Each holds
 either ``IfMatch/any``, the `*` that stands for any current representation, or a list of tags.
 ``IfModifiedSince`` and ``IfUnmodifiedSince`` do the same with a date, for a resource that sends
 no entity tags. A tag that breaks the grammar, or a `*` mixed into a list, throws
@@ -471,7 +488,7 @@ let isRemainder = output.response.status == .partialContent
 #### Authentication
 
 ``Authorization`` is the `Authorization` field of RFC 9110 §11.6.2, holding ``Credentials``: an
-authentication scheme, then a token68 or a list of ``AuthenticationParameter``s.
+authentication scheme, then a token68 or a list of `AuthenticationParameter`s.
 ``Credentials/bearer(_:)`` sends an OAuth 2.0 access token (RFC 6750 §2.1), and
 ``Credentials/basic(userID:password:)`` a user-id and password, encoded as RFC 7617 §2 says: in
 UTF-8 and base64, with a colon in the user-id an error. ``Credentials/userPass`` decodes them
@@ -481,21 +498,21 @@ A request carrying `Bearer` credentials in either authorization field goes only 
 a loopback host or a Unix domain socket, as RFC 6750 §5.3 has a client use transport security;
 to any other `http` URL it throws ``RESTServiceError/invalidRequest`` and sends nothing.
 
-``WWWAuthenticate`` is the `WWW-Authenticate` field of §11.6.1: the ``Challenge``s a server
-accepts, in order. A 401 Unauthorized throws ``HTTPClientError/unauthorized`` carrying the
+`WWWAuthenticate` is the `WWW-Authenticate` field of §11.6.1: the `Challenge`s a server
+accepts, in order. A 401 Unauthorized throws `HTTPClientError.unauthorized` carrying the
 response, so read the field from the error. A challenge's parameters are separated by commas, as
 the challenges are, and the grammar settles which is which: an element that starts `name=` is a
 parameter of the challenge before it, and any other starts a challenge. Schemes and parameter
 names are read in any case, values in either the token or the quoted-string form. A parameter
 given twice in one challenge, or a value that breaks the grammar, throws
-``MalformedAuthentication``. ``ProxyAuthorization`` and ``ProxyAuthenticate`` are the same fields
-for a proxy (§11.7), whose 407 throws ``HTTPClientError/proxyAuthenticationRequired``.
+`MalformedAuthentication`. ``ProxyAuthorization`` and `ProxyAuthenticate` are the same fields
+for a proxy (§11.7), whose 407 throws `HTTPClientError.proxyAuthenticationRequired`.
 
 ``AuthenticationInfo`` is the `Authentication-Info` field of §11.6.3: the parameters a scheme
 sends once it has accepted the credentials, such as Digest's `nextnonce`, read by name with
 ``AuthenticationInfo/subscript(parameter:)``. ``ProxyAuthenticationInfo`` is the same field for a
-proxy (§11.7.3). Both read a list of ``AuthenticationParameter``s and throw
-``MalformedAuthentication`` for a parameter given twice or a value that breaks the grammar.
+proxy (§11.7.3). Both read a list of `AuthenticationParameter`s and throw
+`MalformedAuthentication` for a parameter given twice or a value that breaks the grammar.
 
 Getting new credentials when a server refuses them is up to the caller. The client sends the
 credentials it is given and reports the challenges it gets back.
@@ -632,12 +649,7 @@ Container.RESTServiceLogger.register {
 
 ### Error statuses
 
-- ``HTTPError``
-- ``HTTPClientError``
-- ``HTTPServerError``
-- ``NotClientErrorStatus``
-- ``NotServerErrorStatus``
-- ``HTTPError/problemDetails()``
+- ``HTTPErrorModule/HTTPError/problemDetails()``
 - ``ProblemDetails``
 - ``MalformedProblemDetails``
 
@@ -696,7 +708,6 @@ Container.RESTServiceLogger.register {
 
 ### Status
 
-- ``HTTPTypes/HTTPResponse/isRateLimited``
 - ``HTTPTypes/HTTPResponse/Status/isHeuristicallyCacheable``
 
 ### Operators
@@ -712,14 +723,7 @@ Container.RESTServiceLogger.register {
 
 ### Header values
 
-- ``HTTPFieldValue``
-- ``HTTPTypes/HTTPFields/value(_:context:)``
-- ``HTTPTypes/HTTPFields/value(_:)``
-- ``HTTPTypes/HTTPFields/setValue(_:)``
-- ``HTTPTypes/HTTPResponse/retryAfter(receivedAt:)``
 - ``HTTPTypes/HTTPResponse/retryAfterDelay(receivedAt:)``
-- ``RetryAfter``
-- ``MalformedRetryAfter``
 - ``MediaType``
 - ``MediaType/Parameter``
 - ``MalformedMediaType``
@@ -764,8 +768,6 @@ Container.RESTServiceLogger.register {
 - ``WebLink/RelationType``
 - ``WebLink/TargetAttribute``
 - ``MalformedWebLink``
-- ``Allow``
-- ``MalformedAllow``
 
 ### Rate limits
 
@@ -808,13 +810,8 @@ Container.RESTServiceLogger.register {
 - ``ProxyAuthorization``
 - ``Credentials``
 - ``Credentials/UserPass``
-- ``WWWAuthenticate``
-- ``ProxyAuthenticate``
-- ``Challenge``
 - ``AuthenticationInfo``
 - ``ProxyAuthenticationInfo``
-- ``AuthenticationParameter``
-- ``MalformedAuthentication``
 
 ### Registrations
 
