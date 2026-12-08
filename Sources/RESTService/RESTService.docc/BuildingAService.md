@@ -207,11 +207,13 @@ Every request, to any origin and with any method, also starts with the configura
 asks of a user agent. A `User-Agent` in the default header fields takes its place, the modifier
 can replace or remove it, and a `userAgent` of `nil` adds none.
 
-A transport that follows redirects decides which fields a redirect keeps. The URLSession
-transport removes the defaults, the modifier's fields and any credentials from a redirect to
-another origin, as RFC 9110 §15.4 advises;
+A transport that follows redirects decides which fields a redirect keeps. The URLSession and
+AsyncHTTPClient transports remove the defaults, the modifier's fields and any credentials from a
+redirect to another origin, as RFC 9110 §15.4 advises;
 [Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
-says exactly what crosses.
+and
+[Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient)
+say exactly what crosses.
 
 A TRACE never gets the default header fields, because its response echoes the request, and
 RFC 9110 §9.3.8 says a client must not send fields with sensitive data, such as stored

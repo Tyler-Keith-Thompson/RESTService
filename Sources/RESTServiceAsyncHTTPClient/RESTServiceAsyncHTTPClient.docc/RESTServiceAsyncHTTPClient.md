@@ -13,27 +13,32 @@ RESTService, so one import brings the client too.
 import RESTServiceAsyncHTTPClient
 ```
 
-Build a configuration over an `HTTPClient`, and resolve a client with it:
+Build a configuration over an `HTTPClient` that doesn't follow redirects, and resolve a client
+with it:
 
 ```swift
+var httpConfiguration = HTTPClient.Configuration()
+httpConfiguration.redirectConfiguration = .disallow
+let httpClient = HTTPClient(configuration: httpConfiguration)
 let configuration = RESTServiceConfiguration(
     baseURL: URL(string: "https://api.example.com/v1/"),
     headerFields: [.accept: "application/json"],
-    httpClient: .shared
+    httpClient: httpClient
 )
 let client = Container.RESTService(configuration)
 ```
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:)`` resolves its
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)`` resolves its
 transport from ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` for the
 `HTTPClient`. It resolves the transport on its first request, in the container that was current
 when the configuration was made, and keeps it for every later request. A service that keeps a
 transport of its own resolves it from that factory and passes it as the configuration's
 `transport`.
 
-The `HTTPClient` belongs to the caller. Its configuration decides timeouts, TLS, proxies and
-redirects, so each service can set up its own, and the caller shuts it down when its requests are
-done. AsyncHTTPClient adds no `User-Agent` of its own, so a request carries the configuration's
+The `HTTPClient` belongs to the caller. Its configuration decides timeouts, TLS and proxies, so
+each service can set up its own, and the caller shuts it down when its requests are done. The
+transport follows redirects itself, by the rules of RFC 9110 §15.4, so the client's
+`redirectConfiguration` is `.disallow`. AsyncHTTPClient adds no `User-Agent` of its own, so a request carries the configuration's
 ``/RESTService/RESTServiceConfiguration/userAgent``, or none when it is `nil`. AsyncHTTPClient's
 and SwiftNIO's errors reach the caller as a ``/RESTService/TransportFailure`` inside
 ``/RESTService/RESTServiceError/transportFailed(_:request:)``.
@@ -49,4 +54,4 @@ reach a server of their own.
 ### Registrations
 
 - ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport``
-- ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:)``
+- ``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)``

@@ -20,11 +20,14 @@ import Synchronization
 // The resolved transport is kept, so a registration that holds state (a circuit breaker) is made
 // once per configuration rather than once per request.
 /// The transport a configuration made from an HTTP client sends through: on the first request it
-/// resolves `Container.RESTServiceAsyncHTTPClientTransport` for its HTTP client, in the container
-/// current when it was made, and sends every request through that transport.
+/// resolves `Container.RESTServiceAsyncHTTPClientTransport` for its HTTP client and redirect
+/// limit, in the container current when it was made, and sends every request through that
+/// transport.
 final class ResolvingAsyncHTTPClientTransport: RESTServiceTransport {
     /// The HTTP client the resolved transport sends over.
     let httpClient: HTTPClient
+    /// The most redirects the resolved transport follows for a request.
+    let maximumRedirects: Int
     private let container: Container
     // Behind a Mutex rather than in an actor: it's read once per request, synchronously, and an
     // actor would add a hop to every send for a value that's set once. The resolve runs under the
@@ -33,9 +36,11 @@ final class ResolvingAsyncHTTPClientTransport: RESTServiceTransport {
     private let resolved = Mutex<(any RESTServiceTransport)?>(nil)
 
     /// A transport that sends through the one `Container.RESTServiceAsyncHTTPClientTransport`
-    /// resolves for `httpClient` on the first request, in the container current now.
-    init(httpClient: HTTPClient) {
+    /// resolves for `httpClient` and `maximumRedirects` on the first request, in the container
+    /// current now.
+    init(httpClient: HTTPClient, maximumRedirects: Int) {
         self.httpClient = httpClient
+        self.maximumRedirects = maximumRedirects
         container = Container.current
     }
 
@@ -56,7 +61,9 @@ extension ResolvingAsyncHTTPClientTransport {
             if let resolved {
                 return resolved
             }
-            let transport = withContainer(container) { Container.RESTServiceAsyncHTTPClientTransport(httpClient) }
+            let transport = withContainer(container) {
+                Container.RESTServiceAsyncHTTPClientTransport(httpClient, maximumRedirects: maximumRedirects)
+            }
             resolved = transport
             return transport
         }

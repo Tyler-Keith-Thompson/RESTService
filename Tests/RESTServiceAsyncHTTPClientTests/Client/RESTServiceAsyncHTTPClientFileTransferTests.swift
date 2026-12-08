@@ -22,7 +22,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
     func uploadsFile() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/uploads"))
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -72,7 +72,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
     func downloadsFileWithProgress() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -143,7 +143,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
     func connectionLostDuringDownload() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -215,7 +215,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
     func connectionLostDuringUpload() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/uploads"))
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -264,7 +264,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
     func clientErrorDuringDownload() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -302,7 +302,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
     func cancellingDownload() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

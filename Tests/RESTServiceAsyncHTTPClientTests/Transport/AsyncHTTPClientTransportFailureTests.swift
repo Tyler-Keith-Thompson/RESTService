@@ -18,6 +18,7 @@ struct AsyncHTTPClientTransportFailureTests {
     @Test("A socket file that doesn't exist throws notSent")
     func missingSocketIsNotSent() async throws {
         var configuration = HTTPClient.Configuration()
+        configuration.redirectConfiguration = .disallow
         configuration.connectionPool.retryConnectionEstablishment = false
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
@@ -40,6 +41,7 @@ struct AsyncHTTPClientTransportFailureTests {
     @Test("A socket file that doesn't exist throws notSent once the client stops retrying at its connect timeout")
     func missingSocketAfterRetriesIsNotSent() async throws {
         var configuration = HTTPClient.Configuration()
+        configuration.redirectConfiguration = .disallow
         configuration.timeout = HTTPClient.Configuration.Timeout(connect: .milliseconds(100))
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
@@ -63,7 +65,7 @@ struct AsyncHTTPClientTransportFailureTests {
     func shutDownClientIsNotSent() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                let httpClient = HTTPClient(eventLoopGroup: server.eventLoopGroup)
+                let httpClient = HTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow))
                 try await httpClient.shutdown()
                 let url = try #require(server.url("/users"))
                 let expected = TransportFailure.notSent
@@ -87,7 +89,7 @@ struct AsyncHTTPClientTransportFailureTests {
     func closedBeforeReadingIsConnectionLost() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.connectionLost
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -111,7 +113,7 @@ struct AsyncHTTPClientTransportFailureTests {
     func closedBeforeAnsweringIsConnectionLost() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.connectionLost
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -135,7 +137,7 @@ struct AsyncHTTPClientTransportFailureTests {
     func closedMidResponseIsConnectionLost() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.connectionLost
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -160,6 +162,7 @@ struct AsyncHTTPClientTransportFailureTests {
     @Test("A server that reads the request and never answers throws timedOut at the client's read timeout")
     func unansweredIsTimedOut() async throws {
         var configuration = HTTPClient.Configuration()
+        configuration.redirectConfiguration = .disallow
         configuration.timeout = HTTPClient.Configuration.Timeout(read: .milliseconds(100))
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
@@ -182,22 +185,25 @@ struct AsyncHTTPClientTransportFailureTests {
         }
     }
 
-    @Test("A redirect back to the URL that answered, which the client refuses as a cycle, throws other")
-    func redirectCycleIsOther() async throws {
-        var configuration = HTTPClient.Configuration()
-        configuration.redirectConfiguration = .follow(max: 5, allowCycles: false)
+    // Each redirect carries `Connection: close`, so the next request comes on a connection the
+    // test accepts.
+    @Test("A redirect back to the URL that answered, past the transport's redirect limit, throws other")
+    func redirectPastLimitIsOther() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: configuration) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient, maximumRedirects: 1)
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
-                    let connection = try await server.accept()
-                    _ = try await connection.receiveRequest()
+                    let first = try await server.accept()
+                    _ = try await first.receiveRequest()
+                    try await first.respond(status: .found, headers: ["Location": "/users", "Connection": "close"])
+                    let second = try await server.accept()
+                    _ = try await second.receiveRequest()
 
-                    try await connection.respond(status: .found, headers: ["Location": "/users"])
+                    try await second.respond(status: .found, headers: ["Location": "/users", "Connection": "close"])
 
                     func awaitSending() async throws {
                         _ = try await sending.value
@@ -212,7 +218,7 @@ struct AsyncHTTPClientTransportFailureTests {
     func malformedResponseIsOther() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = TransportFailure.other
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -236,7 +242,7 @@ struct AsyncHTTPClientTransportFailureTests {
     func cancelledBeforeSendingIsCancellation() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(URL(httpURLWithSocketPath: "\(server.socketPath).missing", uri: "/users"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)

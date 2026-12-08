@@ -14,10 +14,11 @@ import URLMacro
 // `withForecastClient(baseURL:_:)`.
 /// Runs `body` with a client for the forecast service at `baseURL`, over an HTTP client of its
 /// own that gives up on a connection after 5 seconds, and on a response after 30 seconds without
-/// a byte, and is shut down when `body` returns or throws.
+/// a byte, leaves redirects to the transport, and is shut down when `body` returns or throws.
 func withForecastClient<Result>(baseURL: URL, _ body: (any RESTService) async throws -> Result) async throws -> Result {
     var configuration = HTTPClient.Configuration()
     configuration.timeout = HTTPClient.Configuration.Timeout(connect: .seconds(5), read: .seconds(30))
+    configuration.redirectConfiguration = .disallow
     return try await HTTPClient.withHTTPClient(configuration: configuration) { httpClient in
         try await body(Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, httpClient: httpClient)))
     }

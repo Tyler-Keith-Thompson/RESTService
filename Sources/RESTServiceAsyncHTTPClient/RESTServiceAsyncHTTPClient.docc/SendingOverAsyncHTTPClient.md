@@ -5,24 +5,26 @@ Give each service an `HTTPClient` of its own and shut it down when the service i
 ## Overview
 
 The AsyncHTTPClient transport hands each request to the `HTTPClient` it was built with. The client
-decides what AsyncHTTPClient decides: timeouts, TLS, proxies, the HTTP version and redirects. A
-service sets those up in the client's configuration and builds its configuration over that client.
+decides what AsyncHTTPClient decides: timeouts, TLS, proxies and the HTTP version. A service sets
+those up in the client's configuration, with redirects disallowed, and builds its configuration
+over that client. The transport follows redirects itself.
 
 ### The client's lifetime
 
 An `HTTPClient` holds connections and must be shut down before it is released. The transport
 never shuts one down, because the caller made it and may share it among services.
-`HTTPClient.shared` needs no shutdown and suits most code. A service that needs its own settings
-makes its own client, and the code that made the client shuts it down. `withHTTPClient` does both,
-and shuts the client down when the work returns or throws:
+`HTTPClient.shared` needs no shutdown, but it follows redirects by AsyncHTTPClient's own rules,
+so a service makes its own client, and the code that made the client shuts it down.
+`withHTTPClient` does both, and shuts the client down when the work returns or throws:
 
 ```swift
 /// Runs `body` with a client for the forecast service at `baseURL`, over an HTTP client of its
 /// own that gives up on a connection after 5 seconds, and on a response after 30 seconds without
-/// a byte, and is shut down when `body` returns or throws.
+/// a byte, leaves redirects to the transport, and is shut down when `body` returns or throws.
 func withForecastClient<Result>(baseURL: URL, _ body: (any RESTService) async throws -> Result) async throws -> Result {
     var configuration = HTTPClient.Configuration()
     configuration.timeout = HTTPClient.Configuration.Timeout(connect: .seconds(5), read: .seconds(30))
+    configuration.redirectConfiguration = .disallow
     return try await HTTPClient.withHTTPClient(configuration: configuration) { httpClient in
         try await body(Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, httpClient: httpClient)))
     }
@@ -42,13 +44,34 @@ request when it fires.
 
 ### Redirects
 
-The client's `redirectConfiguration` decides whether redirects are followed, and how many. The
-response's ``/RESTService/RESTServiceResponse/url`` is the URL of the last request sent: the one
-the last redirect reached, or the request's own URL. A redirect the client doesn't follow is the
-answer. AsyncHTTPClient keeps every field the request was sent with across a redirect, except
-that a redirect to another origin loses `Origin`, `Cookie`, `Authorization` and
-`Proxy-Authorization`, the fields RFC 9110 §15.4 names. A redirect that turns the request into a
-GET drops the body, `Content-Length` and `Content-Type`.
+The transport follows redirects itself, so the client's `redirectConfiguration` must be
+`.disallow`. A client that follows redirects follows them first, by AsyncHTTPClient's own rules,
+and the transport sees only the answer at the end.
+
+The transport follows a 301, 302, 303, 307 or 308 whose `Location` it can read. The `Location`
+resolves against the URL that answered, and keeps that URL's fragment when it has none of its own
+(RFC 9110 §10.2.2). The response's ``/RESTService/RESTServiceResponse/url`` is the URL of the last
+request sent: the one the last redirect reached, fragment included, or the request's own URL.
+Each redirect sends what RFC 9110 §15.4 says it should:
+
+- A 301 or 302 answering a POST, and a 303 answering anything but GET or HEAD, make a GET with no body
+  and none of the content-specific fields: `Content-Encoding`, `Content-Language`,
+  `Content-Location`, `Content-Type`, `Content-Length`, `Digest` and `Last-Modified`.
+- A 307 or 308 keeps the method, the body and those fields, as does a 301 or 302 answering
+  anything but a POST.
+- A redirect that leaves the origin of the URL that answered it removes every field the request
+  was sent with, the configuration's and the request modifier's alike, and any `Authorization`,
+  `Proxy-Authorization` or `Cookie`, but keeps the content-specific fields. A removed field stays
+  removed for the rest of the redirects, even back within the first origin.
+
+A 300, 304 or 305 isn't followed, nor is a redirect with no `Location`, one that can't be read, or
+one from an `http` or `https` URL to a Unix domain socket: each is the answer. The transport reads
+and drops each redirect's body before the next request.
+
+The configuration's `maximumRedirects` caps how many redirects a request follows, 20 unless given.
+One more throws ``/RESTService/RESTServiceError/transportFailed(_:request:)`` with
+``/RESTService/TransportFailure/other``, which is also how a redirect cycle ends. With
+`maximumRedirects: 0`, every redirect is the answer.
 
 ### Streamed bodies
 
@@ -56,8 +79,9 @@ A streamed response's body reaches the consumer of
 ``/RESTService/RESTService/streamRequest(_:method:body:requestModifier:consumingResponse:)`` a
 piece at a time, and the client reads from the connection only as fast as the consumer reads the
 body. A streamed request body is sent as it is read, with a `Content-Length` when its length is
-known and in chunks when it isn't. A redirect that would send it again isn't followed and is the
-answer, since the body has been read. Cancelling the work, or a consumer returning before the
+known and in chunks when it isn't. A redirect that would send it again (a 307 or 308, or a 301 or
+302 answering anything but a POST) isn't followed and is the answer, since the body has been read;
+one that makes a GET is followed. Cancelling the work, or a consumer returning before the
 body's end, closes the connection. So
 ``/RESTService/RESTService/upload(_:method:fromFile:requestModifier:)`` and
 ``/RESTService/RESTService/download(_:method:to:requestModifier:)`` hold a chunk of the file in
@@ -101,7 +125,7 @@ makes the `HTTPClient`.
 
 ### Testing over a server of your own
 
-``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:)`` resolves
+``RESTService/RESTServiceConfiguration/init(baseURL:headerFields:userAgent:httpClient:maximumRedirects:)`` resolves
 ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` on its first request, in
 the container that was current when the configuration was made, and keeps that transport for
 every later request. So inside `withTestContainer` a test that sends either registers a

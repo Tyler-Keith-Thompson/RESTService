@@ -34,7 +34,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
     func whitespaceAfterStatusLineRejected(lines: String, streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let response = Data("HTTP/1.1 200 OK\r\n\(lines)Content-Length: 8\r\n\r\nanswered".utf8)
                     let expected = TransportFailure.other
@@ -78,7 +78,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
     func invalidContentLengthDiscarded(fieldLines: String, streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let body = String(repeating: "a", count: 42)
                     let response = Data("HTTP/1.1 200 OK\r\n\(fieldLines)\r\n\(body)".utf8)
@@ -126,7 +126,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
     func repeatedContentLengthRejected(fieldLines: String, streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let body = String(repeating: "a", count: 42)
                     let response = Data("HTTP/1.1 200 OK\r\n\(fieldLines)\r\n\(body)".utf8)
@@ -170,7 +170,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
     func successReasonPhraseIgnored(statusLine: String, streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedStatus: HTTPResponse.Status = .ok
                     let expectedBody = Data(#"{"name":"Ada"}"#.utf8)
@@ -210,7 +210,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
     func clientErrorReasonPhraseIgnored(streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users/0"))
                     let expected = HTTPClientError.notFound
                     let expectedData = Data("missing".utf8)
@@ -246,7 +246,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
     func serverErrorEmptyReasonPhrase(streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = HTTPServerError.serviceUnavailable
                     let expectedData = Data("busy".utf8)

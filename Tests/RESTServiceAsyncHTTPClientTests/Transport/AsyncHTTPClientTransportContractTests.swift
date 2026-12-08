@@ -28,7 +28,7 @@ struct AsyncHTTPClientTransportContractTests {
     func answerCarriesResponse() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let field = try #require(HTTPField.Name("X-Contract"))
                     let expectedStatus: HTTPResponse.Status = .created
@@ -59,7 +59,7 @@ struct AsyncHTTPClientTransportContractTests {
     func errorStatusIsAnswer(status: HTTPResponseStatus) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedStatus = HTTPResponse.Status(code: Int(status.code))
                     let expectedBody = Data("problem".utf8)
@@ -83,7 +83,7 @@ struct AsyncHTTPClientTransportContractTests {
     func emptyBodyIsEmpty() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = Data()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -105,7 +105,7 @@ struct AsyncHTTPClientTransportContractTests {
     func bodyInPartsComesBackWhole() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected = Data("first,second".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -130,7 +130,7 @@ struct AsyncHTTPClientTransportContractTests {
     func requestReachesServer() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users?page=2"))
                     let field = try #require(HTTPField.Name("X-Contract"))
                     let expectedMethod: HTTPMethod = .POST
@@ -159,7 +159,7 @@ struct AsyncHTTPClientTransportContractTests {
     func nilAndEmptyBodySentAlike() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedBody = Data()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -189,7 +189,7 @@ struct AsyncHTTPClientTransportContractTests {
     func eachCallSendsOnce() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedTarget: String = "/users"
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -217,11 +217,11 @@ struct AsyncHTTPClientTransportContractTests {
         }
     }
 
-    @Test("After a redirect the client follows, the answer's URL is the one the redirect reached, and its response is that URL's")
+    @Test("After a redirect the transport follows, the answer's URL is the one the redirect reached, and its response is that URL's")
     func redirectedAnswerCarriesLastURL() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedURL = try #require(server.url("/people"))
                     let expectedBody = Data("people".utf8)
@@ -250,7 +250,7 @@ struct AsyncHTTPClientTransportContractTests {
     func twiceRedirectedAnswerCarriesLastURL() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/a"))
                     let expectedURL = try #require(server.url("/c"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -274,19 +274,17 @@ struct AsyncHTTPClientTransportContractTests {
         }
     }
 
-    @Test("A redirect the client is configured not to follow is the answer, from the URL the request was sent to")
+    @Test("A redirect the transport is configured not to follow is the answer, from the URL the request was sent to")
     func unfollowedRedirectIsAnswer() async throws {
-        var configuration = HTTPClient.Configuration()
-        configuration.redirectConfiguration = .disallow
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: configuration) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedStatus: HTTPResponse.Status = .found
                     let expectedLocation: String = "/people"
                     let expectedURL = url
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
-                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
+                    let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient, maximumRedirects: 0)
 
                     let sending = Task { try await sut.send(HTTPRequest(method: .get, url: url), body: nil) }
                     let connection = try await server.accept()
@@ -313,7 +311,7 @@ struct AsyncHTTPClientTransportContractTests {
     func unsendableRequestThrows(request: HTTPRequest) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/next"))
                     let expectedTarget: String = "/next"
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -339,7 +337,7 @@ struct AsyncHTTPClientTransportContractTests {
     func refusedContentThrows() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let next = try #require(server.url("/next"))
                     let field = try #require(HTTPField.Name("X-Contract"))
@@ -373,7 +371,7 @@ struct AsyncHTTPClientTransportContractTests {
     func cancellationThrowsCancellationError() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
@@ -402,7 +400,7 @@ struct AsyncHTTPClientTransportContractTests {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
@@ -436,7 +434,7 @@ struct AsyncHTTPClientTransportContractTests {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)

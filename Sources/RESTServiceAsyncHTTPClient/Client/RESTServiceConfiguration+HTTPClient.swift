@@ -14,21 +14,29 @@ extension RESTServiceConfiguration {
     // defaulted `RESTServiceConfiguration()` would be ambiguous wherever both transports are
     // imported.
     /// A configuration with `baseURL`, `headerFields` and `userAgent` that sends its requests
-    /// over `httpClient`.
+    /// over `httpClient`, following at most `maximumRedirects` redirects for each.
     ///
     /// ```swift
+    /// var httpConfiguration = HTTPClient.Configuration()
+    /// httpConfiguration.redirectConfiguration = .disallow
+    /// let httpClient = HTTPClient(configuration: httpConfiguration)
     /// let configuration = RESTServiceConfiguration(
     ///     baseURL: URL(string: "https://api.example.com/v1/"),
     ///     headerFields: [.accept: "application/json"],
-    ///     httpClient: .shared
+    ///     httpClient: httpClient
     /// )
     /// let client = Container.RESTService(configuration)
     /// ```
     ///
+    /// The transport follows redirects itself, as
+    /// ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` describes, so
+    /// `httpClient`'s `redirectConfiguration` must be `.disallow`: a client that follows redirects
+    /// follows them first, by AsyncHTTPClient's own rules. `HTTPClient.shared` follows them.
+    ///
     /// Requests go through the transport
     /// ``DependencyInjection/Container/RESTServiceAsyncHTTPClientTransport`` resolves for
-    /// `httpClient`. It is resolved on the first request, in the container that was current when
-    /// the configuration was made, and that one transport serves every later request, from
+    /// `httpClient` and `maximumRedirects`. It is resolved on the first request, in the container
+    /// that was current when the configuration was made, and that one transport serves every later request, from
     /// wherever it is sent. Making the configuration resolves nothing. So inside
     /// `withTestContainer`, a test that sends registers a transport on that factory before the
     /// first request, or opts it into production with `useProduction()` and passes a client that
@@ -43,14 +51,24 @@ extension RESTServiceConfiguration {
     ///   - userAgent: The `User-Agent` every request starts with, unless `headerFields` sets
     ///     one; ``/RESTService/UserAgent/restService`` by default. With `nil` the client adds
     ///     none, and AsyncHTTPClient adds none either.
-    ///   - httpClient: The client requests go over. The caller shuts it down, after the last
-    ///     request; `HTTPClient.shared` needs no shutdown.
+    ///   - httpClient: The client requests go over, whose `redirectConfiguration` is `.disallow`.
+    ///     The caller shuts it down, after the last request.
+    ///   - maximumRedirects: The most redirects a request follows; 20 by default, the Fetch
+    ///     standard's limit. With 0 or less, every redirect is the answer. A request that would
+    ///     follow more throws ``/RESTService/RESTServiceError/transportFailed(_:request:)`` with
+    ///     ``/RESTService/TransportFailure/other``.
     public init(
         baseURL: URL? = nil,
         headerFields: HTTPFields = [:],
         userAgent: UserAgent? = .restService,
-        httpClient: HTTPClient
+        httpClient: HTTPClient,
+        maximumRedirects: Int = 20
     ) {
-        self.init(baseURL: baseURL, headerFields: headerFields, userAgent: userAgent, transport: ResolvingAsyncHTTPClientTransport(httpClient: httpClient))
+        self.init(
+            baseURL: baseURL,
+            headerFields: headerFields,
+            userAgent: userAgent,
+            transport: ResolvingAsyncHTTPClientTransport(httpClient: httpClient, maximumRedirects: maximumRedirects)
+        )
     }
 }

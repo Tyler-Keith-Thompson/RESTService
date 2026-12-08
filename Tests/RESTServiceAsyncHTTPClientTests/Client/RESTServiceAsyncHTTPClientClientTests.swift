@@ -17,7 +17,7 @@ struct RESTServiceAsyncHTTPClientClientTests {
     func productionClientOverHTTPClient() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let baseURL = try #require(server.url("/v1/"))
                     let url = #URL("users?page=2")
                     let expectedURL = try #require(server.url("/v1/users?page=2"))
@@ -50,7 +50,7 @@ struct RESTServiceAsyncHTTPClientClientTests {
     func productionClientThrowsClientError() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users/0"))
                     let expectedBody = Data("missing".utf8)
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -76,6 +76,7 @@ struct RESTServiceAsyncHTTPClientClientTests {
     @Test("The production client over an HTTPClient throws transportFailed with the failure's category, carrying the request")
     func productionClientThrowsTransportFailure() async throws {
         var configuration = HTTPClient.Configuration()
+        configuration.redirectConfiguration = .disallow
         configuration.connectionPool.retryConnectionEstablishment = false
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in

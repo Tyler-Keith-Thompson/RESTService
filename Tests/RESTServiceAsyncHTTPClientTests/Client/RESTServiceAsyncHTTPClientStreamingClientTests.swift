@@ -18,7 +18,7 @@ struct RESTServiceAsyncHTTPClientStreamingClientTests {
     func clientErrorCarriesStreamedBody() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let expected = HTTPClientError.notFound
                     let expectedData = Data(#"{"title":"Not Found"}"#.utf8)
@@ -55,7 +55,7 @@ struct RESTServiceAsyncHTTPClientStreamingClientTests {
     func connectionLostPartway() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let expected = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService"]))
                     let firstSeen = SingleValueSubject<Void>()
@@ -92,7 +92,7 @@ struct RESTServiceAsyncHTTPClientStreamingClientTests {
     func cancellingTheWorkStopsTheTransfer() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let firstSeen = SingleValueSubject<Void>()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()

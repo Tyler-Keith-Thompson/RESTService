@@ -15,7 +15,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A configuration made with an HTTPClient sends through the transport RESTServiceAsyncHTTPClientTransport resolves for that client, beside its base URL and header fields")
     func configurationUsesItsClient() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/v1/users")
                     let request = HTTPRequest(method: .get, url: url)
@@ -27,7 +27,7 @@ struct RESTServiceConfigurationHTTPClientTests {
                         .willReturn(RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url))
                     let other = MockRESTServiceTransport()
                     Container.RESTServiceAsyncHTTPClientTransport.register { resolved in
-                        resolved === httpClient ? expectedTransport : other
+                        resolved.httpClient === httpClient ? expectedTransport : other
                     }
 
                     let actual = RESTServiceConfiguration(baseURL: expectedBaseURL, headerFields: expectedHeaderFields, httpClient: httpClient)
@@ -45,7 +45,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A configuration made with an HTTPClient streams through the transport RESTServiceAsyncHTTPClientTransport resolves for that client")
     func configurationStreamsThroughItsClient() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/v1/events")
                     let request = HTTPRequest(method: .get, url: url)
@@ -56,7 +56,7 @@ struct RESTServiceConfigurationHTTPClientTests {
                         .willReturn(RESTServiceStreamedResponse(response: HTTPResponse(status: expectedStatus), body: HTTPBody(), url: url))
                     let other = MockRESTServiceTransport()
                     Container.RESTServiceAsyncHTTPClientTransport.register { resolved in
-                        resolved === httpClient ? expectedTransport : other
+                        resolved.httpClient === httpClient ? expectedTransport : other
                     }
                     let sut = RESTServiceConfiguration(httpClient: httpClient)
 
@@ -73,7 +73,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A configuration made with only an HTTPClient has no base URL and no header fields")
     func configurationDefaults() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 withTestContainer {
                     let expectedHeaderFields: HTTPFields = [:]
 
@@ -86,10 +86,42 @@ struct RESTServiceConfigurationHTTPClientTests {
         }
     }
 
+    @Test("A configuration resolves its transport with the redirect limit it was made with, 20 when it was given none", arguments: [nil, 0, 3] as [Int?])
+    func configurationPassesItsRedirectLimit(maximumRedirects: Int?) async throws {
+        try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
+                try await withTestContainer {
+                    let url = #URL("https://api.example.com/users")
+                    let request = HTTPRequest(method: .get, url: url)
+                    let expected: Int = maximumRedirects ?? 20
+                    let transport = MockRESTServiceTransport()
+                    given(transport)
+                        .send(.any, body: .any)
+                        .willReturn(RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url))
+                    let resolvedLimits = Mutex<[Int]>([])
+                    Container.RESTServiceAsyncHTTPClientTransport.register { parameters in
+                        resolvedLimits.withLock { $0.append(parameters.maximumRedirects) }
+                        return transport
+                    }
+                    let sut = if let maximumRedirects {
+                        RESTServiceConfiguration(httpClient: httpClient, maximumRedirects: maximumRedirects)
+                    } else {
+                        RESTServiceConfiguration(httpClient: httpClient)
+                    }
+
+                    _ = try await sut.transport.send(request, body: nil)
+
+                    let actual = resolvedLimits.withLock { $0 }
+                    #expect(actual == [expected])
+                }
+            }
+        }
+    }
+
     @Test("Making a configuration from an HTTPClient resolves no transport, so a test that mocks the client registers none")
     func makingConfigurationResolvesNoTransport() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/users")
                     let expected = Data("users".utf8)
@@ -112,7 +144,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A transport registered after the configuration is made, before the request is sent, is the one the request goes through")
     func registrationAfterConfigurationIsHonored() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/users")
                     let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url)
@@ -138,7 +170,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     func productionAfterConfigurationSendsOverClient() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expectedBody = Data("users".utf8)
                     let expectedTarget: String = "/users"
@@ -165,7 +197,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A configuration made in a nested container sends through the transport registered there, even when it first sends after that scope ends")
     func nestedContainerRegistrationHoldsAfterScope() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/users")
                     let request = HTTPRequest(method: .get, url: url)
@@ -196,7 +228,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A configuration first sending from a detached task resolves its transport in the container it was made in")
     func detachedSendResolvesInCreatingContainer() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/users")
                     let request = HTTPRequest(method: .get, url: url)
@@ -218,7 +250,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A configuration resolves its transport once and sends every request through that one transport")
     func transportResolvedOncePerConfiguration() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/users")
                     let request = HTTPRequest(method: .get, url: url)
@@ -248,7 +280,7 @@ struct RESTServiceConfigurationHTTPClientTests {
     @Test("A client built from a configuration over an HTTPClient sends through the transport registered on RESTServiceAsyncHTTPClientTransport")
     func clientSendsThroughRegisteredTransport() async throws {
         try await MultiThreadedEventLoopGroup.withEventLoopGroup(numberOfThreads: 1) { eventLoopGroup in
-            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup) { httpClient in
+            try await HTTPClient.withHTTPClient(eventLoopGroup: eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                 try await withTestContainer {
                     let url = #URL("https://api.example.com/users")
                     let response = RESTServiceResponse(data: Data(), response: HTTPResponse(status: .ok), url: url)

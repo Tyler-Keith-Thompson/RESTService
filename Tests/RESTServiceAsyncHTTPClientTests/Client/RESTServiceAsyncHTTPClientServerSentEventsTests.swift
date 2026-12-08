@@ -22,7 +22,7 @@ struct RESTServiceAsyncHTTPClientServerSentEventsTests {
     func eventsArriveAsWritten() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/events"))
                     let expectedAccept = ["text/event-stream"]
                     let expectedCacheControl = ["no-cache"]
@@ -72,7 +72,7 @@ struct RESTServiceAsyncHTTPClientServerSentEventsTests {
     func connectionLostKeepsResumeState() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/events"))
                     let expectedError = RESTServiceError.transportFailed(.connectionLost, request: HTTPRequest(method: .get, url: url, headerFields: [.userAgent: "RESTService", .accept: "text/event-stream", .cacheControl: "no-cache"]))
                     let expectedLastEventID = "2"
@@ -116,7 +116,7 @@ struct RESTServiceAsyncHTTPClientServerSentEventsTests {
     func cancellingClosesTheConnection() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/events"))
                     let firstSeen = SingleValueSubject<Void>()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()

@@ -21,10 +21,14 @@ import RESTService
 struct _AsyncHTTPClientTransport: RESTServiceTransport {
     /// The client requests go over.
     let client: HTTPClient
+    /// The most redirects a request follows.
+    let maximumRedirects: Int
 
-    /// A transport sending requests over `client`.
-    init(client: HTTPClient) {
+    /// A transport sending requests over `client`, following at most `maximumRedirects`
+    /// redirects for each.
+    init(client: HTTPClient, maximumRedirects: Int) {
         self.client = client
+        self.maximumRedirects = maximumRedirects
     }
 
     // The deadline is the distant future, so the exchange is bounded by what the caller's client
@@ -38,19 +42,16 @@ struct _AsyncHTTPClientTransport: RESTServiceTransport {
         // is none, so this never throws; it is checked rather than unwrapped so a bridge that
         // changes can't trap.
         guard let sentURL = request.url else { throw RESTServiceError.invalidRequest }
+        // Data can be sent again, so a 307 or 308 sends it to the redirect's target too.
+        let chain = RedirectChain(request: request, url: sentURL, maximumRedirects: maximumRedirects, resendsContent: true)
         do {
-            let response = try await client.execute(clientRequest, deadline: .distantFuture)
+            let answer = try await exchange(chain, startingWith: clientRequest) { chain in
+                try HTTPClientRequest(sending: chain.request, body: chain.sendsContent ? body : nil)
+            }
             // The body is read in full here: the client's answer is a value, and AsyncHTTPClient
             // holds the connection until its body is consumed.
-            let data = try await response.body.collect(upTo: .max)
-            return RESTServiceResponse(
-                data: Data(data.readableBytesView),
-                response: try HTTPResponse(response),
-                // The URL of the last request AsyncHTTPClient sent, the one a redirect ended at;
-                // AsyncHTTPClient's own history always holds it, and the URL the request was
-                // sent to stands in should a later AsyncHTTPClient leave it out.
-                url: response.url ?? sentURL
-            )
+            let data = try await answer.body.collect(upTo: .max)
+            return RESTServiceResponse(data: Data(data.readableBytesView), response: answer.response, url: answer.url)
         } catch {
             throw error.failure
         }
@@ -59,28 +60,91 @@ struct _AsyncHTTPClientTransport: RESTServiceTransport {
     // AsyncHTTPClient streams both bodies itself: it reads the request's body as it writes it, and
     // returns from `execute` once the response's head arrives, with a body that arrives as it is
     // read. Dropping that body, or cancelling the task reading it, cancels the request, which
-    // closes the connection. A redirect that would send a streamed body again isn't followed:
-    // AsyncHTTPClient answers with the redirect when the body can't be sent twice.
+    // closes the connection.
     func stream(_ request: HTTPRequest, body: HTTPBody?) async throws -> RESTServiceStreamedResponse {
         let clientRequest = try HTTPClientRequest(sending: request, streaming: body)
         guard let sentURL = request.url else { throw RESTServiceError.invalidRequest }
+        // A body that is sent was read as it went, so a redirect that would send it again is the
+        // answer; one known to be empty sends nothing, so there's nothing to send again.
+        let chain = RedirectChain(request: request, url: sentURL, maximumRedirects: maximumRedirects, resendsContent: clientRequest.body == nil)
         do {
-            let response = try await client.execute(clientRequest, deadline: .distantFuture)
-            let httpResponse = try HTTPResponse(response)
+            let answer = try await exchange(chain, startingWith: clientRequest) { chain in
+                try HTTPClientRequest(sending: chain.request, streaming: chain.sendsContent ? body : nil)
+            }
             // AsyncHTTPClient hands the body on as it was sent, encoded or not.
-            let length = httpResponse.announcedBodyLength(answering: request.method, decodingContent: false)
-            let received = response.body
+            let length = answer.response.announcedBodyLength(answering: answer.method, decodingContent: false)
+            let received = answer.body
                 .map { ArraySlice($0.readableBytesView) }
                 .mapError { $0.failure }
             return RESTServiceStreamedResponse(
-                response: httpResponse,
+                response: answer.response,
                 body: HTTPBody(received, length: length, iterationBehavior: .single),
-                url: response.url ?? sentURL
+                url: answer.url
             )
         } catch {
             throw error.failure
         }
     }
+}
+
+extension _AsyncHTTPClientTransport {
+    // The transport follows redirects rather than AsyncHTTPClient, whose rules (RedirectState.swift
+    // in AsyncHTTPClient 1.37.1) keep the content fields but Content-Length and Content-Type on a
+    // redirect that makes a GET, and keep every field but Origin, Cookie, Authorization and
+    // Proxy-Authorization on one to another origin, with no hook to change either. Both send and
+    // stream come here, so a buffered and a streamed request follow the same rules.
+    /// Sends `first`, the request `chain` starts with, then the request each redirect asks for, as
+    /// `chain` decides, and gives the first answer that isn't a redirect it follows.
+    ///
+    /// - Parameters:
+    ///   - chain: The chain that starts with the request the transport was handed.
+    ///   - first: That request, as AsyncHTTPClient sends it.
+    ///   - makeRequest: The request AsyncHTTPClient sends for a redirect's chain.
+    /// - Returns: The answer's response, its body still to be read, the URL of the request it
+    ///   answered, and that request's method.
+    /// - Throws: ``/RESTService/TransportFailure/other`` past the most redirects the transport
+    ///   follows, and what AsyncHTTPClient throws.
+    fileprivate func exchange(
+        _ chain: RedirectChain,
+        startingWith first: HTTPClientRequest,
+        makeRequest: (RedirectChain) throws -> HTTPClientRequest
+    ) async throws -> (response: HTTPResponse, body: HTTPClientResponse.Body, url: URL, method: HTTPRequest.Method) {
+        var chain = chain
+        var clientRequest = first
+        while true {
+            let response = try await client.execute(clientRequest, deadline: .distantFuture)
+            let httpResponse = try HTTPResponse(response)
+            guard let next = try chain.following(httpResponse) else {
+                return (httpResponse, response.body, chain.url, chain.request.method)
+            }
+            await response.body.discard()
+            chain = next
+            clientRequest = try makeRequest(next)
+        }
+    }
+}
+
+extension HTTPClientResponse.Body {
+    // A redirect's body is read to its end before the next request, so AsyncHTTPClient can hand
+    // its connection to that request, rather than closing it as it does a body left unread. Past
+    // `discardLimit` bytes the rest is left, which closes the connection instead: one more
+    // connection costs less than reading a body that may never end. A failure reading it ends the
+    // reading only: the redirect has been decided, and the next request makes a connection of its
+    // own, or throws the failure making one.
+    fileprivate func discard() async {
+        var read = 0
+        do {
+            for try await buffer in self {
+                read += buffer.readableBytes
+                if read > Self.discardLimit { return }
+            }
+        } catch {
+            return
+        }
+    }
+
+    /// The most bytes of a redirect's body read to keep its connection open.
+    private static let discardLimit = 64 * 1024
 }
 
 extension HTTPClientRequest {
@@ -206,7 +270,8 @@ extension AsyncHTTPClient.HTTPClientError {
         case .remoteConnectionClosed:
             TransportFailure.connectionLost
         // `cancelled` the task didn't ask for (the client was shut down while the request was
-        // out), a redirect limit or cycle, a response AsyncHTTPClient couldn't read, and the rest.
+        // out), a redirect limit or cycle of a client that follows redirects itself, a response
+        // AsyncHTTPClient couldn't read, and the rest.
         default:
             TransportFailure.other
         }

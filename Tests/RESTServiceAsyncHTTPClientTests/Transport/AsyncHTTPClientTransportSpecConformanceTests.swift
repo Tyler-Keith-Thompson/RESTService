@@ -1,8 +1,9 @@
 // RFC 9110 rules the client leaves to swift-http-types and AsyncHTTPClient, pinned over the
 // AsyncHTTPClient transport against an HTTP1TestServer: a field value never goes out holding CR,
 // LF or NUL, nor reaches the caller holding one (§5.5), interim 1xx responses before the final
-// one are read and passed over (§15.2), a redirect cycle ends in a transport failure after a
-// bounded number of requests (§15.4), a request URL's userinfo is never sent (§4.2.4), a
+// one are read and passed over (§15.2), a redirect cycle ends in a transport failure at the
+// transport's redirect limit (§15.4; its other redirect rules are
+// AsyncHTTPClientTransportRedirectTests'), a request URL's userinfo is never sent (§4.2.4), a
 // target URI of 8000 octets is sent and answered (§4.1), and, from RFC 3986 (§2.4, §7.2), a
 // request URL's percent-encoded octets are sent as written.
 //
@@ -37,7 +38,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func controlCharactersNeverSentRaw(raw: (value: String, expected: String), lenient: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let name = try #require(HTTPField.Name("X-Injected"))
                     // Both spellings that take a value as it comes: `value:` legalizes every
@@ -89,7 +90,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func controlCharactersNeverReceivedRaw(fieldLine: String, streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let response = Data("HTTP/1.1 200 OK\r\n\(fieldLine)Content-Length: 8\r\n\r\nanswered".utf8)
                     let expected = TransportFailure.other
@@ -134,7 +135,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func obsTextReceived(field: (line: [UInt8], expected: String), streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let name = try #require(HTTPField.Name("X-Test"))
                     let response = Data("HTTP/1.1 200 OK\r\n".utf8) + Data(field.line) + Data("\r\nContent-Length: 8\r\n\r\nanswered".utf8)
@@ -188,7 +189,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func interimResponsesPassedOver(interims: [String], streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let link = try #require(HTTPField.Name("Link"))
                     let interim = try #require(HTTPField.Name("X-Interim"))
@@ -235,30 +236,28 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     }
 
     // RFC 9110 §15.4: "A client SHOULD detect and intervene in cyclical redirections (i.e.,
-    // "infinite" redirection loops)." AsyncHTTPClient's default redirect configuration follows at
-    // most 5 redirects and refuses a cycle: it keeps every URL the request visited and throws
-    // `redirectCycleDetected` before it sends a request to one of them again (RedirectState.swift
-    // in AsyncHTTPClient 1.37.1), so a cycle of n URLs ends after n requests. A client configured
-    // to allow cycles still stops at its limit with `redirectLimitReached`. The transport reads
-    // either as TransportFailure.other. Each redirect carries `Connection: close`, so the next
-    // request comes on a connection the test accepts; were one more request sent, nothing would
-    // answer it, and the test would fail on its time limit.
-    @Test("A redirect cycle is detected: the request at each URL of the cycle is sent once, then transportFailed(.other) (RFC 9110 §15.4)", arguments: [
+    // "infinite" redirection loops)." The transport follows at most the configuration's
+    // `maximumRedirects` and throws TransportFailure.other at the redirect past it, so a cycle of
+    // any length ends after one request more than the limit. Each redirect carries
+    // `Connection: close`, so the next request comes on a connection the test accepts; were one
+    // more request sent, nothing would answer it, and the test would fail on its time limit.
+    @Test("A redirect cycle ends at the redirect limit: 3 redirects followed, then transportFailed(.other) at the fourth (RFC 9110 §15.4)", arguments: [
         ["/a", "/b"],
         ["/a", "/b", "/c"],
     ], [false, true])
-    func redirectCycleDetected(cycle: [String], streamed: Bool) async throws {
+    func redirectCycleEndsAtLimit(cycle: [String], streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let requested = try #require(cycle.first)
                     let url = try #require(server.url(requested))
+                    let maximumRedirects: Int = 3
                     let expected = TransportFailure.other
-                    let expectedTargets = cycle
+                    let expectedTargets = (0 ... maximumRedirects).map { cycle[$0 % cycle.count] }
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     Container.RESTService.useProduction()
                     Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
-                    let sut = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+                    let sut = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient, maximumRedirects: maximumRedirects))
 
                     let sending = Task {
                         if streamed {
@@ -268,7 +267,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
                         }
                     }
                     var actualTargets: [String] = []
-                    for index in cycle.indices {
+                    for index in expectedTargets.indices {
                         let connection = try await server.accept()
                         actualTargets.append(try await connection.receiveRequest().head.uri)
                         let location = cycle[(index + 1) % cycle.count]
@@ -288,16 +287,16 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
         }
     }
 
-    @Test("A client configured to allow redirect cycles still stops at its redirect limit, with transportFailed(.other) (RFC 9110 §15.4)", arguments: [false, true])
-    func redirectCycleStopsAtLimit(streamed: Bool) async throws {
-        var configuration = HTTPClient.Configuration()
-        configuration.redirectConfiguration = .follow(max: 3, allowCycles: true)
+    // The default limit is the Fetch standard's 20, so a cycle ends after 21 requests, as it does
+    // over URLSession.
+    @Test("With the default redirect limit, a redirect cycle ends after 21 requests with transportFailed(.other) (RFC 9110 §15.4)", arguments: [false, true])
+    func redirectCycleEndsAtDefaultLimit(streamed: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: configuration) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/a"))
                     let expected = TransportFailure.other
-                    let expectedTargets: [String] = ["/a", "/b", "/a", "/b"]
+                    let expectedTargets: [String] = (0 ..< 21).map { $0.isMultiple(of: 2) ? "/a" : "/b" }
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     Container.RESTService.useProduction()
                     Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
@@ -336,7 +335,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func userinfoNeverSent() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let expectedURL = try #require(server.url("/users?page=2"))
                     var components = try #require(URLComponents(url: expectedURL, resolvingAgainstBaseURL: false))
                     components.user = "user"
@@ -381,7 +380,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func percentEncodedOctetsSentAsWritten(relative: Bool) async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let expectedTarget: String = relative ? "/v1/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25" : "/a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25"
                     let baseURL = try #require(server.url("/v1/"))
                     let url = try #require(relative ? URL(string: "a%2Fb/c%25d/e%20f?q=%0D%0A%2F%25") : server.url(expectedTarget))
@@ -406,7 +405,7 @@ struct AsyncHTTPClientTransportSpecConformanceTests {
     func eightThousandOctetURIAnswered() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let expectedLength: Int = 8000
                     let root = try #require(server.url("/"))
                     let expectedTarget = "/" + String(repeating: "a", count: expectedLength - root.absoluteString.utf8.count)

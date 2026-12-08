@@ -20,7 +20,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func partArrivesBeforeTheNextIsWritten() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let field = try #require(HTTPField.Name("X-Contract"))
                     let expectedStatus: HTTPResponse.Status = .ok
@@ -60,7 +60,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func emptyBodyHasNoBytes() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let expected = Data()
                     let expectedLength = HTTPBody.Length.known(0)
@@ -88,7 +88,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func errorStatusIsAnswer() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let expectedStatus: HTTPResponse.Status = .notFound
                     let expectedBody = Data("problem".utf8)
@@ -116,7 +116,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func closedPartwayIsConnectionLost() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     let expected = TransportFailure.connectionLost
                     let expectedFirst = Data("half".utf8)
@@ -147,7 +147,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func cancellationClosesConnection() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
@@ -183,7 +183,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func releasingBodyClosesConnection() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
                     let sut = Container.RESTServiceAsyncHTTPClientTransport(httpClient)
@@ -212,7 +212,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func requestBodyOfUnknownLengthIsChunked() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/uploads"))
                     let expectedBody = Data("first,second,third".utf8)
                     let expectedTransferEncoding: [String] = ["chunked"]
@@ -242,7 +242,7 @@ struct AsyncHTTPClientTransportStreamingTests {
     func requestBodyOfKnownLengthHasContentLength() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/uploads"))
                     let expectedBody = Data("first,second".utf8)
                     let expectedContentLength: [String] = ["12"]
@@ -272,7 +272,7 @@ struct AsyncHTTPClientTransportStreamingTests {
         struct Unreadable: Error, Equatable {}
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/uploads"))
                     let expected = Unreadable()
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -299,7 +299,7 @@ struct AsyncHTTPClientTransportStreamingTests {
             try await HTTP1TestServer.withServer { server in
                 try await HTTPClient.withHTTPClient(
                     eventLoopGroup: server.eventLoopGroup,
-                    configuration: HTTPClient.Configuration(redirectConfiguration: .follow(max: 5, allowCycles: false))
+                    configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)
                 ) { httpClient in
                     let url = try #require(server.url("/uploads"))
                     let other = try #require(server.url("/elsewhere"))

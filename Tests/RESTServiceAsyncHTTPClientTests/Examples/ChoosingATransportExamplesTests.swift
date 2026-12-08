@@ -22,9 +22,9 @@ struct WeatherAPI {
     init() {
         var httpConfiguration = HTTPClient.Configuration()
         httpConfiguration.timeout = HTTPClient.Configuration.Timeout(connect: .seconds(5), read: .seconds(30))
-        httpConfiguration.redirectConfiguration = .follow(max: 3, allowCycles: false)
+        httpConfiguration.redirectConfiguration = .disallow
         httpClient = HTTPClient(configuration: httpConfiguration)
-        configuration = RESTServiceConfiguration(baseURL: Self.baseURL, httpClient: httpClient)
+        configuration = RESTServiceConfiguration(baseURL: Self.baseURL, httpClient: httpClient, maximumRedirects: 3)
     }
 
     /// A client that sends over the HTTP client.

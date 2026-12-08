@@ -56,10 +56,11 @@ covers what the session does with redirects and its cache, and how tests stub it
 
 ### Configuring an HTTPClient
 
-The `HTTPClient`'s configuration decides timeouts, redirects, TLS and proxies. An `HTTPClient`
-holds connections and must be shut down before it is released. The transport never shuts one
-down, because the caller made it and may share it among services. `HTTPClient.shared` needs no
-shutdown. A server that keeps a client of its own for its whole run makes it at startup and shuts
+The `HTTPClient`'s configuration decides timeouts, TLS and proxies. The transport follows
+redirects itself, so the client's `redirectConfiguration` is `.disallow`, and the configuration
+says how many to follow. An `HTTPClient` holds connections and must be shut down before it is
+released. The transport never shuts one down, because the caller made it and may share it among
+services. A server that keeps a client of its own for its whole run makes it at startup and shuts
 it down when it stops:
 
 ```swift
@@ -74,9 +75,9 @@ struct WeatherAPI {
     init() {
         var httpConfiguration = HTTPClient.Configuration()
         httpConfiguration.timeout = HTTPClient.Configuration.Timeout(connect: .seconds(5), read: .seconds(30))
-        httpConfiguration.redirectConfiguration = .follow(max: 3, allowCycles: false)
+        httpConfiguration.redirectConfiguration = .disallow
         httpClient = HTTPClient(configuration: httpConfiguration)
-        configuration = RESTServiceConfiguration(baseURL: Self.baseURL, httpClient: httpClient)
+        configuration = RESTServiceConfiguration(baseURL: Self.baseURL, httpClient: httpClient, maximumRedirects: 3)
     }
 
     /// A client that sends over the HTTP client.

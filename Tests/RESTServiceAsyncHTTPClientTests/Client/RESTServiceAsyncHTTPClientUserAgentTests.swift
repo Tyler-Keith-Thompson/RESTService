@@ -19,7 +19,7 @@ struct RESTServiceAsyncHTTPClientUserAgentTests {
     func defaultUserAgentReachesServer() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected: [String] = ["RESTService"]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -43,7 +43,7 @@ struct RESTServiceAsyncHTTPClientUserAgentTests {
     func configuredUserAgentReachesServer() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let userAgent = try UserAgent(Product(name: "Weather", version: "2.4"), [.comment("server")])
                     let expected: [String] = ["Weather/2.4 (server)"]
@@ -68,7 +68,7 @@ struct RESTServiceAsyncHTTPClientUserAgentTests {
     func modifierUserAgentReachesServer() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let userAgent = try UserAgent(Product(name: "Weather", version: "2.4"))
                     let expected: [String] = ["Weather/2.4"]
@@ -99,7 +99,7 @@ struct RESTServiceAsyncHTTPClientUserAgentTests {
     func noUserAgentReachesServerWithout() async throws {
         try await withTestContainer {
             try await HTTP1TestServer.withServer { server in
-                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup) { httpClient in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users"))
                     let expected: [String] = []
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
