@@ -6,7 +6,7 @@ import Testing
 struct RepresentationMetadataLinearTimeTests {
     // Every coding is followed by another, so each one runs the list's separator; a parse that
     // read the rest of the field again for either would be quadratic.
-    @Test("Content-Encoding of 16 KB of codings parses in linear time: sixteen times the codings take less than 64 times as long")
+    @Test("Content-Encoding of 16 KB of codings parses in linear time: sixteen times the codings take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func codings() throws {
         let length: Int = 1 << 14
         let element: String = "x-gzip , "
@@ -38,7 +38,7 @@ struct RepresentationMetadataLinearTimeTests {
     // Each tag's subtags are read up to eight characters at a time and then checked once, from
     // the left; a check that went back over the tag, or the field, for each subtag would be
     // quadratic.
-    @Test("Content-Language of 16 KB of language tags parses in linear time: sixteen times the tags take less than 64 times as long")
+    @Test("Content-Language of 16 KB of language tags parses in linear time: sixteen times the tags take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func languageTags() throws {
         let length: Int = 1 << 14
         let element: String = "zh-cmn-Hans-CN-x-private, "
@@ -65,7 +65,7 @@ struct RepresentationMetadataLinearTimeTests {
 
     // One tag of thousands of subtags: variants and extension subtags, so the check's loops run
     // once per subtag.
-    @Test("Content-Language of one language tag with 16 KB of subtags parses in linear time: sixteen times the subtags take less than 64 times as long")
+    @Test("Content-Language of one language tag with 16 KB of subtags parses in linear time: sixteen times the subtags take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func manySubtags() throws {
         let length: Int = 1 << 14
         let runs: Int = 15
@@ -94,7 +94,7 @@ struct RepresentationMetadataLinearTimeTests {
 
     // A reference is read up to the first space or tab, then checked once for `#` and once by
     // Foundation's parser; a second pass per character would be quadratic.
-    @Test("Content-Location of a 16 KB path parses in linear time: sixteen times the path takes less than 64 times as long")
+    @Test("Content-Location of a 16 KB path parses in linear time: sixteen times the path takes less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func longPath() throws {
         let length: Int = 1 << 14
         let runs: Int = 15

@@ -6,7 +6,7 @@ struct RateLimitLinearTimeTests {
     // A String of escapes is where the Byte Sequence scan reads the most per byte: each `\"` and
     // `\\` is a two-byte step, and a String that read its escapes again on each one would be
     // quadratic.
-    @Test("RateLimit with a 16 KB String parameter of escapes parses in linear time: sixteen times the characters take less than 64 times as long")
+    @Test("RateLimit with a 16 KB String parameter of escapes parses in linear time: sixteen times the characters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func escapedString() throws {
         let length: Int = 1 << 14
         let prefix: String = #""day";a=1;b=""#
@@ -39,7 +39,7 @@ struct RateLimitLinearTimeTests {
 
     // A token's later characters may be `:`, so a scan that took each one for a Byte Sequence's
     // start would try, and fail, to read one at every other byte.
-    @Test("RateLimit with a 16 KB Token parameter of a: pairs parses in linear time: sixteen times the characters take less than 64 times as long")
+    @Test("RateLimit with a 16 KB Token parameter of a: pairs parses in linear time: sixteen times the characters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func tokenOfColons() throws {
         let length: Int = 1 << 14
         let prefix: String = #""day";a=1;b=x"#
@@ -66,7 +66,7 @@ struct RateLimitLinearTimeTests {
     }
 
     // Every parameter holds a Byte Sequence to decode, so the scan decodes once per parameter.
-    @Test("RateLimit with about 16 KB of Byte Sequence parameters parses in linear time: sixteen times the parameters take less than 64 times as long")
+    @Test("RateLimit with about 16 KB of Byte Sequence parameters parses in linear time: sixteen times the parameters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func manyByteSequences() throws {
         let count: Int = (1 << 14) / 10
         let prefix: String = #""day";a=1"#

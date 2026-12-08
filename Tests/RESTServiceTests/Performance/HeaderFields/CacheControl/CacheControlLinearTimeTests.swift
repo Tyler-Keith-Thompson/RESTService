@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Cache-Control parses hostile input in linear time", .timeLimit(.minutes(1)))
 struct CacheControlLinearTimeTests {
-    @Test("A Cache-Control of 16 KB of commas parses in linear time: sixteen times the commas take less than 64 times as long")
+    @Test("A Cache-Control of 16 KB of commas parses in linear time: sixteen times the commas take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func commas() throws {
         // A run of empty list elements costs a byte test per comma, so 16 KB takes tens of
         // microseconds, which the clock still resolves finely enough that timer noise barely moves

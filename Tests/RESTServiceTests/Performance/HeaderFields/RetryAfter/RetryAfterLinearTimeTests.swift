@@ -8,7 +8,7 @@ struct RetryAfterLinearTimeTests {
     // A day name is read as at most nine letters, so the parse fails within the first dozen
     // bytes: a run takes microseconds whatever the length, and the ratio stays near 1, and below 64
     // while a change to the grammar keeps the parse linear in the run.
-    @Test("A Retry-After of Sun and then 16 KB of letters fails in linear time: sixteen times the letters take less than 64 times as long")
+    @Test("A Retry-After of Sun and then 16 KB of letters fails in linear time: sixteen times the letters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func dayNameThenLetters() throws {
         let length: Int = 1 << 14
         let dayName: String = "Sun"

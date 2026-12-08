@@ -6,7 +6,7 @@ import URLMacro
 
 @Suite("Link parses hostile input in linear time", .timeLimit(.minutes(1)))
 struct WebLinksLinearTimeTests {
-    @Test("A Link of < and then 16 KB with no > fails in linear time: sixteen times the bytes take less than 64 times as long")
+    @Test("A Link of < and then 16 KB with no > fails in linear time: sixteen times the bytes take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func unterminatedReference() throws {
         let length: Int = 1 << 14
         let open: String = "<"

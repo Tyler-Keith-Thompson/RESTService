@@ -7,7 +7,7 @@ struct AuthorizationLinearTimeTests {
     // The token68 is letters, then padding, then an `x` no token68 may hold after padding: the
     // token68 alternative reads the whole run before giving way, and the auth-param alternative
     // reads it again as a name followed by `=`, so this is the input where both read the most.
-    @Test("Basic credentials of 16 KB of token68 characters and then x fail in linear time: sixteen times the characters take less than 64 times as long")
+    @Test("Basic credentials of 16 KB of token68 characters and then x fail in linear time: sixteen times the characters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func token68ThenStrayByte() throws {
         let length: Int = 1 << 14
         let scheme: String = "Basic "

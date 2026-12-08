@@ -8,7 +8,7 @@ struct HTTPFieldValueLinearTimeTests {
     // A field whose bytes aren't UTF-8 is checked byte by byte, read as ISO-8859-1 into a new
     // String and parsed; each step reads every byte once, so a quoted-string of obs-text takes
     // time linear in its length, though its text holds two bytes of UTF-8 for each byte sent.
-    @Test("Content-Type with a 16 KB quoted-string of bytes that aren't UTF-8 reads through HTTPFields in linear time: sixteen times the bytes take less than 64 times as long")
+    @Test("Content-Type with a 16 KB quoted-string of bytes that aren't UTF-8 reads through HTTPFields in linear time: sixteen times the bytes take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func isoLatin1QuotedString() throws {
         let length: Int = 1 << 14
         let element: [UInt8] = Array("caf".utf8) + [0xE9]

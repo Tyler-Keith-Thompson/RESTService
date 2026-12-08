@@ -6,7 +6,7 @@ struct ContentNegotiationLinearTimeTests {
     // Every element ends in a weight and is followed by another, so each one runs the weight's
     // lookahead past its OWS and the list's separator; a parse that read the rest of the field
     // again for either would be quadratic.
-    @Test("Accept-Encoding of 16 KB of weighted codings parses in linear time: sixteen times the elements take less than 64 times as long")
+    @Test("Accept-Encoding of 16 KB of weighted codings parses in linear time: sixteen times the elements take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func weightedCodings() throws {
         let length: Int = 1 << 14
         let element: String = "gzip ; q=0.5 , "
@@ -37,7 +37,7 @@ struct ContentNegotiationLinearTimeTests {
 
     // A media range's parameters and weight are read in one loop, and the parameter names are
     // checked for repeats; a check that compared every pair would be quadratic in the parameters.
-    @Test("Accept of one media range with 16 KB of parameters parses in linear time: sixteen times the parameters take less than 64 times as long")
+    @Test("Accept of one media range with 16 KB of parameters parses in linear time: sixteen times the parameters take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func manyParameters() throws {
         let length: Int = 1 << 14
         let runs: Int = 15
@@ -68,7 +68,7 @@ struct ContentNegotiationLinearTimeTests {
     // Each language range's subtags are read up to eight characters at a time, and each element
     // runs the weight's lookahead; a parse that read the rest of the field again for either would
     // be quadratic.
-    @Test("Accept-Language of 16 KB of language ranges parses in linear time: sixteen times the elements take less than 64 times as long")
+    @Test("Accept-Language of 16 KB of language ranges parses in linear time: sixteen times the elements take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func languageRanges() throws {
         let length: Int = 1 << 14
         let element: String = "zh-Hant-TW;q=0.5, "

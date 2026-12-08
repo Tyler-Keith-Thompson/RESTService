@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Conditional request fields parse hostile input in linear time", .timeLimit(.minutes(1)))
 struct ConditionalRequestsLinearTimeTests {
-    @Test("An If-None-Match of 16 KB of commas parses in linear time: sixteen times the commas take less than 64 times as long")
+    @Test("An If-None-Match of 16 KB of commas parses in linear time: sixteen times the commas take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func ifNoneMatchCommas() throws {
         // A run of empty list elements costs a byte test per comma, so 16 KB takes tens of
         // microseconds, which the clock still resolves finely enough that timer noise barely moves
@@ -69,7 +69,7 @@ struct ConditionalRequestsLinearTimeTests {
     // A backslash is an etagc, so the tag closes at the third byte and the parse fails on the
     // stray quote after it: a run takes microseconds whatever the length, and the ratio stays
     // near 1, and below 64 while a change to the grammar keeps the parse linear in the run.
-    @Test(#"An ETag of a quote and then 16 KB of \" pairs fails in linear time: sixteen times the pairs take less than 64 times as long"#)
+    @Test(#"An ETag of a quote and then 16 KB of \" pairs fails in linear time: sixteen times the pairs take less than 64 times as long"#, .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func eTagEscapedQuotes() throws {
         let length: Int = 1 << 14
         let quote: String = "\""

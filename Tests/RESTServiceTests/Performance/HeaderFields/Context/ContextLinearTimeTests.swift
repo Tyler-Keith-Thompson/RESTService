@@ -6,7 +6,7 @@ import Testing
 struct ContextLinearTimeTests {
     // Every product is followed by another, so each one runs the look past the whitespace for
     // the next; a parse that read the rest of the field again for either would be quadratic.
-    @Test("User-Agent of 16 KB of products parses in linear time: sixteen times the products take less than 64 times as long")
+    @Test("User-Agent of 16 KB of products parses in linear time: sixteen times the products take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func products() throws {
         let length: Int = 1 << 14
         let element: String = " libwww/2.17b3"
@@ -38,7 +38,7 @@ struct ContextLinearTimeTests {
     // Comments nested 32 deep, the most a comment may, one after another: each nested comment's
     // text is copied into the one around it, at most 32 times per byte, so the parse stays
     // linear in the field however many comments it holds.
-    @Test("User-Agent of 16 KB of comments nested 32 deep parses in linear time: sixteen times the comments take less than 64 times as long")
+    @Test("User-Agent of 16 KB of comments nested 32 deep parses in linear time: sixteen times the comments take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func nestedComments() throws {
         let length: Int = 1 << 14
         let element: String = " " + String(repeating: "(", count: 32) + "x" + String(repeating: ")", count: 32)
@@ -65,7 +65,7 @@ struct ContextLinearTimeTests {
 
     // A display name of many words and a local part of many atoms: each word, period and run of
     // whitespace is one lexical token, read once, and the addr-spec's words read once more.
-    @Test("From of a 16 KB display name and local part parses in linear time: sixteen times the words take less than 64 times as long")
+    @Test("From of a 16 KB display name and local part parses in linear time: sixteen times the words take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func mailbox() throws {
         let length: Int = 1 << 14
         let runs: Int = 15

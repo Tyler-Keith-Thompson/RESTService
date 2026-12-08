@@ -7,7 +7,7 @@ struct RangesLinearTimeTests {
     // Every range is followed by another, so each one runs the list's separator and is split once
     // into its numbers; a parse that read the rest of the field again for either would be
     // quadratic.
-    @Test("Range of 16 KB of ranges parses in linear time: sixteen times the ranges take less than 64 times as long")
+    @Test("Range of 16 KB of ranges parses in linear time: sixteen times the ranges take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func ranges() throws {
         let length: Int = 1 << 14
         let element: String = "500-999, -5, 7-, "
@@ -38,7 +38,7 @@ struct RangesLinearTimeTests {
 
     // One range of 16 KB of digits: the numbers are folded once, left to right, and the first one
     // past UInt64.max ends the fold; a fold that went back over the digits would be quadratic.
-    @Test("Range of one 16 KB position fails in linear time: sixteen times the digits take less than 64 times as long")
+    @Test("Range of one 16 KB position fails in linear time: sixteen times the digits take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func longPosition() throws {
         let length: Int = 1 << 14
         let runs: Int = 15
@@ -62,7 +62,7 @@ struct RangesLinearTimeTests {
         #expect(actual < maximumRatio, "Ratio \(actual): 16 KB took \(fastest), 256 KB took \(largerFastest)")
     }
 
-    @Test("Accept-Ranges of 16 KB of units parses in linear time: sixteen times the units take less than 64 times as long")
+    @Test("Accept-Ranges of 16 KB of units parses in linear time: sixteen times the units take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func units() throws {
         let length: Int = 1 << 14
         let element: String = "bytes , "
