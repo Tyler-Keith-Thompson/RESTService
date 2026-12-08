@@ -1,8 +1,8 @@
 // WebLinks and Location against a model. Each input is one of three kinds of field value: pieces
 // of the grammar strung together (`<`, `>`, `;`, `=`, quotes, backslashes, commas, whitespace,
 // `rel`, `anchor`, `title*` and other names in both cases, references with and without a scheme,
-// a host, an IPv6 literal, dot segments and percent-encoding, controls and non-ASCII characters),
-// a list built from a model and spelled in any of the ways RFC 8288 §3 and RFC 9110 §5.6.1.2 have
+// a host, IPv6 literals fixed and strung from pieces, dot segments and percent-encoding, controls
+// and non-ASCII characters), a list built from a model and spelled in any of the ways RFC 8288 §3 and RFC 9110 §5.6.1.2 have
 // a recipient accept (any case in a name, a value as a token or a quoted-string with extra
 // quoted-pairs, OWS around `;`, `=` and each comma, empty elements anywhere, a second `rel`,
 // `anchor` or `title`), or such a spelling with one to three bytes inserted, replaced or removed,
@@ -43,6 +43,12 @@ enum FuzzLink {
     static let referencePieces = [
         "a", "b", "/", ".", "..", "?", "#", ":", "@", "%41", "%zz", ",", ";", "=", "!", "~", "//h", "//h:8", "//u@h", "//[::1]", "//[v1.x]",
         "//[1::2:3]", "https:", "x:", "1:", "[", " ", "é",
+    ]
+    // Pieces of an IP-literal's IPv6address (RFC 3986 §3.2.2): h16s of one to five digits,
+    // colons, IPv4addresses with octets at and past 255 and with a leading zero, and characters
+    // the grammar doesn't allow there.
+    static let ipv6Pieces = [
+        "0", "1", "f", "DB8", "ffff", "0000", "12345", ":", ":", ":", "::", "::", ".", "1.2.3.4", "255.255.255.255", "256.0.0.1", "01.2.3.4", "1.2.3", "g", "%", "v1.",
     ]
     static let relationNames = ["next", "Next", "LAST", "prev", "first", "a.b-c", "https://e.com/rel", "urn:x", "a_b", "1a", "", "next  last"]
     static let attributeNames = ["title", "Title", "title*", "type", "media", "hreflang", "x-ext", "x-ext*", "X-EXT*", "rev", "rel", "anchor"]
@@ -147,7 +153,15 @@ enum FuzzLink {
     static func spelled(_ input: inout FuzzInput) -> String {
         func whitespace() -> String { ["", "", " ", "\t", " \t "][input.int(below: 5)] }
         func emptyElements() -> String { (0 ..< input.int(below: 3)).map { _ in whitespace() + "," }.joined() }
-        func reference() -> String { (0 ..< input.int(in: 0 ... 4)).map { _ in referencePieces[input.int(below: referencePieces.count)] }.joined() }
+        // A piece past the list's end is an authority holding an IP-literal strung from pieces, so
+        // the reference's IPv6address check meets every shape of one.
+        func ipLiteral() -> String { "//[" + (0 ..< input.int(in: 0 ... 10)).map { _ in ipv6Pieces[input.int(below: ipv6Pieces.count)] }.joined() + "]" }
+        func reference() -> String {
+            (0 ..< input.int(in: 0 ... 4)).map { _ in
+                let index = input.int(below: referencePieces.count + 2)
+                return index < referencePieces.count ? referencePieces[index] : ipLiteral()
+            }.joined()
+        }
         func value(_ text: String) -> String {
             let isToken = !text.isEmpty && text.utf8.allSatisfy(\.isTokenCharacter)
             guard !isToken || input.int(below: 2) == 0 else { return text }

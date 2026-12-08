@@ -21,7 +21,9 @@ and [Retrying transport failures](https://tyler-keith-thompson.github.io/RESTSer
 ## Installation
 
 RESTService requires Swift 6.4 and supports macOS 15, iOS 18, tvOS 18, watchOS 11 and visionOS 2
-or later.
+or later, and Linux. The `RESTService` and `RESTServiceContent` products also build for Android.
+WASI isn't supported: swift-http-structured-headers, which parses the structured fields, doesn't
+compile for it.
 
 ```swift
 dependencies: [

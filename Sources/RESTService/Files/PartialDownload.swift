@@ -4,13 +4,19 @@ import Darwin
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif canImport(Android)
+import Android
+#elseif canImport(WASILibc)
+import WASILibc
+#elseif os(Windows)
+import WinSDK
 #endif
 import Foundation
 
 // The body goes to a file of its own in the destination's directory, and is moved onto the
 // destination only once it has all arrived, so the destination holds either what it held before or
 // the whole body, never part of one. The same directory keeps the move on one file system, where
-// rename(2) replaces the destination in one step; FileManager's `moveItem` refuses a destination
+// rename(2) (MoveFileExW on Windows) replaces the destination in one step; FileManager's `moveItem` refuses a destination
 // that exists, and removing it first would leave a moment with neither file.
 //
 // A class for its handle, which a closure the client runs writes through, and for its deinit, which
@@ -78,13 +84,7 @@ final class PartialDownload: @unchecked Sendable {
             discard()
             throw .fileWriteUnknown
         }
-        let renamed = fileURL.withUnsafeFileSystemRepresentation { from in
-            destination.withUnsafeFileSystemRepresentation { to in
-                guard let from, let to else { return false }
-                return rename(from, to) == 0
-            }
-        }
-        guard renamed else {
+        guard fileURL.move(replacing: destination) else {
             discard()
             throw .fileWriteUnknown
         }
@@ -113,10 +113,38 @@ final class PartialDownload: @unchecked Sendable {
 }
 
 extension URL {
+    /// Moves the file onto `destination` in one step, replacing whatever is there; `false` when it
+    /// can't.
+    fileprivate func move(replacing destination: URL) -> Bool {
+        withUnsafeFileSystemRepresentation { from in
+            destination.withUnsafeFileSystemRepresentation { to in
+                guard let from, let to else { return false }
+                #if os(Windows)
+                // The C runtime's rename refuses a destination that exists on Windows, so the move
+                // is MoveFileExW's: MOVEFILE_REPLACE_EXISTING replaces the destination, as
+                // rename(2) does, and MOVEFILE_WRITE_THROUGH returns only once the move is on
+                // disk, which stands in for the directory's fsync below. The file system
+                // representation is UTF-8 there, and the wide API wants UTF-16.
+                return String(cString: from).withCString(encodedAs: UTF16.self) { from in
+                    String(cString: to).withCString(encodedAs: UTF16.self) { to in
+                        MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                    }
+                }.boolValue
+                #else
+                return rename(from, to) == 0
+                #endif
+            }
+        }
+    }
+
     // open(2) with O_RDONLY, as a directory can't be opened for writing, then fsync(2) and close(2).
     // Package access, as RESTServiceURLSession's background session moves its downloads the same
     // way.
     package func synchronizeDirectory() {
+        #if os(Windows)
+        // Windows has no documented way to sync a directory's entries, as fsync(2) on a
+        // directory does. The move itself was written through instead (MOVEFILE_WRITE_THROUGH).
+        #else
         withUnsafeFileSystemRepresentation { path in
             guard let path else { return }
             let descriptor = open(path, O_RDONLY)
@@ -124,5 +152,6 @@ extension URL {
             _ = fsync(descriptor)
             _ = close(descriptor)
         }
+        #endif
     }
 }

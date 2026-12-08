@@ -1,10 +1,3 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 import HTTPTypes
 
 // Package access, so the client and RESTServiceURLSession's background session refuse the same
@@ -57,19 +50,13 @@ extension String {
         // authority = [ userinfo "@" ] host [ ":" port ] (RFC 3986 §3.2).
         let afterUserinfo = lastIndex(of: "@").map { self[index(after: $0)...] } ?? self[...]
         if afterUserinfo.hasPrefix("["), let close = afterUserinfo.firstIndex(of: "]") {
-            var address = in6_addr()
-            let literal = String(afterUserinfo[afterUserinfo.index(after: afterUserinfo.startIndex) ..< close])
-            var loopback = in6_addr()
-            guard inet_pton(AF_INET6, literal, &address) == 1, inet_pton(AF_INET6, "::1", &loopback) == 1 else { return false }
-            return withUnsafeBytes(of: address) { lhs in withUnsafeBytes(of: loopback) { rhs in lhs.elementsEqual(rhs) } }
+            let literal = afterUserinfo[afterUserinfo.index(after: afterUserinfo.startIndex) ..< close]
+            return (try? IPv6Address(literal))?.isLoopback == true
         }
         let host = (afterUserinfo.firstIndex(of: ":").map { afterUserinfo[..<$0] } ?? afterUserinfo).lowercased()
         // A trailing dot names the same host (RFC 1034 §3.1).
         let name = host.hasSuffix(".") ? String(host.dropLast()) : host
         if name == "localhost" || name.hasSuffix(".localhost") { return true }
-        var address = in_addr()
-        guard inet_pton(AF_INET, name, &address) == 1 else { return false }
-        // `s_addr` is in network byte order, so its first byte in memory is the first octet.
-        return withUnsafeBytes(of: address) { $0.first == 127 }
+        return (try? IPv4Address(name))?.isLoopback == true
     }
 }

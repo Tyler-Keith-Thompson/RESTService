@@ -1,10 +1,3 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 import Foundation
 
 extension URL {
@@ -201,17 +194,9 @@ extension Substring.UTF8View {
         return !version.isEmpty && version.allSatisfy(\.isHexadecimalDigit) && !rest.isEmpty && rest.allSatisfy(\.isFutureAddressCharacter)
     }
 
-    /// Whether the text is an IPv6address (RFC 3986 §3.2.2), read with the platform's
-    /// `inet_pton`, which takes the text forms of RFC 4291 §2.2 that RFC 3986's grammar spells
-    /// out.
+    /// Whether the text is an IPv6address (RFC 3986 §3.2.2).
     fileprivate var isIPv6Address: Bool {
-        var address = in6_addr()
-        guard String(Substring(self)).withCString({ inet_pton(AF_INET6, $0, &address) }) == 1 else { return false }
-        // Apple's `inet_pton` also takes a leading zero in a trailing IPv4 address's octet
-        // (`::01.2.3.4`), which RFC 3986's dec-octet doesn't allow.
-        let lastPiece = split(separator: .colon, omittingEmptySubsequences: false).last ?? []
-        guard lastPiece.contains(.period) else { return true }
-        return lastPiece.split(separator: .period).allSatisfy { $0.count == 1 || $0.first != UInt8(ascii: "0") }
+        (try? IPv6Address(Substring(self))) != nil
     }
 }
 
