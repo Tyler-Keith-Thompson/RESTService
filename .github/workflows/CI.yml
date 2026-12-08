@@ -89,11 +89,24 @@ jobs:
     name: Windows build
     runs-on: windows-latest
     steps:
-      - uses: compnerd/gha-setup-swift@v0.5.1
+      # The toolchain install and the dependency checkout each fail now and then for reasons of
+      # their own (REST-163), and the release waits on this job, so each is tried a second time.
+      # Neither retry builds anything.
+      - id: toolchain
+        uses: compnerd/gha-setup-swift@v0.5.1
+        continue-on-error: true
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+      - if: steps.toolchain.outcome == 'failure'
+        uses: compnerd/gha-setup-swift@v0.5.1
         with:
           swift-version: swift-6.4.3-release
           swift-build: 6.4.3-RELEASE
       - uses: actions/checkout@v7
+      - name: Resolve dependencies
+        shell: bash
+        run: swift package resolve || swift package resolve
       # swift build takes one --product, so each is its own step.
       - name: Build RESTService
         run: swift build --product RESTService
