@@ -15,13 +15,15 @@
 // fields with §8.3.1's type and subtype, §5.6.6's parameters and RFC 4647 §2.1's
 // language-range, in §5.6.1.2's recipient list form; in Accept, every parameter named `q` in
 // either case read as the weight, which must then be an unquoted qvalue and given once, and no
-// other parameter name given twice, RFC 6838 §4.3), to the preferences, in order and spelled as
-// written, with the weights in thousandths, that the reference reads. A parsed value serializes
-// and parses back to the same parts, and serializes the same way again; a copy taken before
-// that is still equal. For a built list, it parses to its model, and building it from the model's
-// parts through the public initializers gives the same value. Equality agrees with comparing the
-// preferences in order as the reference compares them, and equal values hash alike. Nothing may
-// trap.
+// other parameter name given twice, RFC 6838 §4.3; in Accept-Encoding, `identity` in any case
+// read as the identity coding), to the preferences, in order and spelled as written, with the
+// weights in thousandths, that the reference reads. A parsed value serializes and parses back to
+// the same parts, and serializes the same way again; a copy taken before that is still equal.
+// For a built list, it parses to its model, and building it from the model's parts through the
+// public initializers gives the same value (in Accept-Encoding, with `identity` and `*` built
+// either as their reserved codings or as content codings so named). Equality agrees with
+// comparing the preferences in order as the reference compares them (in Accept-Encoding, x-gzip
+// as gzip and x-compress as compress), and equal values hash alike. Nothing may trap.
 
 import FuzzSupport
 import RESTService
@@ -33,10 +35,13 @@ enum FuzzContentNegotiation {
     }
 
     static let pieces = [
-        "text", "TEXT", "html", "a", "*", "/", "-", "en", "GB", "419", "abcdefghi", "gzip", "utf-8", "identity", ";", "; ", " ;", "q", "Q", "=",
+        "text", "TEXT", "html", "a", "*", "/", "-", "en", "GB", "419", "abcdefghi", "gzip", "utf-8", "identity", "IDENTITY", "x-gzip", "X-Compress", ";", "; ", " ;", "q", "Q", "=",
         "0", "1", "2", ".", "5", "000", "0001", "\"", "\\", " ", "\t", ",", ", ", "level", "é", "\u{01}", "\n", "",
     ]
     static let tokens = ["a", "B", "text", "Plain", "json", "x+json", "utf-8", "gzip", "*", "!#$%&'*+-.^_`|~", "9"]
+    // Accept-Encoding codings: identity, `*`, the registered codings and their aliases (RFC 9110
+    // §8.4.1.1, §8.4.1.3), and tokens that only start like a reserved one.
+    static let codings = ["identity", "*", "gzip", "x-gzip", "compress", "x-compress", "deflate", "br", "*x", "identityx", "!#$%&'*+-.^_`|~", "9"]
     static let parameterNames = ["a", "B", "charset", "Charset", "level", "qq", "q1"]
     static let letters: [Character] = Array("aBzZ")
     static let alphanumerics: [Character] = Array("aB09")
@@ -153,8 +158,20 @@ enum FuzzContentNegotiation {
             let preferences = model.compactMap { element in quality(element).flatMap { try? AcceptCharset.Preference(charset: element.parts[0], quality: $0) } }
             built = preferences.count == model.count ? AcceptCharset(preferences).preferences.map(Reference.Element.init) : nil
         case .acceptEncoding:
-            let preferences = model.compactMap { element in quality(element).flatMap { try? AcceptEncoding.Preference(coding: element.parts[0], quality: $0) } }
-            built = preferences.count == model.count ? AcceptEncoding(preferences).preferences.map(Reference.Element.init) : nil
+            // Each coding built as its reserved case where it has one, and again always as a
+            // content coding named as written, which must be equal and sent the same way.
+            func coding(_ name: String) -> AcceptEncoding.Coding? {
+                switch Reference.lowercasedASCII(name) {
+                case "identity": .identity
+                case "*": .any
+                default: (try? ContentCoding(name)).map(AcceptEncoding.Coding.contentCoding)
+                }
+            }
+            let preferences = model.compactMap { element in quality(element).flatMap { quality in coding(element.parts[0]).map { AcceptEncoding.Preference(coding: $0, quality: quality) } } }
+            let named = model.compactMap { element in quality(element).flatMap { quality in (try? ContentCoding(element.parts[0])).map { AcceptEncoding.Preference(coding: .contentCoding($0), quality: quality) } } }
+            let (value, namedValue) = (AcceptEncoding(preferences), AcceptEncoding(named))
+            check(value == namedValue && value.hashValue == namedValue.hashValue && value.fieldValue == namedValue.fieldValue, "Accept-Encoding \(model) built with reserved cases is \(value.fieldValue.debugDescription), with content codings \(namedValue.fieldValue.debugDescription)")
+            built = preferences.count == model.count ? value.preferences.map(Reference.Element.init) : nil
         case .acceptLanguage:
             let preferences = model.compactMap { element -> AcceptLanguage.Preference? in
                 let subtags = element.parts[0].split(separator: "-", omittingEmptySubsequences: false).map(String.init)
@@ -184,8 +201,10 @@ enum FuzzContentNegotiation {
                     if names.insert(Reference.lowercasedASCII(name)).inserted { parts += [name, value] }
                 }
                 return Reference.Element(parts: parts, thousandths: thousandths)
-            case .acceptCharset, .acceptEncoding:
+            case .acceptCharset:
                 return Reference.Element(parts: [tokens[input.int(below: tokens.count)]], thousandths: thousandths)
+            case .acceptEncoding:
+                return Reference.Element(parts: [codings[input.int(below: codings.count)]], thousandths: thousandths)
             case .acceptLanguage:
                 if input.int(below: 8) == 0 { return Reference.Element(parts: ["*"], thousandths: thousandths) }
                 var subtags = [String((0 ..< input.int(in: 1 ... 8)).map { _ in letters[input.int(below: letters.count)] })]
@@ -274,7 +293,12 @@ extension Reference.Element {
     }
 
     init(_ preference: AcceptEncoding.Preference) {
-        self.init(parts: [preference.coding], thousandths: preference.quality.thousandths)
+        let name = switch preference.coding {
+        case .identity: "identity"
+        case .any: "*"
+        case let .contentCoding(coding): coding.name
+        }
+        self.init(parts: [name], thousandths: preference.quality.thousandths)
     }
 
     init(_ preference: AcceptLanguage.Preference) {
@@ -363,8 +387,14 @@ enum Reference {
                 elements.append(Element(parts: parts, thousandths: weights.first ?? 1000))
             }
             return elements
-        case .acceptCharset, .acceptEncoding:
+        case .acceptCharset:
             return simpleElements(fieldValue, whole: tokenList, element: tokenElementPattern)
+        case .acceptEncoding:
+            // codings = content-coding / "identity" / "*" (RFC 9110 §12.5.3): `identity` in any
+            // case (RFC 5234 §2.3) is the identity coding, read without its spelling.
+            return simpleElements(fieldValue, whole: tokenList, element: tokenElementPattern)?.map { element in
+                lowercasedASCII(element.parts[0]) == "identity" ? Element(parts: ["identity"], thousandths: element.thousandths) : element
+            }
         case .acceptLanguage:
             return simpleElements(fieldValue, whole: languageList, element: languageElementPattern)
         }
@@ -390,7 +420,8 @@ enum Reference {
 
     /// The parts equality reads: for Accept lowercased type, subtype and names, a lowercased
     /// charset value, every other value as written, and parameters keyed by name so their order is
-    /// ignored; for the others the lowercased text. The weight compares exactly; the order of the
+    /// ignored; for Accept-Encoding the lowercased coding, `x-gzip` read as `gzip` and `x-compress`
+    /// as `compress`; for the others the lowercased text. The weight compares exactly; the order of the
     /// preferences matters.
     static func comparable(_ elements: [Element], _ field: Field) -> [[String]] {
         elements.map { element in
@@ -402,7 +433,11 @@ enum Reference {
                     return "\(name)=\(name == "charset" ? lowercasedASCII(element.parts[index + 1]) : element.parts[index + 1])"
                 }
                 return [lowercasedASCII(element.parts[0]), lowercasedASCII(element.parts[1])] + keys.sorted() + [weight]
-            case .acceptCharset, .acceptEncoding, .acceptLanguage:
+            case .acceptEncoding:
+                // RFC 9110 §8.4.1.1 and §8.4.1.3: x-compress is compress, x-gzip is gzip.
+                let coding = lowercasedASCII(element.parts[0])
+                return [["x-gzip": "gzip", "x-compress": "compress"][coding] ?? coding, weight]
+            case .acceptCharset, .acceptLanguage:
                 return [lowercasedASCII(element.parts[0]), weight]
             }
         }

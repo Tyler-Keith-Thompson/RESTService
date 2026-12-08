@@ -350,8 +350,10 @@ fields of RFC 9110 §12.5. Each holds its preferences in the order they were lis
 preference pairs what it is for with a ``QualityValue``, its weight from 0 (not acceptable) to 1,
 held in thousandths so no weight rounds. An `Accept` preference is for a ``MediaRange``, such as
 `text/*` or `*/*` with its parameters. An `Accept-Language` preference is for a
-``LanguageRange`` such as `en-GB` (RFC 4647 §2.1). The other two are for a charset or a content
-coding, and `*` stands for any other one. A preference with no `q` weighs 1, and its `q` is left
+``LanguageRange`` such as `en-GB` (RFC 4647 §2.1). An `Accept-Charset` preference is for a
+charset, and `*` stands for any other one. An `Accept-Encoding` preference is for an
+``AcceptEncoding/Coding``: a ``ContentCoding``, `identity` for no encoding, or `*` for any other
+content coding. A preference with no `q` weighs 1, and its `q` is left
 out when it is sent. An empty `Accept-Encoding` asks for no content coding at all (§12.5.3).
 A value that breaks the grammar, such as `q=1.5` or `q=.5`, throws
 ``MalformedContentNegotiation``. Choosing a representation from the preferences is up to the
@@ -729,6 +731,7 @@ Container.RESTServiceLogger.register {
 - ``AcceptCharset/Preference``
 - ``AcceptEncoding``
 - ``AcceptEncoding/Preference``
+- ``AcceptEncoding/Coding``
 - ``AcceptLanguage``
 - ``AcceptLanguage/Preference``
 - ``LanguageRange``

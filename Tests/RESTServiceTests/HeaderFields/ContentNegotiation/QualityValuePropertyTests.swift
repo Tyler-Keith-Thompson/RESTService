@@ -27,7 +27,7 @@ struct QualityValuePropertyTests {
         await propertyCheck(count: 500, input: seeds) { seed in
             var generator = Xoshiro256StarStar(seed: seed)
             let thousandths = generator.bernoulli(0.2) ? 1000 : generator.integer(in: 0 ... 1000)
-            let expected = try AcceptEncoding([AcceptEncoding.Preference(coding: "gzip", quality: QualityValue(thousandths: thousandths))])
+            let expected = try AcceptEncoding([AcceptEncoding.Preference(coding: .contentCoding(.gzip), quality: QualityValue(thousandths: thousandths))])
 
             let actual = try AcceptEncoding(expected.fieldValue)
 

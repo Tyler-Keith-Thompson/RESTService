@@ -89,7 +89,7 @@ struct QualityValueTests {
         (999, "gzip;q=0.999"), (1000, "gzip"),
     ])
     func serializing(thousandths: Int, expected: String) throws {
-        let sut = try AcceptEncoding([AcceptEncoding.Preference(coding: "gzip", quality: QualityValue(thousandths: thousandths))])
+        let sut = try AcceptEncoding([AcceptEncoding.Preference(coding: .contentCoding(.gzip), quality: QualityValue(thousandths: thousandths))])
 
         let actual = sut.fieldValue
 

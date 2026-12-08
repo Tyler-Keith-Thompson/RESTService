@@ -49,9 +49,9 @@ public struct AcceptEncoding: HTTPFieldValue {
 extension AcceptEncoding {
     /// Parses an `Accept-Encoding` field value, `#( codings [ weight ] )` (RFC 9110 §12.5.3).
     ///
-    /// Each element is a content coding, a token (§8.4.1), `identity` or `*`, optionally
-    /// followed by a weight: `;q=` with optional spaces and tabs around the `;`, the `q` in
-    /// either case, and a qvalue (§12.4.2). An element with no weight has a weight of 1. The list
+    /// Each element is a ``Coding``: a content coding, a token (§8.4.1), `identity` in any case,
+    /// or `*`. It is optionally followed by a weight: `;q=` with optional spaces and tabs around
+    /// the `;`, the `q` in either case, and a qvalue (§12.4.2). An element with no weight has a weight of 1. The list
     /// is read as §5.6.1.2 has a recipient read one: elements separated by commas, with optional
     /// spaces and tabs around each, and empty elements skipped. A field on more than one line,
     /// joined with a comma, reads as one list.
