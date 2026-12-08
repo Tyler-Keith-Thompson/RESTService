@@ -55,12 +55,17 @@ struct RedirectChain {
         // Authorization and Cookie, which §15.4 names, go too, as does Proxy-Authorization,
         // which is "specific to the client's proxy configuration". Content-specific fields stay:
         // they describe the content a 307 or 308 sends again, and §15.4 removes them only when
-        // the method becomes GET or HEAD. The set is the first request's, and each redirect
-        // starts from the request before it, so a field removed on leaving the origin stays
-        // removed for the rest of the chain, a later redirect back to the origin included.
+        // the method becomes GET or HEAD. User-Agent stays too, whether the configuration's or the
+        // modifier's: it names the client, not the resource or a credential, so it is none of the
+        // fields §15.4 lists and carries nothing to leak, and §10.1.5 asks for one "in each
+        // request". AsyncHTTPClient adds none of its own, so removing it would send the
+        // redirected request with none. The set is the first request's, and each redirect starts
+        // from the request before it, so a field removed on leaving the origin stays removed for
+        // the rest of the chain, a later redirect back to the origin included.
         removedOnLeavingOrigin = Set(request.headerFields.map(\.name.canonicalName))
             .union(["authorization", "proxy-authorization", "cookie"])
             .subtracting(Self.contentFields)
+            .subtracting(Self.keptOnLeavingOrigin)
     }
 
     /// The chain after following the redirect `response` answers ``request`` with, or `nil` when
@@ -121,6 +126,10 @@ extension RedirectChain {
     fileprivate static let contentFields: Set<String> = [
         "content-encoding", "content-language", "content-location", "content-type", "content-length", "digest", "last-modified",
     ]
+
+    /// The lowercased names of the fields, other than the content-specific ones, that a redirect
+    /// to another origin keeps.
+    fileprivate static let keptOnLeavingOrigin: Set<String> = ["user-agent"]
 }
 
 extension HTTPRequest.Method {

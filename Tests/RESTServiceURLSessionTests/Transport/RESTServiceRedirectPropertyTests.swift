@@ -1,7 +1,7 @@
 // A property test against a naive reference: a redirect keeps the fields the client sent when the
 // URL redirected and the redirect's target have the same origin, as a string of the scheme, the
 // lowercased host and the port (the scheme's default when none is written) models it, and loses
-// them otherwise; and it loses the content-specific fields exactly when it changes the method to
+// them otherwise, but for the User-Agent, which every redirect keeps; and it loses the content-specific fields exactly when it changes the method to
 // GET, as a table of the statuses that change it models.
 // propertyCheck draws only each case's seed, with the generator's raw next(); the case's values
 // come from a SwiftPRNG generator with that seed through its platform-stable draws, so a failure's
@@ -27,7 +27,7 @@ import URLMacro
 
 @Suite("RESTService: redirect properties", .timeLimit(.minutes(1)))
 struct RESTServiceRedirectPropertyTests {
-    @Test("A redirect keeps the fields the client sent exactly when its target has the origin of the URL redirected, whatever the two are", .tags(.randomized))
+    @Test("A redirect keeps the fields the client sent exactly when its target has the origin of the URL redirected, whatever the two are, and the User-Agent always", .tags(.randomized))
     func redirectKeepsFieldsWithinTheOrigin() async throws {
         let schemes: [String] = ["http", "https"]
         let hosts: [String] = ["api.example.com", "API.Example.COM", "cdn.example.net"]
@@ -35,6 +35,7 @@ struct RESTServiceRedirectPropertyTests {
         let seeds = Generator<UInt64, Shrink.None<UInt64>>(run: { $0.next() }, shrink: { _ in Shrink.None() })
         let apiKey = try #require(HTTPField.Name("X-Api-Key"))
         let sessionToken = try #require(HTTPField.Name("X-Session-Token"))
+        let expectedUserAgent: [String] = ["RESTService"]
         func url(_ component: [Int], path: String) throws -> URL {
             let port = ports[component[2] % ports.count].map { ":\($0)" } ?? ""
             return try #require(URL(string: "\(schemes[component[0] % schemes.count])://\(hosts[component[1]])\(port)\(path)"))
@@ -74,6 +75,7 @@ struct RESTServiceRedirectPropertyTests {
                 #expect(actual.headerFields[apiKey] == expected)
                 #expect(actual.headerFields[.authorization] == expected)
                 #expect(actual.headerFields[sessionToken] == expected)
+                #expect(actual.headerFields[values: .userAgent] == expectedUserAgent)
             }
         }
     }

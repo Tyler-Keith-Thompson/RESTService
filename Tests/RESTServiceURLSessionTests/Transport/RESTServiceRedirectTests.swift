@@ -94,6 +94,75 @@ struct RESTServiceRedirectTests {
         }
     }
 
+    @Test("A redirect to another origin keeps the configuration's User-Agent while it drops the configured Authorization and Cookie (RFC 9110 §10.1.5, §15.4)")
+    func crossOriginRedirectKeepsConfiguredUserAgent() async throws {
+        try await withTestContainer {
+            let baseURL = #URL("https://api.example.com/v1/")
+            let url = #URL("users")
+            let requested = #URL("https://api.example.com/v1/users")
+            let location = #URL("https://cdn.example.net/users")
+            let userAgent = try UserAgent(Product(name: "Weather", version: "2.4"), [.comment("iOS 18.1")])
+            let expectedURLs: [URL?] = [requested, location]
+            let expectedUserAgents: [[String]] = [["Weather/2.4 (iOS 18.1)"], ["Weather/2.4 (iOS 18.1)"]]
+            let session = URLSession.stubbed(
+                NetworkStub(requested, to: location),
+                NetworkStub(location, respond: StubbedResponse())
+            )
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(
+                baseURL: baseURL,
+                headerFields: [.authorization: "Bearer token", .cookie: "session=abc"],
+                userAgent: userAgent,
+                session: session
+            )
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(url).execute()
+
+            let actual = try #require(session.receivedRequests.last)
+            #expect(session.receivedRequests.map(\.url) == expectedURLs)
+            #expect(session.receivedRequests.map { $0.headerFields[values: .userAgent] } == expectedUserAgents)
+            #expect(actual.headerFields[.authorization] == nil)
+            #expect(actual.headerFields[.cookie] == nil)
+        }
+    }
+
+    @Test("A redirect to another origin keeps the User-Agent the request modifier set while it drops the modifier's other fields (RFC 9110 §10.1.5, §15.4)")
+    func crossOriginRedirectKeepsModifierUserAgent() async throws {
+        try await withTestContainer {
+            let requested = #URL("https://api.example.com/users")
+            let location = #URL("https://cdn.example.net/users")
+            let sessionToken = try #require(HTTPField.Name("X-Session-Token"))
+            let userAgent = try UserAgent(Product(name: "Weather", version: "2.4"))
+            let expectedUserAgent: [String] = ["Weather/2.4"]
+            let session = URLSession.stubbed(
+                NetworkStub(requested, redirect: .found, to: location),
+                NetworkStub(location, respond: StubbedResponse())
+            )
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let configuration = RESTServiceConfiguration(session: session)
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            let sut = Container.RESTService(configuration)
+
+            _ = try await sut.get(requested) { request in
+                var request = request
+                request.headerFields.setValue(userAgent)
+                request.headerFields[sessionToken] = "secret"
+                request.headerFields[.authorization] = "Bearer token"
+                return request
+            }.execute()
+
+            let actual = try #require(session.receivedRequests.last)
+            #expect(actual.url == location)
+            #expect(actual.headerFields[values: .userAgent] == expectedUserAgent)
+            #expect(actual.headerFields[sessionToken] == nil)
+            #expect(actual.headerFields[.authorization] == nil)
+        }
+    }
+
     @Test("With no base URL, a redirect to another origin still carries none of the configured header fields")
     func crossOriginRedirectWithoutBaseDropsDefaults() async throws {
         try await withTestContainer {

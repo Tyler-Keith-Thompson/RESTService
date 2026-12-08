@@ -50,10 +50,16 @@ final class RedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         // handed to the delegate, URLSession and its cookie store included, as does
         // Proxy-Authorization, which is "specific to the client's proxy configuration".
         // Content-specific fields stay: they describe the content a 307 or 308 resends, and
-        // §15.4 removes them only when the method becomes GET or HEAD.
+        // §15.4 removes them only when the method becomes GET or HEAD. User-Agent stays too,
+        // whether the configuration's or the modifier's: it names the client, not the resource
+        // or a credential, so it is none of the fields §15.4 lists and carries nothing to leak,
+        // and §10.1.5 asks for one "in each request". Removing it would have URLSession put its
+        // own in, so the redirected request would name another client than the one the caller
+        // configured, where the AsyncHTTPClient transport keeps it.
         removedOnLeavingOrigin = Set(request.headerFields.map(\.name.canonicalName))
             .union(["authorization", "proxy-authorization", "cookie"])
             .subtracting(Self.contentFields)
+            .subtracting(Self.keptOnLeavingOrigin)
         sentMethod = request.method
         sentCookie = request.headerFields[.cookie]
         self.streamsContent = streamsContent
@@ -137,6 +143,10 @@ extension RedirectDelegate {
     fileprivate static let contentFields: Set<String> = [
         "content-encoding", "content-language", "content-location", "content-type", "content-length", "digest", "last-modified",
     ]
+
+    /// The lowercased names of the fields, other than the content-specific ones, that a redirect
+    /// to another origin keeps.
+    fileprivate static let keptOnLeavingOrigin: Set<String> = ["user-agent"]
 }
 
 extension HTTPURLResponse {

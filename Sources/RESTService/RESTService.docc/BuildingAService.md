@@ -209,7 +209,7 @@ can replace or remove it, and a `userAgent` of `nil` adds none.
 
 A transport that follows redirects decides which fields a redirect keeps. The URLSession and
 AsyncHTTPClient transports remove the defaults, the modifier's fields and any credentials from a
-redirect to another origin, as RFC 9110 §15.4 advises;
+redirect to another origin, as RFC 9110 §15.4 advises, but keep the `User-Agent`;
 [Sending over a URLSession](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceurlsession/sendingoverurlsession)
 and
 [Sending over AsyncHTTPClient](https://tyler-keith-thompson.github.io/RESTService/documentation/restserviceasynchttpclient/sendingoverasynchttpclient)

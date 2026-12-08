@@ -20,8 +20,8 @@ is the URL the last redirect reached. RFC 9110 §15.4 says a client doing so sho
 "Resource-specific header fields, including (but not limited to) Referer, Origin, Authorization,
 and Cookie". A redirect to an origin other than that of the URL that answered with it loses every
 field the request was sent with, the defaults and the modifier's alike, and any `Authorization`,
-`Proxy-Authorization` or `Cookie`. Only the fields that describe a resent body, such as
-`Content-Type`, stay. A redirect that changes the method to GET (a 303, or a 301 or 302 answering
+`Proxy-Authorization` or `Cookie`. Only the `User-Agent`, which names the client rather than the
+resource, and the fields that describe a resent body, such as `Content-Type`, stay. A redirect that changes the method to GET (a 303, or a 301 or 302 answering
 a POST) sends no body and none of the fields that describe one, as RFC 9110 §15.4 says.
 ``DependencyInjection/Container/RESTServiceURLSessionTransport`` lists exactly what crosses, and
 what Linux does differently. The session's own delegate still decides whether a redirect is

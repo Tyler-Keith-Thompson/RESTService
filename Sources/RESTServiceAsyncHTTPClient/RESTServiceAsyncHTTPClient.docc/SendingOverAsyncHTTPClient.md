@@ -61,8 +61,8 @@ Each redirect sends what RFC 9110 §15.4 says it should:
   anything but a POST.
 - A redirect that leaves the origin of the URL that answered it removes every field the request
   was sent with, the configuration's and the request modifier's alike, and any `Authorization`,
-  `Proxy-Authorization` or `Cookie`, but keeps the content-specific fields. A removed field stays
-  removed for the rest of the redirects, even back within the first origin.
+  `Proxy-Authorization` or `Cookie`, but keeps the `User-Agent` and the content-specific fields.
+  A removed field stays removed for the rest of the redirects, even back within the first origin.
 
 A 300, 304 or 305 isn't followed, nor is a redirect with no `Location`, one that can't be read, or
 one from an `http` or `https` URL to a Unix domain socket: each is the answer. The transport reads

@@ -182,6 +182,92 @@ struct AsyncHTTPClientTransportRedirectTests {
         }
     }
 
+    @Test("A redirect to another origin keeps the configuration's User-Agent while it drops the configured Authorization and Cookie (RFC 9110 §10.1.5, §15.4)")
+    func leavingOriginKeepsConfiguredUserAgent() async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { first in
+                try await HTTP1TestServer.withServer { other in
+                    try await HTTPClient.withHTTPClient(eventLoopGroup: first.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
+                        let url = try #require(first.url("/a"))
+                        let otherOrigin = try #require(other.url("/b"))
+                        let userAgent = try UserAgent(Product(name: "Weather", version: "2.4"), [.comment("server")])
+                        let removed: [String] = ["Authorization", "Cookie"]
+                        let expectedUserAgents: [[String]] = [["Weather/2.4 (server)"], ["Weather/2.4 (server)"]]
+                        let expectedTarget: String = "/b"
+                        let expectedRemoved: [String] = []
+                        Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                        Container.RESTService.useProduction()
+                        Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                        let configuration = RESTServiceConfiguration(
+                            headerFields: [.authorization: "Bearer token", .cookie: "session=1"],
+                            userAgent: userAgent,
+                            httpClient: httpClient
+                        )
+                        let sut = Container.RESTService(configuration)
+
+                        let sending = Task { try await sut.get(url).execute() }
+                        let firstConnection = try await first.accept()
+                        let sent = try await firstConnection.receiveRequest()
+                        try await firstConnection.respond(status: .found, headers: ["Location": otherOrigin.absoluteString, "Connection": "close"])
+                        let otherConnection = try await other.accept()
+                        let actual = try await otherConnection.receiveRequest()
+                        try await otherConnection.respond()
+                        _ = try await sending.value
+
+                        #expect(actual.head.uri == expectedTarget)
+                        #expect([sent, actual].map { $0.head.headers["User-Agent"] } == expectedUserAgents)
+                        #expect(removed.flatMap { actual.head.headers[$0] } == expectedRemoved)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("A redirect to another origin keeps the User-Agent the request modifier set while it drops the modifier's other fields (RFC 9110 §10.1.5, §15.4)")
+    func leavingOriginKeepsModifierUserAgent() async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { first in
+                try await HTTP1TestServer.withServer { other in
+                    try await HTTPClient.withHTTPClient(eventLoopGroup: first.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
+                        let url = try #require(first.url("/a"))
+                        let otherOrigin = try #require(other.url("/b"))
+                        let sessionToken = try #require(HTTPField.Name("X-Session-Token"))
+                        let userAgent = try UserAgent(Product(name: "Weather", version: "2.4"))
+                        let removed: [String] = ["X-Session-Token", "Authorization"]
+                        let expectedUserAgent: [String] = ["Weather/2.4"]
+                        let expectedTarget: String = "/b"
+                        let expectedRemoved: [String] = []
+                        Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                        Container.RESTService.useProduction()
+                        Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                        let sut = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+
+                        let sending = Task {
+                            try await sut.get(url) { request in
+                                var request = request
+                                request.headerFields.setValue(userAgent)
+                                request.headerFields[sessionToken] = "secret"
+                                request.headerFields[.authorization] = "Bearer token"
+                                return request
+                            }.execute()
+                        }
+                        let firstConnection = try await first.accept()
+                        _ = try await firstConnection.receiveRequest()
+                        try await firstConnection.respond(status: .found, headers: ["Location": otherOrigin.absoluteString, "Connection": "close"])
+                        let otherConnection = try await other.accept()
+                        let actual = try await otherConnection.receiveRequest()
+                        try await otherConnection.respond()
+                        _ = try await sending.value
+
+                        #expect(actual.head.uri == expectedTarget)
+                        #expect(actual.head.headers["User-Agent"] == expectedUserAgent)
+                        #expect(removed.flatMap { actual.head.headers[$0] } == expectedRemoved)
+                    }
+                }
+            }
+        }
+    }
+
     @Test("A 303 answering a HEAD is followed as a HEAD (RFC 9110 §15.4.4)")
     func seeOtherAnsweringHeadStaysHead() async throws {
         try await withTestContainer {

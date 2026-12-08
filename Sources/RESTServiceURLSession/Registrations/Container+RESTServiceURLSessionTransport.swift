@@ -72,10 +72,12 @@ extension Container {
     /// implications". So a redirect to an origin other than that of the URL that answered with it
     /// loses every field the request was sent with (the defaults and the request modifier's
     /// alike) and any `Authorization`, `Proxy-Authorization` or `Cookie`, whatever set it. The
-    /// fields that describe the content a 307 or 308 resends stay: `Content-Type`,
-    /// `Content-Encoding`, `Content-Language`, `Content-Location`, `Content-Length`, `Digest` and
-    /// `Last-Modified`. The session then adds the fields it adds to any request without them, such
-    /// as `Accept-Encoding` and its own `User-Agent` in place of the client's, and on Apple platforms the cookies its
+    /// `User-Agent` stays, as it names the client rather than the resource and RFC 9110 §10.1.5
+    /// asks for one in each request, and so do the fields that describe the content a 307 or 308
+    /// resends: `Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Location`,
+    /// `Content-Length`, `Digest` and `Last-Modified`. The session then adds the fields it adds to
+    /// any request without them, such as `Accept-Encoding`, its own `User-Agent` when the request
+    /// has none, and on Apple platforms the cookies its
     /// `httpCookieStorage` holds for the new URL, unless its configuration sets
     /// `httpShouldSetCookies` to `false` or the request is a TRACE. A removed field stays removed through later redirects,
     /// even one back to the first origin.

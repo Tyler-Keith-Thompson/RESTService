@@ -64,7 +64,7 @@ extension Container {
     ///   and the content-specific fields.
     /// - A redirect that leaves the origin of the URL that answered it removes every field the
     ///   request was sent with, and any `Authorization`, `Proxy-Authorization` or `Cookie`, but
-    ///   the content-specific fields. A field once removed stays removed for the rest of the
+    ///   the `User-Agent` and the content-specific fields. A field once removed stays removed for the rest of the
     ///   redirects, back within the origin too.
     ///
     /// A 300, 304 or 305, a redirect with no `Location` or one that can't be read, and one from an
