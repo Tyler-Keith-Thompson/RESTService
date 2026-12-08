@@ -125,7 +125,7 @@ private enum ParameterOrWeight {
             } else {
                 // parameter-value = ( token / quoted-string ) (RFC 9110 §5.6.6).
                 TokenOrQuotedString()
-                .map { (value: String) in ParameterOrWeight.parameter(MediaType.Parameter(uncheckedName: name, value: value)) }
+                .map { (value: (text: String, isQuoted: Bool)) in ParameterOrWeight.parameter(MediaType.Parameter(uncheckedName: name, value: value.text)) }
             }
         }
     }

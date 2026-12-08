@@ -240,7 +240,8 @@ extension Credentials {
                         OptionalWhitespace()
                         ",".utf8
                         OptionalWhitespace()
-                        Optionally { AuthenticationParameter.parser() }
+                        // An empty element reads as nil without a thrown failure.
+                        OptionalAuthenticationParameter()
                     }
                     .map { Token68OrParameters.parameters($0) }
                 } else {

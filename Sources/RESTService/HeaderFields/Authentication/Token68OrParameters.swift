@@ -67,32 +67,39 @@ extension Token68OrParametersStart {
     /// space follows the scheme; a token68, when one runs to the element's end; or else the first
     /// auth-param, if the element holds one.
     static func parser() -> some Parser<Substring.UTF8View, Token68OrParametersStart> {
-        // auth-scheme [ 1*SP ( token68 / #auth-param ) ] (RFC 9110 §11.3, §11.4). The first
-        // alternative needs a space and the second reads nothing, so they never overlap.
-        OneOf {
-            Parse {
-                // 1*SP: the separator is spaces only, unlike OWS.
-                Skip { Prefix(1...) { (byte: UInt8) in byte == 0x20 } }
-                // A token68 and an auth-param never both fit an element, as an auth-param's `=`
-                // is followed by a value and a token68's `=` only by more `=` or the element's
-                // end. The token68 is tried first and gives way at its first byte past the
-                // element, so the bytes it read are read again at most once.
-                OneOf {
-                    Parse { (token68: String) in Token68OrParametersStart(token68OrParameters: .token68(token68), takesParameters: false) } with: {
-                        Token68()
-                        Peek {
-                            OptionalWhitespace()
-                            OneOf {
-                                End<Substring.UTF8View>()
-                                ",".utf8
-                            }
-                        }
-                    }
-                    Optionally { AuthenticationParameter.parser() }
-                        .map { Token68OrParametersStart(token68OrParameters: .parameters($0.map { [$0] } ?? []), takesParameters: true) }
+        Start()
+    }
+}
+
+extension Token68OrParametersStart {
+    /// Reads what follows an auth-scheme up to the end of its first list element.
+    fileprivate struct Start: Parser {
+        // auth-scheme [ 1*SP ( token68 / #auth-param ) ] (RFC 9110 §11.3, §11.4). Each choice
+        // is made by looking at the bytes ahead, rather than by alternatives that throw and catch
+        // a parsing error for every challenge that doesn't take the first: on Linux each throw
+        // costs microseconds a byte test doesn't.
+        func parse(_ input: inout Substring.UTF8View) throws -> Token68OrParametersStart {
+            // 1*SP: the separator is spaces only, unlike OWS. Without one the scheme stands alone.
+            guard input.first == UInt8(ascii: " ") else {
+                return Token68OrParametersStart(token68OrParameters: .parameters([]), takesParameters: false)
+            }
+            _ = try Prefix<Substring.UTF8View>(1...) { (byte: UInt8) in byte == 0x20 }.parse(&input)
+            // A token68 and an auth-param never both fit an element, as an auth-param's `=` is
+            // followed by a value and a token68's `=` only by more `=` or the element's end. So a
+            // token68 that runs to the element's end is the token68, and otherwise the bytes it
+            // read are read again, at most once, as the first auth-param.
+            if let byte = input.first, byte.isToken68Character {
+                var rest = input
+                let token68 = try Token68().parse(&rest)
+                var end = rest
+                try OptionalWhitespace().parse(&end)
+                if end.isEmpty || end.first == UInt8(ascii: ",") {
+                    input = rest
+                    return Token68OrParametersStart(token68OrParameters: .token68(token68), takesParameters: false)
                 }
             }
-            Always<Substring.UTF8View, Token68OrParametersStart>(Token68OrParametersStart(token68OrParameters: .parameters([]), takesParameters: false))
+            let parameter = try OptionalAuthenticationParameter().parse(&input)
+            return Token68OrParametersStart(token68OrParameters: .parameters(parameter.map { [$0] } ?? []), takesParameters: true)
         }
     }
 }

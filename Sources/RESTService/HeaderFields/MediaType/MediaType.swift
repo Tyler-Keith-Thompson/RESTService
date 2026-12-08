@@ -223,7 +223,7 @@ extension MediaType.Parameter {
         Parse { (name: String, value: String) in MediaType.Parameter(uncheckedName: name, value: value) } with: {
             Token()
             "=".utf8
-            TokenOrQuotedString()
+            TokenOrQuotedString().map(\.text)
         }
     }
 }

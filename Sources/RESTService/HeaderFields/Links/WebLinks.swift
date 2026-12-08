@@ -165,28 +165,45 @@ extension WebLinks {
                 // resolves.
                 Prefix { (byte: UInt8) in byte != 0x3E }
                 ">".utf8
-                Many {
-                    OptionalWhitespace()
-                    ";".utf8
-                    OptionalWhitespace()
-                    // link-param = token BWS [ "=" BWS ( token / quoted-string ) ] (RFC 8288 §3).
-                    Token()
-                    OptionalWhitespace()
-                    Optionally {
-                        "=".utf8
-                        OptionalWhitespace()
-                        // A quoted-string starts with `"`, which no token holds, so at most one
-                        // alternative reads past the first byte.
-                        // Which form was sent is kept: RFC 8187 §3.2.2 allows an ext-value only as a
-                        // token.
-                        OneOf {
-                            QuotedString().map { ($0, true) }
-                            Token().map { ($0, false) }
-                        }
-                    }
-                    .map { $0 ?? ("", false) }
-                }
+                LinkParameters()
             }
+        }
+    }
+}
+
+/// Reads a link-value's `*( OWS ";" OWS link-param )` (RFC 8288 §3): each link-param's name, its
+/// value, a missing value read as the empty string, and whether the value was sent as a
+/// quoted-string.
+private struct LinkParameters: Parser {
+    // Each item starts with OWS and `;`, so this looks past the OWS for the `;` and stops when
+    // there is none, rather than a `Many` that ends when an item fails: that would throw and catch
+    // a parsing error after every link-value, which on Linux costs microseconds a byte test
+    // doesn't. For the same reason it looks for the `=` rather than trying an `Optionally`. A `;`
+    // with no link-param after it, or an `=` with no value, fails the link-value at once: a
+    // `Many` or an `Optionally` would end the link-value before the `;` or the `=`, which nothing
+    // that may follow a link-value (OWS and a comma, or the end) starts with, so the field failed
+    // either way.
+    func parse(_ input: inout Substring.UTF8View) throws -> [(String, (String, Bool))] {
+        var parameters: [(String, (String, Bool))] = []
+        while true {
+            var rest = input
+            try OptionalWhitespace().parse(&rest)
+            guard rest.first == UInt8(ascii: ";") else { return parameters }
+            input = rest
+            try ";".utf8.parse(&input)
+            try OptionalWhitespace().parse(&input)
+            // link-param = token BWS [ "=" BWS ( token / quoted-string ) ] (RFC 8288 §3).
+            let name = try Token().parse(&input)
+            try OptionalWhitespace().parse(&input)
+            guard input.first == UInt8(ascii: "=") else {
+                parameters.append((name, ("", false)))
+                continue
+            }
+            try "=".utf8.parse(&input)
+            try OptionalWhitespace().parse(&input)
+            // Which form was sent is kept: RFC 8187 §3.2.2 allows an ext-value only as a token.
+            let (value, isQuoted) = try TokenOrQuotedString().parse(&input)
+            parameters.append((name, (value, isQuoted)))
         }
     }
 }
@@ -243,17 +260,29 @@ extension String {
         get throws(MalformedWebLink) {
             let names: [Substring.UTF8View]
             do {
-                names = try Many(1...) {
-                    Prefix(1...) { (byte: UInt8) in byte != 0x20 }
-                } separator: {
-                    Prefix(1...) { (byte: UInt8) in byte == 0x20 }
-                }
-                .parse(self)
+                names = try RelationTypeNames().parse(self)
             } catch {
                 throw MalformedWebLink()
             }
             return try names.map { name throws(MalformedWebLink) in try WebLink.RelationType(String(decoding: name, as: UTF8.self)) }
         }
+    }
+}
+
+/// Reads `relation-type *( 1*SP relation-type )` (RFC 8288 §3.3) as the bytes of each
+/// relation-type, a run of anything but a space; what each must be is checked once it is read.
+private struct RelationTypeNames: Parser {
+    // Each further name follows a space, so this looks for one and stops when there is none,
+    // rather than a `Many` whose separator fails after the last name: that would throw and catch a
+    // parsing error for every link's `rel`, which on Linux costs microseconds a byte test doesn't.
+    // A space with no name after it throws, as the `End` after it would have.
+    func parse(_ input: inout Substring.UTF8View) throws -> [Substring.UTF8View] {
+        var names = [try Prefix(1...) { (byte: UInt8) in byte != 0x20 }.parse(&input)]
+        while input.first == 0x20 {
+            _ = try Prefix(1...) { (byte: UInt8) in byte == 0x20 }.parse(&input)
+            names.append(try Prefix(1...) { (byte: UInt8) in byte != 0x20 }.parse(&input))
+        }
+        return names
     }
 }
 

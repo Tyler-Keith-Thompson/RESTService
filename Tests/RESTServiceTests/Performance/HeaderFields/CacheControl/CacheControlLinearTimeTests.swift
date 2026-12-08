@@ -2,7 +2,9 @@ import HTTPTypes
 import RESTService
 import Testing
 
-@Suite("Cache-Control parses hostile input in linear time", .timeLimit(.minutes(1)))
+// The tests run one at a time: run side by side, the timed parses slow one another several times
+// over, enough to fail a bound on a busy machine.
+@Suite("Cache-Control parses hostile input in linear time", .serialized, .timeLimit(.minutes(1)))
 struct CacheControlLinearTimeTests {
     @Test("A Cache-Control of 16 KB of commas parses in linear time: sixteen times the commas take less than 64 times as long", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
     func commas() throws {
@@ -41,6 +43,41 @@ struct CacheControlLinearTimeTests {
         let largerFastest = try #require(largerDurations.min())
         let actual: Double = largerFastest / fastest
         #expect(actual < maximumRatio, "Ratio \(actual): 16 KB took \(fastest), 256 KB took \(largerFastest)")
+    }
+
+    // A third of the directives have no argument, a third a token and a third a quoted-string:
+    // the three cases a directive that tried an absent `=`, or a quoted-string before a token,
+    // would end on a thrown failure, once per directive.
+    @Test("A Cache-Control of 20,000 directives with no argument, a token or a quoted-string parses in under 200 ms", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
+    func manyDirectivesDuration() throws {
+        // The fastest of several runs keeps a busy machine from failing it.
+        let expectedCount: Int = 20_000
+        let runs: Int = 5
+        // About 8 ms in release on an M-series Mac and on Linux, and under 100 ms with the other
+        // timing tests running beside it on Linux; a thrown failure per directive took 64 ms on
+        // the Mac and 340 ms on Linux, where the bound is set to catch it.
+        let maximumDuration: Duration = .milliseconds(200)
+        func directive(_ index: Int) -> String {
+            switch index % 3 {
+            case 0: "a\(index)"
+            case 1: "b\(index)=1"
+            default: "c\(index)=\"v\""
+            }
+        }
+        let value: String = (0 ..< expectedCount).map(directive).joined(separator: ", ")
+        // Elapsed time is what this test measures, not something it waits on, so it reads
+        // ContinuousClock directly rather than a clock registered on Container.
+        let clock = ContinuousClock()
+        func parse(_ value: String) {
+            _ = try? CacheControl(value)
+        }
+        let actualCount = try CacheControl(value).directives.count
+
+        let durations = (0 ..< runs).map { _ in clock.measure { parse(value) } }
+
+        let actual = try #require(durations.min())
+        #expect(actualCount == expectedCount)
+        #expect(actual < maximumDuration, "20,000 directives took \(actual)")
     }
 
     @Test("A Cache-Control of 1 MB of commas parses in under 100 milliseconds")

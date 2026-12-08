@@ -24,7 +24,7 @@ extension String.UTF8View {
 extension UInt8 {
     /// Whether a token68 can hold the byte before its padding: a letter, a digit, or one of
     /// `-._~+/` (RFC 9110 §11.2).
-    fileprivate var isToken68Character: Bool {
+    var isToken68Character: Bool {
         switch self {
         case 0x30 ... 0x39, 0x41 ... 0x5A, 0x61 ... 0x7A: true
         case 0x2B, 0x2D, 0x2E, 0x2F, 0x5F, 0x7E: true

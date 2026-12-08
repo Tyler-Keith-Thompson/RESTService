@@ -109,17 +109,25 @@ extension CacheControl {
         CommaSeparatedList {
             Parse { (name: String, argument: Directive.Argument?) in Directive(name: name, argument: argument) } with: {
                 Token()
-                Optionally {
-                    "=".utf8
-                    // A quoted-string starts with `"`, which no token holds, so at most one
-                    // alternative reads past the first byte.
-                    OneOf {
-                        QuotedString().map { Directive.Argument(value: $0, isQuoted: true) }
-                        Token().map { Directive.Argument(value: $0, isQuoted: false) }
-                    }
-                }
+                DirectiveArgument()
             }
         }
+    }
+}
+
+/// Reads a cache-directive's `[ "=" ( token / quoted-string ) ]` (RFC 9111 §5.2): the argument
+/// and whether it was a quoted-string, or `nil` when no `=` follows the name.
+private struct DirectiveArgument: Parser {
+    // This looks for the `=` rather than an `Optionally` that throws and catches a parsing error
+    // for every directive without an argument, which on Linux costs microseconds a byte test
+    // doesn't. An `=` with no token or quoted-string after it fails the directive at once: an
+    // `Optionally` would end the directive before the `=`, which no list separator starts with,
+    // so the field failed either way.
+    func parse(_ input: inout Substring.UTF8View) throws -> CacheControl.Directive.Argument? {
+        guard input.first == UInt8(ascii: "=") else { return nil }
+        try "=".utf8.parse(&input)
+        let (value, isQuoted) = try TokenOrQuotedString().parse(&input)
+        return CacheControl.Directive.Argument(value: value, isQuoted: isQuoted)
     }
 }
 

@@ -3,8 +3,10 @@ import Testing
 
 // Timed only in an optimized build: a debug build doesn't specialize swift-parsing's generics, so
 // on Linux it takes seconds however the parser is written, while what these bounds catch, a parser
-// that throws per parameter, shows only in release (`just test-release`).
-@Suite("Media type fields parse long input in linear time", .timeLimit(.minutes(1)))
+// that throws per parameter, shows only in release (`just test-release`). The tests run one at a
+// time: each times parsing hundreds of thousands of bytes, and run side by side they slow one
+// another several times over, enough to fail a bound on a busy machine.
+@Suite("Media type fields parse long input in linear time", .serialized, .timeLimit(.minutes(1)))
 struct MediaTypeLinearTimeTests {
     // Every parameter value is a token, the case a quoted-string tried first would fail on, and
     // every parameter is followed by another, so the parameter loop's lookahead runs once per
@@ -32,6 +34,31 @@ struct MediaTypeLinearTimeTests {
         let actual = try #require(durations.min())
         #expect(actualCount == expectedCount)
         #expect(actual < maximumDuration, "100,000 parameters took \(actual)")
+    }
+
+    // Every parameter value is a quoted-string, whose closing quote a quoted-string that ended its
+    // content on a thrown failure would pay for once per parameter.
+    @Test("Content-Type of text/plain and 100,000 quoted parameters parses in under 300 ms", .disabled(if: _isDebugAssertConfiguration(), "Timed only in an optimized build"))
+    func manyQuotedParametersDuration() throws {
+        // The fastest of several runs keeps a busy machine from failing it.
+        let expectedCount: Int = 100_000
+        let runs: Int = 5
+        // About 65 ms in release on an M-series Mac and on Linux; a thrown failure per
+        // quoted-string took 510 ms on the Mac and 2.9 seconds on Linux.
+        let maximumDuration: Duration = .milliseconds(300)
+        let value: String = "text/plain" + (0 ..< expectedCount).map { ";a\($0)=\"b\"" }.joined()
+        // Elapsed time is what this test measures, so it reads ContinuousClock directly.
+        let clock = ContinuousClock()
+        func parse(_ value: String) {
+            _ = try? MediaType(value)
+        }
+        let actualCount = try MediaType(value).parameters.count
+
+        let durations = (0 ..< runs).map { _ in clock.measure { parse(value) } }
+
+        let actual = try #require(durations.min())
+        #expect(actualCount == expectedCount)
+        #expect(actual < maximumDuration, "100,000 quoted parameters took \(actual)")
     }
 
     // Each `;` has no parameter after it, so every one runs the loop's lookahead and finds no

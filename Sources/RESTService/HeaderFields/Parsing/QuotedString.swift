@@ -3,28 +3,29 @@ internal import Parsing
 /// Reads a quoted-string (RFC 9110 §5.6.4), starting at its opening quote, as its text with each
 /// quoted-pair replaced by the byte after the backslash.
 struct QuotedString: Parser {
-    var body: some Parser<Substring.UTF8View, String> {
-        // quoted-string = DQUOTE *( qdtext / quoted-pair ) DQUOTE (RFC 9110 §5.6.4). Only ASCII
-        // backslashes are dropped from bytes that were UTF-8, so the text still is.
-        Parse { (text: [UInt8]) in String(decoding: text, as: UTF8.self) } with: {
-            "\"".utf8
-            Many(into: [UInt8]()) { (text: inout [UInt8], piece: Substring.UTF8View) in
-                text.append(contentsOf: piece)
-            } element: {
-                // The alternatives start with different bytes (qdtext excludes `\`), so at most
-                // one of them reads past the first byte.
-                OneOf {
-                    // A run of qdtext at once, rather than a byte per element.
-                    Prefix(1...) { (byte: UInt8) in byte.isQuotedTextCharacter }
-                    // quoted-pair = "\" ( HTAB / SP / VCHAR / obs-text ): it escapes exactly the
-                    // bytes a quoted-string can carry.
-                    Parse {
-                        "\\".utf8
-                        Prefix(1, while: { (byte: UInt8) in byte.isQuotable })
-                    }
-                }
-            } terminator: {
-                "\"".utf8
+    // quoted-string = DQUOTE *( qdtext / quoted-pair ) DQUOTE (RFC 9110 §5.6.4). Each piece
+    // starts with a byte of its own (qdtext excludes `"` and `\`), so this looks at the next byte
+    // and reads the one piece it begins, ending at the closing quote, rather than a `Many` whose
+    // element fails at that quote before its terminator is tried: that would throw and catch a
+    // parsing error for every quoted-string, which on Linux costs microseconds a byte test
+    // doesn't. Only ASCII backslashes are dropped from bytes that were UTF-8, so the text still is.
+    func parse(_ input: inout Substring.UTF8View) throws -> String {
+        try "\"".utf8.parse(&input)
+        var text: [UInt8] = []
+        while true {
+            switch input.first {
+            case UInt8(ascii: "\""):
+                try "\"".utf8.parse(&input)
+                return String(decoding: text, as: UTF8.self)
+            case UInt8(ascii: "\\"):
+                // quoted-pair = "\" ( HTAB / SP / VCHAR / obs-text ): it escapes exactly the
+                // bytes a quoted-string can carry.
+                try "\\".utf8.parse(&input)
+                text.append(contentsOf: try Prefix(1, while: { (byte: UInt8) in byte.isQuotable }).parse(&input))
+            default:
+                // A run of qdtext at once, rather than a byte at a time. Any other byte, or the
+                // end of the input, leaves the quoted-string unterminated, and this throws.
+                text.append(contentsOf: try Prefix(1...) { (byte: UInt8) in byte.isQuotedTextCharacter }.parse(&input))
             }
         }
     }
