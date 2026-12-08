@@ -108,6 +108,15 @@ the transport sees it. A typed value reads that U+FFFD as text, so it never read
 ISO-8859-1, as ``/RESTService/HTTPFieldValue`` describes for transports that keep the bytes.
 Values that are UTF-8 arrive intact.
 
+### Folded field lines
+
+A field line continued onto the next line by CR LF and then a space or tab is obs-fold, which
+RFC 9112 §5.2 has a user agent read as spaces. SwiftNIO's HTTP/1.1 parser refuses it, and
+AsyncHTTPClient makes that parser itself with no way to relax it. So a response with a folded field
+fails with ``/RESTService/TransportFailure/other``, as does one whose field value holds a bare CR,
+a bare LF or NUL. A server that folds fields can be reached over RESTServiceURLSession, which reads
+each fold as spaces.
+
 ### Two errors named HTTPClientError
 
 AsyncHTTPClient's errors are `HTTPClientError`, and RESTService's 4xx error is
