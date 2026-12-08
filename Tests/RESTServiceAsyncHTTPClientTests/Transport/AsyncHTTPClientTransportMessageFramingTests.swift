@@ -12,10 +12,9 @@ import DependencyInjection
 import Foundation
 import HTTPTypes
 import Logging
+// AsyncHTTPClient has an HTTPClientError of its own, so RESTService's 4xx error is named through
+// HTTPErrors, the module RESTService re-exports it from.
 import RESTServiceAsyncHTTPClient
-// AsyncHTTPClient has an HTTPClientError of its own; a scoped import picks the module's.
-import struct RESTService.HTTPClientError
-import struct RESTService.HTTPServerError
 import Testing
 
 @Suite("AsyncHTTPClient transport: RFC 9112 message parsing and framing", .timeLimit(.minutes(1)))
@@ -212,7 +211,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
             try await HTTP1TestServer.withServer { server in
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/users/0"))
-                    let expected = HTTPClientError.notFound
+                    let expected = HTTPErrors.HTTPClientError.notFound
                     let expectedData = Data("missing".utf8)
                     let response = Data("HTTP/1.1 404 OK\r\nContent-Length: \(expectedData.count)\r\n\r\n".utf8) + expectedData
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -234,7 +233,7 @@ struct AsyncHTTPClientTransportMessageFramingTests {
                     func awaitSending() async throws {
                         try await sending.value
                     }
-                    let actual = await #expect(throws: HTTPClientError.self) { try await awaitSending() }
+                    let actual = await #expect(throws: HTTPErrors.HTTPClientError.self) { try await awaitSending() }
                     #expect(actual == expected)
                     #expect(actual?.data == expectedData)
                 }

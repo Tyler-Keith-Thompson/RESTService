@@ -11,9 +11,9 @@ import HTTPTypes
 import Logging
 import NIOCore
 import NIOHTTP1
+// AsyncHTTPClient has an HTTPClientError of its own, so RESTService's 4xx error is named through
+// HTTPErrors, the module RESTService re-exports it from.
 import RESTServiceAsyncHTTPClient
-// AsyncHTTPClient has an HTTPClientError of its own; a scoped import picks the module's.
-import struct RESTService.HTTPClientError
 import Testing
 
 @Suite("RESTServiceAsyncHTTPClient: uploads from files and downloads to files", .timeLimit(.minutes(1)))
@@ -272,7 +272,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
                     let destination = directory.appendingPathComponent("export.csv")
                     let previous = Data("yesterday's export".utf8)
                     try previous.write(to: destination)
-                    let expected = HTTPClientError.notFound
+                    let expected = HTTPErrors.HTTPClientError.notFound
                     let expectedData = Data(#"{"title":"Not Found"}"#.utf8)
                     let expectedFiles: [String] = ["export.csv"]
                     Container.RESTServiceAsyncHTTPClientTransport.useProduction()
@@ -288,7 +288,7 @@ struct RESTServiceAsyncHTTPClientFileTransferTests {
                     func awaitExecution() async throws {
                         _ = try await execution.value
                     }
-                    let actual = await #expect(throws: HTTPClientError.self) { try await awaitExecution() }
+                    let actual = await #expect(throws: HTTPErrors.HTTPClientError.self) { try await awaitExecution() }
                     #expect(actual == expected)
                     #expect(actual?.data == expectedData)
                     #expect(FileManager.default.contents(atPath: destination.path) == previous)

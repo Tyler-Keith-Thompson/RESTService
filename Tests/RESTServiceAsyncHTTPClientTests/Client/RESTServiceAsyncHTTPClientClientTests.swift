@@ -4,10 +4,9 @@ import Foundation
 import HTTPTypes
 import Logging
 import NIOHTTP1
+// AsyncHTTPClient has an HTTPClientError of its own, so RESTService's 4xx error is named through
+// HTTPErrors, the module RESTService re-exports it from.
 import RESTServiceAsyncHTTPClient
-// AsyncHTTPClient has an HTTPClientError of its own, and `RESTService.HTTPClientError` names the
-// protocol's member, not the module's type; a scoped import picks the module's.
-import struct RESTService.HTTPClientError
 import Testing
 import URLMacro
 
@@ -66,7 +65,7 @@ struct RESTServiceAsyncHTTPClientClientTests {
                     func awaitSending() async throws {
                         _ = try await sending.value
                     }
-                    let actual = await #expect(throws: HTTPClientError.notFound) { try await awaitSending() }
+                    let actual = await #expect(throws: HTTPErrors.HTTPClientError.notFound) { try await awaitSending() }
                     #expect(actual?.data == expectedBody)
                 }
             }

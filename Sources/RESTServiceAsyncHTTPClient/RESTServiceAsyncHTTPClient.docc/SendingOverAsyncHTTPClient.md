@@ -120,13 +120,23 @@ each fold as spaces.
 ### Two errors named HTTPClientError
 
 AsyncHTTPClient's errors are `HTTPClientError`, and RESTService's 4xx error is
-`HTTPClientError` too. A file that imports both modules names RESTService's with a
-scoped import, since `RESTService.HTTPClientError` reads as a member of the `RESTService` protocol:
+`HTTPClientError` too, from the HTTPErrors package, which RESTService re-exports. A file that
+imports both modules names RESTService's error through the `HTTPErrors` module. It needs no
+import of its own for that, since the re-export already makes the module visible.
+`RESTService.HTTPClientError` won't do, because it names a member of the `RESTService` protocol:
 
 ```swift
 import AsyncHTTPClient
 import RESTServiceAsyncHTTPClient
-import struct RESTService.HTTPClientError
+
+/// The forecast for `city`, or `nil` when the service has none for it.
+func forecast(for city: URL, from client: any RESTService) async throws -> Data? {
+    do {
+        return try await client.get(city).execute().data
+    } catch HTTPErrors.HTTPClientError.notFound {
+        return nil
+    }
+}
 ```
 
 Code that only sends through RESTService needn't import AsyncHTTPClient beyond the file that

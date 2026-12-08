@@ -6,9 +6,9 @@ import HTTPTypes
 import Logging
 import NIOCore
 import NIOHTTP1
+// AsyncHTTPClient has an HTTPClientError of its own, so RESTService's 4xx error is named through
+// HTTPErrors, the module RESTService re-exports it from.
 import RESTServiceAsyncHTTPClient
-// AsyncHTTPClient has an HTTPClientError of its own; a scoped import picks the module's.
-import struct RESTService.HTTPClientError
 import Synchronization
 import Testing
 
@@ -20,7 +20,7 @@ struct RESTServiceAsyncHTTPClientStreamingClientTests {
             try await HTTP1TestServer.withServer { server in
                 try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
                     let url = try #require(server.url("/export"))
-                    let expected = HTTPClientError.notFound
+                    let expected = HTTPErrors.HTTPClientError.notFound
                     let expectedData = Data(#"{"title":"Not Found"}"#.utf8)
                     let expectedConsumerRuns: Int = 0
                     let consumerRuns = Mutex(0)
@@ -42,7 +42,7 @@ struct RESTServiceAsyncHTTPClientStreamingClientTests {
                     func awaitExecution() async throws {
                         try await execution.value
                     }
-                    let actual = await #expect(throws: HTTPClientError.self) { try await awaitExecution() }
+                    let actual = await #expect(throws: HTTPErrors.HTTPClientError.self) { try await awaitExecution() }
                     #expect(actual == expected)
                     #expect(actual?.data == expectedData)
                     #expect(consumerRuns.withLock { $0 } == expectedConsumerRuns)

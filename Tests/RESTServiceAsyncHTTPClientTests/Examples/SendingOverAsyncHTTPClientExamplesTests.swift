@@ -1,6 +1,7 @@
 // The examples of the "Sending over AsyncHTTPClient" article, verbatim, so the article cannot
-// drift from the code. Its scoped import of RESTService's HTTPClientError is
-// RESTServiceAsyncHTTPClientClientTests.swift's.
+// drift from the code. This file imports AsyncHTTPClient and RESTServiceAsyncHTTPClient, as the
+// article's "Two errors named HTTPClientError" example does, so that example compiles here as it
+// would for a caller.
 
 import AsyncHTTPClient
 import DependencyInjection
@@ -21,6 +22,16 @@ func withForecastClient<Result>(baseURL: URL, _ body: (any RESTService) async th
     configuration.redirectConfiguration = .disallow
     return try await HTTPClient.withHTTPClient(configuration: configuration) { httpClient in
         try await body(Container.RESTService(RESTServiceConfiguration(baseURL: baseURL, httpClient: httpClient)))
+    }
+}
+
+// Sending over AsyncHTTPClient, Two errors named HTTPClientError.
+/// The forecast for `city`, or `nil` when the service has none for it.
+func forecast(for city: URL, from client: any RESTService) async throws -> Data? {
+    do {
+        return try await client.get(city).execute().data
+    } catch HTTPErrors.HTTPClientError.notFound {
+        return nil
     }
 }
 
@@ -48,6 +59,55 @@ struct SendingOverAsyncHTTPClientExamplesTests {
 
                 #expect(actual.target == expectedTarget)
                 #expect(actual.body == expectedBody)
+            }
+        }
+    }
+
+    @Test("In a file importing AsyncHTTPClient, HTTPErrors.HTTPClientError.notFound catches RESTService's 404 from the AsyncHTTPClient transport, so the forecast is nil")
+    func forecastIsNilForNotFound() async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
+                    let city = try #require(server.url("/forecast/atlantis"))
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    Container.RESTService.useProduction()
+                    Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                    let client = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+
+                    let sending = Task { try await forecast(for: city, from: client) }
+                    let connection = try await server.accept()
+                    _ = try await connection.receiveRequest()
+                    try await connection.respond(status: .notFound, body: Data("no such city".utf8))
+                    let actual = try await sending.value
+
+                    #expect(actual == nil)
+                }
+            }
+        }
+    }
+
+    @Test("In a file importing AsyncHTTPClient, a 4xx other than 404 still throws RESTService's HTTPErrors.HTTPClientError, not AsyncHTTPClient's")
+    func forecastThrowsOtherClientErrors() async throws {
+        try await withTestContainer {
+            try await HTTP1TestServer.withServer { server in
+                try await HTTPClient.withHTTPClient(eventLoopGroup: server.eventLoopGroup, configuration: HTTPClient.Configuration(redirectConfiguration: .disallow)) { httpClient in
+                    let city = try #require(server.url("/forecast/oslo"))
+                    let expected = HTTPErrors.HTTPClientError.gone
+                    Container.RESTServiceAsyncHTTPClientTransport.useProduction()
+                    Container.RESTService.useProduction()
+                    Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+                    let client = Container.RESTService(RESTServiceConfiguration(httpClient: httpClient))
+
+                    let sending = Task { try await forecast(for: city, from: client) }
+                    let connection = try await server.accept()
+                    _ = try await connection.receiveRequest()
+                    try await connection.respond(status: .gone)
+
+                    func awaitSending() async throws {
+                        _ = try await sending.value
+                    }
+                    await #expect(throws: expected) { try await awaitSending() }
+                }
             }
         }
     }
