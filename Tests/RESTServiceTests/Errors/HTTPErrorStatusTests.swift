@@ -130,6 +130,33 @@ struct HTTPErrorStatusTests {
         }
     }
 
+    @Test("An unregistered 5xx, 570, from https://localhost:8080 with no modifier throws HTTPServerError carrying the response")
+    func unregisteredServerErrorFromLoopbackCarriesResponse() async throws {
+        try await withTestContainer {
+            let url = #URL("https://localhost:8080")
+            // An empty path is sent as "/" (RFC 9112 §3.2.1), the URL the stub answers.
+            let sentURL = #URL("https://localhost:8080/")
+            let expectedStatus = HTTPResponse.Status(code: 570)
+            let expectedData = Data("unregistered".utf8)
+            let session = URLSession.stubbed(NetworkStub(sentURL, method: .options, respond: StubbedResponse(status: expectedStatus, body: expectedData)))
+            Container.RESTService.useProduction()
+            Container.RESTServiceLogger.register { Logger(label: "RESTService", factory: SwiftLogNoOpLogHandler.init) }
+            Container.RESTServiceURLSessionTransport.useProduction()
+            let sut = Container.RESTService(RESTServiceConfiguration(session: session))
+
+            func execute() async throws {
+                _ = try await sut.options(url).execute()
+            }
+            let error = await #expect(throws: HTTPServerError.self) { try await execute() }
+
+            let actual = try #require(error?.response)
+            #expect(error?.status == expectedStatus)
+            #expect(actual.status == expectedStatus)
+            #expect(error?.data == expectedData)
+            #expect(error?.request?.method == .options)
+        }
+    }
+
     @Test("An error status carries the request as sent, after the request modifier ran")
     func errorCarriesSentRequest() async throws {
         try await withTestContainer {

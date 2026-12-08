@@ -21,7 +21,8 @@
 // without a scheme or host after the modifier must throw invalidRequest, and so must a TRACE (asked
 // for, or made by the modifier) with a non-empty body, while an empty body is no content and is
 // sent, and every CONNECT (RFC 9110 §9.3.6 sends one to an authority alone, which URLSession
-// can't); none of those sends anything. Otherwise one request per redirect and one more reach the
+// can't), and an OPTIONS with a non-empty body and no single Content-Type naming a media type
+// (§9.3.7); none of those sends anything. Otherwise one request per redirect and one more reach the
 // session, each the same but for its URL, each redirect's at the path it named on the first
 // request's origin, except where a redirect changes the method: a 303 makes a GET of any method
 // but HEAD, and a 301 or 302 of a POST, without a body, and once a method other than GET or HEAD
@@ -249,6 +250,11 @@ enum FuzzRESTService {
             check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url): a CONNECT gave \(outcome)")
             return
         }
+        guard expectedMethod != .options || (requestBody ?? Data()).isEmpty || describesMediaType(expectedFields) else {
+            check(received.isEmpty, "\(url): an OPTIONS with a \(requestBody?.count ?? 0)-byte body and no media type sent \(received.count) requests")
+            check(outcome.failure as? RESTServiceError == .invalidRequest, "\(url): an OPTIONS with a body and no media type gave \(outcome)")
+            return
+        }
         switch form {
         case .http: break
         case .redirect:
@@ -364,6 +370,14 @@ enum FuzzRESTService {
         let directory = basePath.lastIndex(of: "/").map { String(basePath[...$0]) } ?? "/"
         let staysInDirectory = !reference.hasPrefix("/") && !reference.contains("..")
         return (base.scheme, base.host ?? "", staysInDirectory ? directory : "", true)
+    }
+
+    /// Whether `fields` carry the one valid `Content-Type` RFC 9110 §9.3.7 requires of an OPTIONS
+    /// with content: a single field whose value, from `fieldValues`, is the one of them that is a
+    /// media type (two lines join into a value that isn't one).
+    static func describesMediaType(_ fields: [HTTPField]) -> Bool {
+        let contentTypes = fields.filter { $0.name == .contentType }
+        return contentTypes.count == 1 && contentTypes[0].value == "application/json"
     }
 
     /// The scheme and authority of `url` as written: the text before the first `/`, `?` or `#`
