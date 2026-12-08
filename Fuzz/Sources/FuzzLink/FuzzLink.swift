@@ -46,7 +46,7 @@ enum FuzzLink {
     ]
     static let relationNames = ["next", "Next", "LAST", "prev", "first", "a.b-c", "https://e.com/rel", "urn:x", "a_b", "1a", "", "next  last"]
     static let attributeNames = ["title", "Title", "title*", "type", "media", "hreflang", "x-ext", "x-ext*", "X-EXT*", "rev", "rel", "anchor"]
-    static let attributeValues = ["a", "", "text/html", "a b", "a,b;c", "q\"u\\o", "UTF-8''%C3%A4", "UTF-8'de'%zz", "é", "/x", "#f"]
+    static let attributeValues = ["a", "", "text/html", "en-US", "a--b", "i-klingon", "a/b+c", "-a/b", "a b", "a,b;c", "q\"u\\o", "UTF-8''%C3%A4", "UTF-8'de'%zz", "é", "/x", "#f"]
     static let bases = ["https://e.com/a/b?q", "http://h", "https://u@e.com:8/a/", "https://e.com/a#f"]
     // Space, tab, `,`, `;`, `=`, `<`, `>`, `"`, `\`, `/`, `:`, `#`, `%`, a letter, NUL, DEL and a
     // UTF-8 lead byte.
@@ -112,6 +112,17 @@ enum FuzzLink {
                 }
                 check(link[targetAttribute: name + "*"] == starred, "\(fieldValue.debugDescription): [targetAttribute: \(name)*] is not the value as written")
             }
+            // RFC 8288 §3.4.1: type is RFC 6838 §4.2's type-name "/" subtype-name, and each hreflang
+            // a Language-Tag, checked here through LanguageTag(subtags:), which doesn't use the parser.
+            let typeValue = link.targetAttributes.first { $0.name.lowercased() == "type" }?.value
+            let expectedType = typeValue.flatMap { (value: String) -> MediaType? in
+                guard value.wholeMatch(of: Reference.restrictedMediaTypePattern) != nil else { return nil }
+                let parts = value.split(separator: "/")
+                return try? MediaType(type: String(parts[0]), subtype: String(parts[1]))
+            }
+            check(link.type == expectedType, "\(fieldValue.debugDescription): type is \(String(describing: link.type)), not \(String(describing: expectedType))")
+            let expectedLanguages = link.targetAttributes.filter { $0.name.lowercased() == "hreflang" }.compactMap { try? LanguageTag(subtags: $0.value.split(separator: "-", omittingEmptySubsequences: false).map(String.init)) }
+            check(link.hreflangs == expectedLanguages, "\(fieldValue.debugDescription): hreflangs are \(link.hreflangs), not \(expectedLanguages)")
             for relationType in link.relationTypes {
                 let expectedURL = actual.links.first { $0.anchor == nil && $0.relationTypes.contains { $0.name.lowercased() == relationType.name.lowercased() } }?.target
                 check(actual.url(for: relationType) == expectedURL, "\(fieldValue.debugDescription): url(for: \(relationType.name)) is \(String(describing: actual.url(for: relationType)))")
@@ -244,6 +255,7 @@ enum Reference {
     nonisolated(unsafe) static let listPattern = try! Regex(listRule).matchingSemantics(.unicodeScalar)
     nonisolated(unsafe) static let linkPattern = try! Regex(linkRule).matchingSemantics(.unicodeScalar)
     nonisolated(unsafe) static let parameterPattern = try! Regex(parameterRule).matchingSemantics(.unicodeScalar)
+    nonisolated(unsafe) static let restrictedMediaTypePattern = try! Regex(#"[A-Za-z0-9][A-Za-z0-9!#$&\-^_.+]{0,126}/[A-Za-z0-9][A-Za-z0-9!#$&\-^_.+]{0,126}"#)
     nonisolated(unsafe) static let quotedPairPattern = try! Regex(#"\\(.)"#).matchingSemantics(.unicodeScalar)
 
     /// Reads `fieldValue` as `#link-value`, or gives `nil` when it is not one.

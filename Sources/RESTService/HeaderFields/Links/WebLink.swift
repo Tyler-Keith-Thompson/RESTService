@@ -77,6 +77,38 @@ public struct WebLink: Hashable, Sendable {
         self[targetAttribute: "title"]
     }
 
+    /// The media type the link's `type` attribute hints the target has (RFC 8288 §3.4.1), or `nil`
+    /// when there is no `type` or its value isn't a media type.
+    ///
+    /// §3.4.1 gives the value RFC 6838 §4.2's grammar, a type and a subtype with no parameters:
+    ///
+    /// > `type-name "/" subtype-name`
+    ///
+    /// where each name is one to 127 letters, digits and `!#$&-^_.+`, starting with a letter or a
+    /// digit. A value outside that grammar, such as `html` or `text/html; charset=utf-8`, gives
+    /// `nil`, and the rest of the link stays usable. The attribute itself is kept in
+    /// ``targetAttributes`` as it was written.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of the target attributes.
+    public var type: MediaType? {
+        value(named: "type").flatMap { try? MediaType.restrictedNameParser().parse($0) }
+    }
+
+    /// The languages the link's `hreflang` attributes hint the target is in (RFC 8288 §3.4.1), in
+    /// the order they were written; empty when there are none.
+    ///
+    /// §3.4.1 gives each value RFC 5646's `Language-Tag` grammar and lets the attribute appear
+    /// more than once. A value that isn't a well-formed ``LanguageTag`` (RFC 5646 §2.1), such as
+    /// `a--b` or `en_US`, is left out, and the others are kept. The attributes themselves are kept
+    /// in ``targetAttributes`` as they were written.
+    ///
+    /// - Complexity: O(*n*), where *n* is the length of the target attributes.
+    public var hreflangs: [LanguageTag] {
+        targetAttributes
+            .filter { $0.name.asciiLowercased == "hreflang" }
+            .compactMap { try? LanguageTag.parser().parse($0.value) }
+    }
+
     /// The value of the first target attribute whose name, lowercased, is `lowercasedName`.
     private func value(named lowercasedName: String) -> String? {
         targetAttributes.first { $0.name.asciiLowercased == lowercasedName }?.value
@@ -125,5 +157,45 @@ extension UInt8 {
     /// Whether the byte is an attr-char (RFC 8187 §3.2.1): a token character but `*`, `'` and `%`.
     fileprivate var isAttributeCharacter: Bool {
         isTokenCharacter && self != UInt8(ascii: "*") && self != UInt8(ascii: "'") && self != UInt8(ascii: "%")
+    }
+}
+
+extension MediaType {
+    /// Reads `type-name "/" subtype-name` (RFC 6838 §4.2), the grammar RFC 8288 §3.4.1 gives a
+    /// link's `type`: no parameters and no whitespace.
+    fileprivate static func restrictedNameParser() -> some Parser<Substring.UTF8View, MediaType> {
+        Parse { (type: Substring.UTF8View, subtype: Substring.UTF8View) in
+            MediaType(uncheckedType: String(decoding: type, as: UTF8.self), subtype: String(decoding: subtype, as: UTF8.self), parameters: [])
+        } with: {
+            RestrictedName()
+            "/".utf8
+            RestrictedName()
+        }
+    }
+}
+
+/// Reads a restricted-name (RFC 6838 §4.2):
+///
+/// > `restricted-name = restricted-name-first *126restricted-name-chars`
+///
+/// where restricted-name-first is a letter or digit and restricted-name-chars adds `!#$&-^_.+`.
+private struct RestrictedName: Parser {
+    func parse(_ input: inout Substring.UTF8View) throws -> Substring.UTF8View {
+        try Prefix(1 ... 127) { (byte: UInt8) in byte.isRestrictedNameCharacter }
+            .filter { (name: Substring.UTF8View) in name.first?.isLetterOrDigit == true }
+            .parse(&input)
+    }
+}
+
+extension UInt8 {
+    /// Whether the byte is an ASCII letter or digit.
+    fileprivate var isLetterOrDigit: Bool {
+        (0x41 ... 0x5A).contains(self) || (0x61 ... 0x7A).contains(self) || (0x30 ... 0x39).contains(self)
+    }
+
+    /// Whether the byte is a restricted-name-chars (RFC 6838 §4.2): a letter, a digit or one of
+    /// `!#$&-^_.+`.
+    fileprivate var isRestrictedNameCharacter: Bool {
+        isLetterOrDigit || "!#$&-^_.+".utf8.contains(self)
     }
 }

@@ -78,12 +78,12 @@ with the Missing (untested) rows counted as Missing:
 | RFC 2045 | 16 | 5 | 0 | 0 |
 | RFC 2046 | 5 | 6 | 0 | 0 |
 | RFC 5322 | 7 | 17 | 0 | 0 |
-| RFC 8288 | 37 | 14 | 2 | 0 |
+| RFC 8288 | 39 | 14 | 0 | 0 |
 | RFC 9457 | 15 | 15 | 0 | 0 |
 | RFC 8259 | 43 | 0 | 0 | 0 |
 | RFC 9651 | 176 | 39 | 48 | 0 |
 | draft-ietf-httpapi-ratelimit-headers-12 | 38 | 46 | 1 | 0 |
-| Total | 839 | 955 | 57 | 2 |
+| Total | 841 | 955 | 55 | 2 |
 
 Five more RFCs are named in the client's sources without a section here, because the client
 implements none of them apart from a standard above. RFC 850's date form is one of RFC 9110's
@@ -3534,8 +3534,9 @@ HTTP-date takes from §3.3 and §3.6.1.
 RFC 8288, Web Linking, as ``WebLinks`` reads a `Link` field into ``WebLink`` values,
 ``WebLinks/url(for:)`` finds a target by relation type, and ``Pages`` follows each page's `next`
 link. ``WebLink/subscript(targetAttribute:)`` gives a target attribute's value, a `name*` decoded
-as the RFC 8187 rows say in place of `name`, and ``WebLink/title`` the title; target attributes
-are otherwise kept as written, and nothing in the client acts on them. ``WebLinks/fieldValue`` writes back a value the
+as the RFC 8187 rows say in place of `name`, ``WebLink/title`` the title, ``WebLink/type`` the
+`type` as a ``MediaType`` and ``WebLink/hreflangs`` the well-formed `hreflang` language tags; target
+attributes are otherwise kept as written, and nothing in the client acts on them. ``WebLinks/fieldValue`` writes back a value the
 client read, as the client builds no links of its own. Requirements on relation type registrations
 and on the authors of relation types, target attributes and other serializations don't apply.
 
@@ -3630,7 +3631,7 @@ and on the authors of relation types, target attributes and other serializations
 
 | Clause | Kind | Status | Evidence |
 |---|---|---|---|
-| `Language-Tag` | ABNF | Missing | An `hreflang` is kept as written whatever it holds: `hreflang=en_US` or `hreflang="a b"` reads, and is sent back as read. See the RFC 5646 rows. REST-127 |
+| `Language-Tag` | ABNF | Implemented | ``WebLink/hreflangs`` reads each `hreflang` with ``LanguageTag``'s RFC 5646 §2.1 parser and leaves out one that isn't well-formed, such as `en_US` or `a--b`; the attribute is still kept in ``WebLink/targetAttributes`` and sent back as read. `WebLinkHintsTests.swift`: "Every hreflang that is a well-formed language tag reads, in order and in any case (RFC 5646 §2.1)", "An hreflang that isn't a well-formed language tag is left out, and the others are kept"; FuzzLink checks it against `LanguageTag(subtags:)` |
 | "Its value MUST be quoted if it contains a semicolon (";") or comma (",")." | MUST | Implemented | ``WebLinks/fieldValue`` quotes any value that isn't a token, so a `media` holding `,` or `;` is quoted. `WebLinksPropertyTests.swift`: "Any value that parses serializes and parses back to itself, and serializes the same way again" |
 | "There MUST NOT be more than one media attribute in a link-value; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `media` after the first is dropped. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
 | `media-query-list` | ABNF | Not applicable | Media queries pick style information for a renderer, and the client has no UI (N4); a `media` is kept as written and nothing in the client reads it. |
@@ -3638,7 +3639,7 @@ and on the authors of relation types, target attributes and other serializations
 | "The title\* link-param MUST NOT appear more than once in a given link-value; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `title*` after the first is dropped. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
 | "If both the title and title\* link-params appear in a link, applications SHOULD use the title\* link-param's value for the title attribute." | SHOULD | Implemented | ``WebLink/title`` prefers a decoded `title*`, in either order. `WebLinksTests.swift`: "title* wins over title, in either order" |
 | "The type attribute MUST NOT appear more than once in a given link-value; occurrences after the first MUST be ignored by parsers." | MUST NOT, MUST | Implemented | A `type` after the first is dropped, in any case. `WebLinksTests.swift`: "A second media, title, title* or type is ignored, and every hreflang and extension attribute is kept" |
-| `type-name "/" subtype-name` | ABNF | Missing | A `type` is kept as written whatever it holds: `type=html` or `type="a b"` reads, and is sent back as read. REST-127 |
+| `type-name "/" subtype-name` | ABNF | Implemented | ``WebLink/type`` reads the `type` as a ``MediaType`` when it matches RFC 6838 §4.2's restricted-names with no parameters, and is `nil` otherwise, such as for `html` or `text/html; charset=utf-8`; the attribute is still kept as written. `WebLinkHintsTests.swift`: "A type that is type-name/subtype-name reads as that MediaType", "A type outside type-name/subtype-name gives nil, and the link keeps its target and attribute", "A name of 127 characters is a restricted-name, and one of 128 is not (RFC 6838 §4.2)"; `WebLinkHintsPropertyTests.swift`: "A type reads as a MediaType exactly when type-name/subtype-name matches it, with those names"; FuzzLink checks it against a transliteration of the ABNF |
 
 ### §3.4.2 Extension Attributes
 

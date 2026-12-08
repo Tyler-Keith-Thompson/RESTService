@@ -288,7 +288,9 @@ case-insensitively, and skips links whose `anchor` gives them another context.
 ``WebLink/RelationType/prev``, ``WebLink/RelationType/first`` and ``WebLink/RelationType/last``
 are the pagination types of IANA's Link Relations registry. A link's ``WebLink/title`` decodes
 `title*` (RFC 8187) when it was sent as a token, the only form RFC 8187 allows, and otherwise
-falls back to `title`. A value that breaks the grammar throws
+falls back to `title`. Its ``WebLink/type`` is the `type` hint as a ``MediaType``, and its
+``WebLink/hreflangs`` the `hreflang` hints that are well-formed ``LanguageTag``s; a value outside
+its grammar gives `nil` or is left out, and the rest of the link still reads. A value that breaks the grammar throws
 ``MalformedLocation`` or ``MalformedWebLink``, and so does a reference that gives an `http` or
 `https` URL a userinfo, which RFC 9110 §4.2.4 has a recipient treat as an error because it can
 hide the real host.
