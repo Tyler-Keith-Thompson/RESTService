@@ -81,3 +81,21 @@ jobs:
             swiftpm-${{ runner.arch }}-
       - name: Test
         run: swift test
+
+  # Windows: the core and Content products only build, as the owner approved for REST-136. Nothing
+  # runs, since the test targets link Mockable and stub URLSession, which Windows' Foundation
+  # doesn't serve; the build is what shows PartialDownload's WinSDK branch compiles.
+  windows:
+    name: Windows build
+    runs-on: windows-latest
+    steps:
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+      - uses: actions/checkout@v7
+      # swift build takes one --product, so each is its own step.
+      - name: Build RESTService
+        run: swift build --product RESTService
+      - name: Build RESTServiceContent
+        run: swift build --product RESTServiceContent

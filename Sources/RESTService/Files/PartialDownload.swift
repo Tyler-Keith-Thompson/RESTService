@@ -129,7 +129,7 @@ extension URL {
                     String(cString: to).withCString(encodedAs: UTF16.self) { to in
                         MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
                     }
-                }.boolValue
+                }
                 #else
                 return rename(from, to) == 0
                 #endif
