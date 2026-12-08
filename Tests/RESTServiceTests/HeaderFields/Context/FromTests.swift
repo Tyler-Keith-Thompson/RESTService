@@ -140,6 +140,41 @@ struct FromTests {
         #expect(actual.address == expectedAddress)
     }
 
+    @Test("A quoted-pair in a domain-literal reads, and the literal is kept as written (RFC 5322 §4.4's obs-dtext)")
+    func obsoleteDomainTextQuotedPair() throws {
+        let expectedAddress: String = "a@[a\\b]"
+
+        let actual = try From("a@[a\\b]")
+
+        #expect(actual.address == expectedAddress)
+    }
+
+    @Test("A domain-literal's quoted-pairs of a bracket, a backslash, a space or a tab are kept as written, and the value is sent as it was read (RFC 5322 §4.4's obs-dtext)", arguments: [
+        ("a@[\\[]", "a@[\\[]"), ("a@[\\]]", "a@[\\]]"), ("a@[\\\\]", "a@[\\\\]"), ("a@[192.0.2.1\\]]", "a@[192.0.2.1\\]]"),
+        ("a@[\\[a\\]\\\\b]", "a@[\\[a\\]\\\\b]"), ("a@[a\\ b]", "a@[a\\ b]"), ("a@[a\\\tb]", "a@[a\\\tb]"), ("a@[\\a]", "a@[\\a]"),
+        ("a@ (c) [\\]] (c)", "a@[\\]]"), ("Name <a@[\\\\]>", "a@[\\\\]"),
+    ])
+    func obsoleteDomainTextRoundTrip(fieldValue: String, expectedAddress: String) throws {
+        let sut = try From(fieldValue)
+        let expectedFieldValue: String = sut.displayName == nil ? expectedAddress : "Name <" + expectedAddress + ">"
+
+        let actual = sut.fieldValue
+
+        #expect(sut.address == expectedAddress)
+        #expect(actual == expectedFieldValue)
+        #expect(try From(actual) == sut)
+    }
+
+    @Test("An address built with a quoted-pair in its domain-literal keeps it as written")
+    func builtObsoleteDomainText() throws {
+        let expectedAddress: String = "a@[\\]]"
+
+        let actual = try From(address: "a@[\\]]")
+
+        #expect(actual.address == expectedAddress)
+        #expect(actual.fieldValue == expectedAddress)
+    }
+
     // MARK: Building and serializing
 
     @Test("A mailbox is sent as its address alone without a display name, and as the name and the address in angle brackets with one")
@@ -211,7 +246,7 @@ struct FromTests {
         "", " ", "a", "a@", "@example.org", "a@@example.org", "a b@example.org", "a@example..org", ".a@example.org", "a.@example.org",
         "a..b@example.org", "a@.example.org", "a@example.org.", "Name a@example.org", "Name <a@example.org", "Name a@example.org>", "<>",
         "Name <>", ". Name <a@example.org>", "<a@example.org> x", "a@example.org, b@example.org", "Name <a@example.org>, b@example.org",
-        "a@\"example\".org", "a@[1[2]", "a@[a\\]b]", "\"a@example.org", "a(@example.org", "(a@example.org", "a@example.org (",
+        "a@\"example\".org", "a@[1[2]", "\"a@example.org", "a(@example.org", "(a@example.org", "a@example.org (",
         "<@relay.example a@example.org>", "<@:a@example.org>", "a@example.org;", "caf\u{E9}@example.org", "a@ex\u{E1}mple.org",
         "N\u{E9} <a@example.org>", "a\u{01}@example.org", "a@example.org\u{7F}", "a@example.org\r\n", "\"a\u{00}\"@example.org",
         "\"a\\\u{01}\"@example.org", "a@example.org (\u{01})",
@@ -237,10 +272,11 @@ struct FromTests {
         #expect(throws: MalformedContextField()) { try From(fieldValue) }
     }
 
-    @Test("A quoted-pair in a domain-literal throws MalformedContextField (RFC 5322 §4.4's obs-dtext)", arguments: [
-        "a@[a\\b]", "a@[\\[]", "a@[192.0.2.1\\]]", "a@[\\\\]",
+    @Test("A domain-literal holding a control character, an unescaped bracket, or a backslash with no visible character, space or tab after it throws MalformedContextField (RFC 5322 §4.4's obs-dtext)", arguments: [
+        "a@[\u{01}]", "a@[a\u{7F}]", "a@[a\\]", "a@[\\]", "a@[a\\", "a@[\\", "a@[a\\\u{01}]", "a@[a\\\u{7F}]", "a@[\\\u{00}]", "a@[a\\\r]",
+        "a@[a\\\n]", "a@[a\\\u{E9}]", "a@[a]b]", "a@[a[b]", "a@[a\\]b", "a@[[]",
     ])
-    func obsoleteDomainTextQuotedPair(fieldValue: String) {
+    func malformedDomainLiteral(fieldValue: String) {
         #expect(throws: MalformedContextField()) { try From(fieldValue) }
     }
 

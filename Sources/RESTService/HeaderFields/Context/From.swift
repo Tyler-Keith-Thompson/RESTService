@@ -80,13 +80,15 @@ extension From {
     /// - periods in a display name after its first word, as in `John Q. Public` (obs-phrase,
     ///   §4.1);
     /// - a route before the address in angle brackets, as in `<@relay.example:john@example.org>`,
-    ///   which is dropped, as §4.4 says "the route portion SHOULD be ignored" (obs-angle-addr).
+    ///   which is dropped, as §4.4 says "the route portion SHOULD be ignored" (obs-angle-addr);
+    /// - a quoted-pair in a domain-literal, a backslash then a visible character, space or tab, as
+    ///   in `a@[a\]b]` (obs-dtext, §4.4). ``address`` keeps the literal as written, backslashes
+    ///   included, so it is sent as it was read.
     ///
     /// The rest of §4 is refused. Its control characters (obs-NO-WS-CTL in obs-ctext,
-    /// obs-qtext and obs-qp, §4.1) and the NUL, CR and LF of obs-qp are not field content that
-    /// RFC 9110 §5.5 allows. A quoted-pair in a domain-literal (obs-dtext, §4.4) could stand for
-    /// a `[`, `]` or `\`, which §3.4.1's dtext can't send. Characters beyond ASCII throw too, as
-    /// RFC 5322 has none.
+    /// obs-qtext, obs-dtext and obs-qp, §4.1 and §4.4) and the NUL, CR and LF of obs-qp are not
+    /// field content that RFC 9110 §5.5 allows. Characters beyond ASCII throw too, as RFC 5322 has
+    /// none.
     ///
     /// The field takes a single mailbox, so a `From` field on more than one line, which
     /// ``HTTPTypes/HTTPFields/value(_:context:)`` hands in joined with a comma and a space,

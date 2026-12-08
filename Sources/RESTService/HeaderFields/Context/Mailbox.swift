@@ -109,14 +109,46 @@ private struct Domain: Parser {
             guard let domain = lexicalTokens.dotSeparatedWords(allowingQuotedStrings: false) else { throw MalformedContextField() }
             return domain
         }
-        // domain-literal = [CFWS] "[" *([FWS] dtext) [FWS] "]" [CFWS] (§3.4.1). obs-dtext's
-        // quoted-pair (§4.4) is refused: it could put a `[`, `]` or `\` in the literal, which
-        // §3.4.1's dtext can't send, and RFC 5321 §4.1.3's address literals hold none.
+        // domain-literal = [CFWS] "[" *([FWS] dtext) [FWS] "]" [CFWS] (§3.4.1), dtext = %d33-90
+        // / %d94-126 / obs-dtext, obs-dtext = obs-NO-WS-CTL / quoted-pair (§4.4), and
+        // quoted-pair = ("\" (VCHAR / WSP)) / obs-qp (§3.2.1). §4 has a receiver accept
+        // obs-dtext's quoted-pair, so the literal is kept as written, each quoted-pair's backslash
+        // included: decoding `\]` to `]` would leave a literal that can't be sent. obs-NO-WS-CTL
+        // and obs-qp are control characters, which `From` has already refused (RFC 9110 §5.5).
+        let start = input
         try "[".utf8.parse(&input)
-        let literal = try Prefix { (byte: UInt8) in byte.isDomainText || byte.isWhitespace }.parse(&input)
+        try DomainLiteralContent().parse(&input)
         try "]".utf8.parse(&input)
+        let literal = start[start.startIndex ..< input.startIndex]
         try CommentsAndWhitespace().parse(&input)
-        return "[" + String(decoding: literal, as: UTF8.self) + "]"
+        return String(decoding: literal, as: UTF8.self)
+    }
+}
+
+/// Reads the content of a domain-literal, `*([FWS] dtext) [FWS]` (RFC 5322 §3.4.1) with §4.4's
+/// obs-dtext quoted-pairs, up to its closing `]`.
+///
+/// The input must hold only visible ASCII characters, spaces and horizontal tabs.
+private struct DomainLiteralContent: Parser {
+    // Each piece starts with a byte of its own (dtext and WSP exclude `\` and `]`), so this looks
+    // at the next byte and reads the one piece it begins, ending at the `]` rather than on a
+    // thrown failure. A quoted-pair takes the byte after its backslash whatever it is, so in
+    // `[a\]` the `\]` is a quoted-pair and the literal has no closing bracket.
+    func parse(_ input: inout Substring.UTF8View) throws {
+        while true {
+            switch input.first {
+            case UInt8(ascii: "]"):
+                return
+            case UInt8(ascii: "\\"):
+                // quoted-pair = "\" (VCHAR / WSP) (§3.2.1); the end of the input throws.
+                try "\\".utf8.parse(&input)
+                _ = try Prefix(1, while: { (byte: UInt8) in byte.isMailboxCharacter }).parse(&input)
+            default:
+                // A run of dtext and FWS at once, rather than a byte at a time. Any other byte,
+                // or the end of the input, leaves the literal unterminated, and this throws.
+                _ = try Prefix(1...) { (byte: UInt8) in byte.isDomainText || byte.isWhitespace }.parse(&input)
+            }
+        }
     }
 }
 

@@ -5,9 +5,9 @@
 // User-Agent and Server a product, then products and comments, each comment's text spelled with
 // any characters escaped or not and parentheses nested up to 34 deep, with any run of spaces and
 // tabs between elements and around the value; for From an address of atoms or a quoted local part
-// and atoms or a domain-literal, with or without a display name of atoms or a quoted-string, each
-// part with comments and whitespace around it and the obsolete forms of RFC 5322 §4.4 now and
-// then; for Referer a reference from a scheme, an authority with or without a userinfo, path
+// and atoms or a domain-literal of dtext, spaces, tabs and quoted-pairs, with or without a display
+// name of atoms or a quoted-string, each part with comments and whitespace around it and the
+// obsolete forms of RFC 5322 §4.4 now and then; for Referer a reference from a scheme, an authority with or without a userinfo, path
 // segments and a query, with OWS around it), or such a value with one to three bytes inserted,
 // replaced or removed, mostly bytes the grammars give meaning to.
 //
@@ -21,7 +21,9 @@
 // public initializers, it is equal; a built model parses to itself.
 //
 // For From: a value built from a model parses to the model's address, in RFC 5322 §3's form, and
-// display name. Any value that parses serializes and parses back to itself, and builds from its
+// display name. A value from `a@[` through a final `]` parses exactly when a naive reference (a
+// byte walk of RFC 5322 §3.4.1's domain-literal with §4.4's obs-dtext quoted-pairs) accepts its
+// domain, to the address as written. Any value that parses serializes and parses back to itself, and builds from its
 // address and display name through the public initializer to an equal value.
 //
 // For Referer: the value parses exactly when ContentLocation (which FuzzRepresentationMetadata
@@ -50,7 +52,8 @@ enum FuzzContext {
     static let commentCharacters = ["a", "b c", "\t", " ", ";", ",", "\"", "/", "(", ")", "\\", "\u{E9}", "\u{1F600}"]
     static let atoms = ["john", "doe", "example", "org", "a", "9", "!#$%&'*+-/=?^_`{|}~"]
     static let quotedCharacters = ["a", " ", "\t", "\"", "\\", "@", ",", ".", "(", ")", "<", ">", "[", "]", ";", ":"]
-    static let literals = ["[192.0.2.1]", "[IPv6:2001:db8::1]", "[a b]", "[]"]
+    // A domain-literal's content: dtext, spaces and tabs, and RFC 5322 §4.4's obs-dtext quoted-pairs.
+    static let literalPieces = ["192.0.2.1", "IPv6:2001:db8::1", "a", " ", "\t", "\\[", "\\]", "\\\\", "\\a", "\\ ", "\\\t"]
     static let cfws = [" ", "\t", " (c) ", "(a (nested) comment)", "(\\))"]
     static let schemes = ["https:", "http:", "ftp:", "about:", "urn:"]
     static let authorities = ["//h", "//example.com", "//u@h", "//u:p@h", "//[::1]", "//h:8"]
@@ -149,6 +152,14 @@ enum FuzzContext {
         if case let .mailbox(address, displayName) = model {
             check(actual?.address == address && actual?.displayName == displayName, "From \(fieldValue.debugDescription), built from \(address) and \(String(describing: displayName)), parsed as \(String(describing: actual))")
         }
+        // `a@[` through a final `]`: an addr-spec whose domain is a domain-literal ending the value
+        // (CFWS after it would end in a space, a tab or `)`), exactly when the reference accepts
+        // the rest, and then kept as written.
+        if fieldValue.hasPrefix("a@["), fieldValue.hasSuffix("]") {
+            let literal = String(fieldValue.dropFirst(2))
+            let expected = Reference.isDomainLiteral(literal) ? fieldValue : nil
+            check(actual?.address == expected, "From \(fieldValue.debugDescription) parsed as \(String(describing: actual)), the reference read \(String(describing: expected))")
+        }
         guard let actual else { return }
         let snapshot = actual
         let reparsed = try? From(actual.fieldValue)
@@ -237,7 +248,7 @@ enum FuzzContext {
             let expectedLocalPart = quotedLocalPart ? (Reference.isDotAtomText(quotedText) ? quotedText : quoted(quotedText)) : localAtoms.joined(separator: ".")
             let literal = input.int(below: 5) == 0
             let domainAtoms = (0 ... input.int(below: 3)).map { _ in pick(atoms) }
-            let domain = literal ? pick(literals) : domainAtoms.joined(separator: input.int(below: 4) == 0 ? optionalComments() + "." + optionalComments() : ".")
+            let domain = literal ? "[" + (0 ..< input.int(below: 5)).map { _ in pick(literalPieces) }.joined() + "]" : domainAtoms.joined(separator: input.int(below: 4) == 0 ? optionalComments() + "." + optionalComments() : ".")
             let expectedDomain = literal ? domain : domainAtoms.joined(separator: ".")
             let address = optionalComments() + localPart + "@" + optionalComments() + domain + optionalComments()
             let expectedAddress = expectedLocalPart + "@" + expectedDomain
@@ -364,6 +375,31 @@ enum Reference {
         let afterScheme = reference[schemeEnd...]
         guard afterScheme.hasPrefix("//") else { return false }
         return afterScheme.dropFirst(2).prefix { !"/?#".contains($0) }.contains("@")
+    }
+
+    /// Whether the text is a domain-literal without CFWS, `"[" *([FWS] dtext) [FWS] "]"` (RFC 5322
+    /// §3.4.1), with dtext = %d33-90 / %d94-126 / obs-dtext, obs-dtext's quoted-pair = "\" (VCHAR /
+    /// WSP) (§4.4, §3.2.1) and FWS = 1*WSP in a field value, walked a byte at a time. obs-dtext's
+    /// obs-NO-WS-CTL is left out, as RFC 9110 §5.5 allows no such control character in a field
+    /// value.
+    static func isDomainLiteral(_ literal: String) -> Bool {
+        let bytes = Array(literal.utf8)
+        guard bytes.first == UInt8(ascii: "[") else { return false }
+        var index = 1
+        while index < bytes.count {
+            let byte = bytes[index]
+            if byte == UInt8(ascii: "]") {
+                return index == bytes.count - 1
+            } else if byte == UInt8(ascii: "\\") {
+                guard index + 1 < bytes.count, (0x21 ... 0x7E).contains(bytes[index + 1]) || isWhitespace(bytes[index + 1]) else { return false }
+                index += 2
+            } else if (33 ... 90).contains(byte) || (94 ... 126).contains(byte) || isWhitespace(byte) {
+                index += 1
+            } else {
+                return false
+            }
+        }
+        return false
     }
 
     /// Whether the text is `1*atext *("." 1*atext)` (RFC 5322 §3.2.3).
