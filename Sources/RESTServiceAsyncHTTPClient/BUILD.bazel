@@ -6,7 +6,7 @@ load("//tools:swift_rules.bzl", "swift_library")
 # The transport that sends the client's requests over an AsyncHTTPClient `HTTPClient`, registered with DependencyInjection.
 swift_library(
     name = "RESTServiceAsyncHTTPClient",
-    srcs = glob(["**/*.swift"]),
+    srcs = glob(["**/*.swift"], exclude = ["*.docc/**"]),
     module_name = "RESTServiceAsyncHTTPClient",
     deps = [
         "//Sources/RESTService",

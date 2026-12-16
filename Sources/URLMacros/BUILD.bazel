@@ -20,6 +20,6 @@ swift_compiler_plugin(
 # The sources, which the plugin's tests also compile as a library (MACROS in scripts/modules.py).
 filegroup(
     name = "srcs",
-    srcs = glob(["**/*.swift"]),
+    srcs = glob(["**/*.swift"], exclude = ["*.docc/**"]),
     visibility = ["//Tests:__subpackages__"],
 )

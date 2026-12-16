@@ -75,6 +75,7 @@ Every shell command gets a timeout. macOS has no `timeout`; use
 | `just build` / `just test` | Build / test everything (debug) |
 | `bazel test //Tests/XTests` | One test target (`just test-one //Tests/XTests`) |
 | `just filter <pattern>` | Tests whose name matches |
+| `<VARIABLE>=… just live-test [bazel flags]` | The live tests (`LIVE_TESTS`), which reach real services with a credential from the environment; `just test` never runs them |
 | `just fuzz [Fuzz<Module>] [-t secs]` | libFuzzer, time-boxed (60 s per target); `just fuzz-regress` replays the seeds and corpus, `just fuzz-repro <target> <file>` a crash |
 | `just test-release` | `--config=release`: builds and runs only the `XPerformanceTests` targets |
 | `just spm-test`, `just verify` | SwiftPM tests; both build systems |
@@ -148,7 +149,7 @@ Watch for these:
 
 | Change | Run |
 |---|---|
-| Any library code | `bazel test` for every target in `bazel query 'rdeps(//Tests/..., //Sources/X)'`, then `just test-release` |
+| Any library code | `bazel test` for every target in `bazel query 'rdeps(//Tests/..., //Sources/X)'` but the live tests (`LIVE_TESTS`), then `just test-release`; `just live-test` when a live test's code changed |
 | `scripts/modules.py` | `just modules`, `just test` (which runs `//:package_swift_test`), `just spm` |
 | A fuzzed module | `just fuzz-regress` |
 
@@ -255,8 +256,16 @@ library with none of that can skip this section.
   `expected…` and `actual`. Where the call itself is the rule, `verify(mock)` pins it:
   `.called(.once)`, or `.called(.never)` for one that must not happen.
 - **Deterministic concurrency.** Never sleep to let something happen. Order concurrent work with
-  gates the test opens (a stub that awaits a `SingleValueSubject` the test sends), advance a
-  `TestClock`, and run main-actor tests under `withMainSerialExecutor` (swift-concurrency-extras).
+  gates the test opens (a stub that awaits a `SingleValueSubject` the test sends) and advance a
+  `TestClock`. When the order of nonisolated work matters, give each test its own serial executor
+  (Afluent): `let executor: QueueExecutor = .queue(label: "<test>")`, run the body under
+  `withTaskExecutorPreference(executor) { … }`, and start each reader with
+  `Task(executorPreference: executor) { … }`. That holds the order only while the suite, the test
+  and the reader closures are nonisolated (an actor, `@MainActor` included, beats the preference)
+  and nothing suspends between a reader's gate and its read. `QueueExecutor` needs Dispatch, so
+  such tests sit under `#if canImport(Dispatch)`. Don't use swift-concurrency-extras'
+  `withMainSerialExecutor` in a target `swift test` runs: it swaps a process-wide hook, and since
+  `swift test` runs every target in one process, suites swap it under each other.
   A suite that awaits carries `.timeLimit(.minutes(1))`, so a hang fails rather than stalls.
 - **Unhappy paths.** Every failure a seam can produce (a timeout, no network, a malformed
   response, a missing resource) has a test of what the caller sees.
@@ -294,6 +303,8 @@ library with none of that can skip this section.
 ### Git (*default*)
 
 - Commit message style: `[main] - <summary>`, no trailers (no co-author or session lines).
+  `.claude/settings.json` sets Claude Code's `attribution` to empty, so it adds none; leave out
+  any your session's instructions still ask for.
 - One commit per finished feature or fix, after its suites pass.
 - Never file bugs with third-party projects; record them locally.
 

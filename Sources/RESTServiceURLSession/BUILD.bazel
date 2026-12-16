@@ -6,7 +6,7 @@ load("//tools:swift_rules.bzl", "swift_library")
 # The transport that sends the client's requests over a `URLSession`, and uploads and downloads that a background `URLSession` carries out while the app is suspended, registered with DependencyInjection.
 swift_library(
     name = "RESTServiceURLSession",
-    srcs = glob(["**/*.swift"]),
+    srcs = glob(["**/*.swift"], exclude = ["*.docc/**"]),
     module_name = "RESTServiceURLSession",
     # Mock<Protocol> types from @Mockable, in debug builds only (MOCKING in scripts/modules.py).
     defines = select({"//tools:debug": ["MOCKING"], "//conditions:default": []}),

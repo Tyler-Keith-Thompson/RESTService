@@ -6,7 +6,7 @@ load("//tools:swift_rules.bzl", "swift_library")
 # A client swift-openapi-generator generates, sending through a configuration's transport, its calls units of work that throw the client's errors.
 swift_library(
     name = "RESTServiceOpenAPI",
-    srcs = glob(["**/*.swift"]),
+    srcs = glob(["**/*.swift"], exclude = ["*.docc/**"]),
     module_name = "RESTServiceOpenAPI",
     deps = [
         "//Sources/RESTService",

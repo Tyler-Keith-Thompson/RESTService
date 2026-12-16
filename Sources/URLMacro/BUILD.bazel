@@ -6,7 +6,7 @@ load("//tools:swift_rules.bzl", "swift_library")
 # `#URL("…")`: a URL written as a string literal, checked when the code compiles.
 swift_library(
     name = "URLMacro",
-    srcs = glob(["**/*.swift"]),
+    srcs = glob(["**/*.swift"], exclude = ["*.docc/**"]),
     module_name = "URLMacro",
     plugins = [
         "//Sources/URLMacros",
